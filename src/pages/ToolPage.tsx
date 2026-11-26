@@ -65,6 +65,9 @@ const AdvancedPdfEditor = lazyWithRetry(() => import('../tools/AdvancedPdfEditor
 const AdvancedPdfCropper = lazyWithRetry(() => import('../tools/AdvancedPdfCropper'));
 const ImageCropper = lazyWithRetry(() => import('../tools/ImageCropper'));
 const ImageColorPicker = lazyWithRetry(() => import('../tools/ImageColorPicker'));
+const PhotoFilters = lazyWithRetry(() => import('../tools/PhotoFilters'));
+const RotateFlipImage = lazyWithRetry(() => import('../tools/RotateFlipImage'));
+const ImageToText = lazyWithRetry(() => import('../tools/ImageToText'));
 const GifMaker = lazyWithRetry(() => import('../tools/GifMaker'));
 const FaviconGenerator = lazyWithRetry(() => import('../tools/FaviconGenerator'));
 const SvgToPngConverter = lazyWithRetry(() => import('../tools/SvgToPngConverter'));
@@ -161,6 +164,9 @@ export default function ToolPage() {
     if (tool.id === 'crop-pdf') return <AdvancedPdfCropper />;
     if (tool.id === 'image-cropper') return <ImageCropper />;
     if (tool.id === 'image-color-picker') return <ImageColorPicker />;
+    if (tool.id === 'photo-filters') return <PhotoFilters />;
+    if (tool.id === 'image-rotator-flipper') return <RotateFlipImage />;
+    if (tool.id === 'image-to-text') return <ImageToText />;
     if (tool.id === 'gif-maker') return <GifMaker />;
     if (tool.id === 'favicon-generator') return <FaviconGenerator />;
     if (tool.id === 'svg-to-png') return <SvgToPngConverter />;

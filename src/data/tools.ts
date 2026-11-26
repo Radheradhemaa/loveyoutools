@@ -15,6 +15,7 @@ export const tools = [
   { id: 'background-remover', c: 'image', n: 'AI Background Remover', d: 'Remove image backgrounds instantly with professional precision using MediaPipe AI.', i: '🪄', b: '#fff0eb', popular: true },
   { id: 'passport-photo-maker', c: 'image', n: 'Passport Photo Maker', d: 'Create professional passport photos with background removal and auto-print layouts.', i: '👤', b: '#fff0eb', popular: true },
   { id: 'image-compressor', c: 'image', n: 'Image Compressor', d: 'Compress images without losing quality.', i: '🗜️', b: '#fff0eb', popular: true },
+  { id: 'image-to-text', c: 'image', n: 'Image to Text (OCR)', d: 'Extract editable text from images, screenshots, receipts, and scanned documents with 20+ languages.', i: '📝', b: '#fff0eb', popular: true },
   { id: 'photo-sign-resizer', c: 'image', n: 'Photo & Sign Resizer', d: 'Resize photo and signature to exact KB and pixels.', i: '🖼️', b: '#fff0eb', popular: true },
   { id: 'image-resizer', c: 'image', n: 'Image Resizer', d: 'Resize images to exact dimensions.', i: '↔️', b: '#fff0eb' },
   { id: 'image-cropper', c: 'image', n: 'Image Cropper', d: 'Crop images online easily.', i: '✂️', b: '#fff0eb' },
