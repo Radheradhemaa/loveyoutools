@@ -52,12 +52,10 @@ export default function BackgroundRemover() {
   const bgUploadInputRef = useRef<HTMLInputElement>(null);
   const [blurAmount, setBlurAmount] = useState(10);
   
-  // AI Subject Focus & Precision Engine Options
-  const [isolateMainSubject, setIsolateMainSubject] = useState(true);
+  // MODNet AI Matting Options
   const [objectStrictness, setObjectStrictness] = useState(82);
-  const [severTouchingObjects, setSeverTouchingObjects] = useState(true);
   const [removeBackgroundNoise, setRemoveBackgroundNoise] = useState(true);
-  const [autoExtendLeftShoulder, setAutoExtendLeftShoulder] = useState(true);
+  const [decontaminateHalos, setDecontaminateHalos] = useState(true);
 
   // AI Shoulder Restoration State
   const [extendAmount, setExtendAmount] = useState(50);
@@ -450,13 +448,10 @@ export default function BackgroundRemover() {
     
     try {
       const options: BgRemovalOptions = {
-        engine: 'auto',
-        isolateMainSubject,
+        engine: 'modnet',
         objectStrictness,
-        severTouchingObjects,
         removeBackgroundNoise,
-        preserveEarsAndShoulders: true,
-        extendLeftShoulder: autoExtendLeftShoulder,
+        decontaminateHalos,
         ...customOptions
       };
 
@@ -491,10 +486,8 @@ export default function BackgroundRemover() {
   const handleAutoCleanBackground = () => {
     if (!imageSrc) return;
     removeBackground(imageSrc, {
-      engine: 'strict_subject',
-      isolateMainSubject: true,
-      objectStrictness: 80,
-      severTouchingObjects: true,
+      engine: 'modnet',
+      objectStrictness: 82,
       removeBackgroundNoise: true,
       decontaminateHalos: true,
     });
@@ -1046,7 +1039,7 @@ export default function BackgroundRemover() {
   return (
     <ToolLayout
       title="AI Background Remover"
-      description="Professional Studio-Quality Extraction. Dual-precision AI ensemble for crisp subject isolation, clean edges, and automatic chair/object removal."
+      description="Fast, studio-quality background removal powered by MODNet AI for crisp hair, edge matting, and clean cutouts in seconds."
       toolId="background-remover"
       acceptedFileTypes={['image/*']}
       onDownload={downloadImage}
@@ -1392,20 +1385,20 @@ export default function BackgroundRemover() {
                         </div>
                       ) : (
                         <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
-                          {/* Subject Focus & Object Removal Controls */}
+                          {/* MODNet Edge & Matting Controls */}
                           <div className="p-3.5 bg-accent/5 border border-accent/20 rounded-2xl space-y-4">
                             <div className="flex items-center justify-between">
                               <h4 className="font-bold text-sm text-text-primary flex items-center gap-1.5">
-                                <Target className="w-4 h-4 text-accent" /> Subject & Object Isolation
+                                <Target className="w-4 h-4 text-accent" /> Edge & Matting Precision
                               </h4>
                               <span className="text-[10px] bg-accent/10 text-accent font-bold px-2 py-0.5 rounded-full">
-                                Dual AI Active
+                                MODNet AI
                               </span>
                             </div>
 
                             <div className="space-y-2">
                               <div className="flex justify-between text-xs font-bold text-text-primary">
-                                <span>Background Object Removal</span>
+                                <span>Edge Cleanup Strictness</span>
                                 <span className="text-accent">{objectStrictness}%</span>
                               </div>
                               <input 
@@ -1418,7 +1411,7 @@ export default function BackgroundRemover() {
                                 className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
                               />
                               <div className="flex justify-between text-[8px] text-text-muted font-bold">
-                                <span>Keep All</span>
+                                <span>Soft Hair</span>
                                 <span>Balanced</span>
                                 <span className="text-accent font-extrabold">Clean Studio</span>
                               </div>
@@ -1429,30 +1422,30 @@ export default function BackgroundRemover() {
                                 <label className="text-[10px] font-bold text-text-muted flex items-center gap-1.5 cursor-pointer">
                                   <input 
                                     type="checkbox" 
-                                    checked={autoExtendLeftShoulder} 
+                                    checked={decontaminateHalos} 
                                     onChange={(e) => {
-                                      setAutoExtendLeftShoulder(e.target.checked);
-                                      if (imageSrc) removeBackground(imageSrc, { extendLeftShoulder: e.target.checked });
+                                      setDecontaminateHalos(e.target.checked);
+                                      if (imageSrc) removeBackground(imageSrc, { decontaminateHalos: e.target.checked });
                                     }}
                                     className="accent-accent w-3.5 h-3.5 rounded"
                                   />
-                                  Auto Extend Left Shoulder (White Check Shirt Fix)
+                                  Remove Edge Color Halos (De-fringe)
                                 </label>
-                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-bold border border-emerald-500/20">AI Active</span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-bold border border-emerald-500/20">Active</span>
                               </div>
 
                               <div className="flex items-center justify-between">
-                                <label className="text-[10px] font-bold text-text-muted flex items-center gap-1 cursor-pointer">
+                                <label className="text-[10px] font-bold text-text-muted flex items-center gap-1.5 cursor-pointer">
                                   <input 
                                     type="checkbox" 
-                                    checked={severTouchingObjects} 
+                                    checked={removeBackgroundNoise} 
                                     onChange={(e) => {
-                                      setSeverTouchingObjects(e.target.checked);
-                                      if (imageSrc) removeBackground(imageSrc, { severTouchingObjects: e.target.checked });
+                                      setRemoveBackgroundNoise(e.target.checked);
+                                      if (imageSrc) removeBackground(imageSrc, { removeBackgroundNoise: e.target.checked });
                                     }}
                                     className="accent-accent w-3.5 h-3.5 rounded"
                                   />
-                                  Sever Touching Objects (Chairs, Desks)
+                                  Clean Background Noise Specks
                                 </label>
                               </div>
                             </div>
@@ -2058,6 +2051,11 @@ export default function BackgroundRemover() {
                                    <div className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-accent shadow-sm" />
                                 </motion.div>
                               </motion.div>
+                              {statusText && (
+                                <p className="mt-4 text-xs font-bold text-white/90 tracking-wide text-center">
+                                  {statusText}
+                                </p>
+                              )}
                             </motion.div>
                           </div>
                         )}
