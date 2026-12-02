@@ -449,6 +449,8 @@ export default function BackgroundRemover() {
     try {
       const options: BgRemovalOptions = {
         engine: 'modnet',
+        isolateMainSubject: true,
+        severTouchingObjects: true,
         objectStrictness,
         removeBackgroundNoise,
         decontaminateHalos,
@@ -487,6 +489,8 @@ export default function BackgroundRemover() {
     if (!imageSrc) return;
     removeBackground(imageSrc, {
       engine: 'modnet',
+      isolateMainSubject: true,
+      severTouchingObjects: true,
       objectStrictness: 82,
       removeBackgroundNoise: true,
       decontaminateHalos: true,
@@ -840,14 +844,19 @@ export default function BackgroundRemover() {
       s += 20;
     }
     
-    let filterString = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
-    if (appliedAdjustments.edgeSoftness > 0) {
-      // Edge adjustment: drop-shadow + very subtle blur for feathering
-      const edgeBlur = appliedAdjustments.edgeSoftness / 50;
-      filterString += ` drop-shadow(0 0 ${edgeBlur}px rgba(0,0,0,0.15)) blur(${edgeBlur / 2}px)`;
+    const hasBaseFilter =
+      b !== 100 || c !== 100 || s !== 100 || appliedAdjustments.edgeSoftness > 0;
+    if (hasBaseFilter) {
+      let filterString = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+      if (appliedAdjustments.edgeSoftness > 0) {
+        // Edge adjustment: drop-shadow + very subtle blur for feathering
+        const edgeBlur = appliedAdjustments.edgeSoftness / 50;
+        filterString += ` drop-shadow(0 0 ${edgeBlur}px rgba(0,0,0,0.15)) blur(${edgeBlur / 2}px)`;
+      }
+      tempCtx.filter = filterString;
+    } else {
+      tempCtx.filter = 'none';
     }
-    
-    tempCtx.filter = filterString;
     tempCtx.drawImage(img, 0, 0);
     tempCtx.filter = 'none';
 
@@ -1429,7 +1438,7 @@ export default function BackgroundRemover() {
                                     }}
                                     className="accent-accent w-3.5 h-3.5 rounded"
                                   />
-                                  Remove Edge Color Halos (De-fringe)
+                                  Remove Background Spill & Restore Colors
                                 </label>
                                 <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-bold border border-emerald-500/20">Active</span>
                               </div>

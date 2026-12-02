@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -57,6 +57,7 @@ type Step = 'crop' | 'edit' | 'print';
 
 export default function PassportPhotoMaker() {
   const [step, setStep] = useState<Step>('crop');
+  const [activeEditTool, setActiveEditTool] = useState<'background' | 'touchup' | 'clothes' | 'adjust' | null>(null);
   
   // Preload AI on mount to make background removal instant later
   useEffect(() => {
@@ -371,9 +372,15 @@ export default function PassportPhotoMaker() {
   }, [isProcessing]);
 
   // Manual Touchup State
+  type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch';
   const [isManualMode, setIsManualMode] = useState(false);
+  const [touchupTool, setTouchupTool] = useState<TouchupToolId>('erase');
   const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
   const [brushSize, setBrushSize] = useState(25);
+  const [brushSoftness, setBrushSoftness] = useState(35);
+  const [brushOpacity, setBrushOpacity] = useState(100);
+  const [magicTolerance, setMagicTolerance] = useState(28);
+  const [showTouchupChecker, setShowTouchupChecker] = useState(false);
   const [isDrawing, setIsDrawing] = useState(false);
   const touchupCanvasRef = useRef<HTMLCanvasElement>(null);
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -382,6 +389,9 @@ export default function PassportPhotoMaker() {
   const originalPatternRef = useRef<CanvasPattern | null>(null);
   const displayRestorePatternRef = useRef<CanvasPattern | null>(null);
   const lastPosRef = useRef<{x: number, y: number} | null>(null);
+  const lastPixelStampPosRef = useRef<{x: number, y: number} | null>(null);
+  const didTouchupModifyRef = useRef(false);
+  const softStampCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingUpdateRef = useRef(false);
   const [canvasDims, setCanvasDims] = useState<{ width: number; height: number } | null>(null);
 
@@ -593,25 +603,105 @@ export default function PassportPhotoMaker() {
     };
   };
 
-  const paintBrushDot = (
+  const stampSoftBrushDot = (
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     radius: number,
     mode: 'erase' | 'restore',
-    pattern: CanvasPattern | null
+    pattern: CanvasPattern | null,
+    sourceEl: HTMLImageElement | HTMLCanvasElement | null,
+    softnessPct: number,
+    opacityPct: number
   ) => {
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    if (mode === 'erase') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = 'rgba(0,0,0,1)';
-      ctx.fill();
-    } else if (pattern) {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = pattern;
-      ctx.fill();
+    const r = Math.max(1, radius);
+    const alpha = Math.max(0.05, Math.min(1, opacityPct / 100));
+    const soft = Math.max(0, Math.min(100, softnessPct)) / 100;
+
+    if (soft <= 0.02 && alpha >= 0.99) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      if (mode === 'erase') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+        ctx.fill();
+      } else if (pattern) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = pattern;
+        ctx.fill();
+      }
+      return;
     }
+
+    const innerR = Math.max(0, r * (1 - soft));
+
+    if (mode === 'erase') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      const grad = ctx.createRadialGradient(x, y, innerR, x, y, r);
+      grad.addColorStop(0, `rgba(0,0,0,${alpha})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Soft / partial opacity Restore using offscreen stamp canvas
+    if (!sourceEl) {
+      if (pattern) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = pattern;
+        ctx.fill();
+        ctx.restore();
+      }
+      return;
+    }
+
+    const stampSize = Math.max(4, Math.ceil(r * 2) + 2);
+    if (!softStampCanvasRef.current) {
+      softStampCanvasRef.current = document.createElement('canvas');
+    }
+    const stamp = softStampCanvasRef.current;
+    if (stamp.width !== stampSize) stamp.width = stampSize;
+    if (stamp.height !== stampSize) stamp.height = stampSize;
+    const sCtx = stamp.getContext('2d');
+    if (!sCtx) return;
+
+    const srcW = sourceEl instanceof HTMLImageElement ? (sourceEl.naturalWidth || sourceEl.width) : sourceEl.width;
+    const srcH = sourceEl instanceof HTMLImageElement ? (sourceEl.naturalHeight || sourceEl.height) : sourceEl.height;
+    const dstW = ctx.canvas.width;
+    const dstH = ctx.canvas.height;
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return;
+
+    const half = stampSize / 2;
+    const sx = ((x - half) / dstW) * srcW;
+    const sy = ((y - half) / dstH) * srcH;
+    const sw = (stampSize / dstW) * srcW;
+    const sh = (stampSize / dstH) * srcH;
+
+    sCtx.save();
+    sCtx.globalCompositeOperation = 'source-over';
+    sCtx.clearRect(0, 0, stampSize, stampSize);
+    sCtx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, stampSize, stampSize);
+    sCtx.globalCompositeOperation = 'destination-in';
+    const grad = sCtx.createRadialGradient(half, half, innerR, half, half, r);
+    grad.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, stampSize, stampSize);
+    sCtx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(stamp, x - half, y - half);
+    ctx.restore();
   };
 
   const paintBrushSegment = (
@@ -622,23 +712,324 @@ export default function PassportPhotoMaker() {
     y2: number,
     lineW: number,
     mode: 'erase' | 'restore',
-    pattern: CanvasPattern | null
+    pattern: CanvasPattern | null,
+    sourceEl: HTMLImageElement | HTMLCanvasElement | null = null,
+    softnessPct = 0,
+    opacityPct = 100
   ) => {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.lineWidth = lineW;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (mode === 'erase') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.strokeStyle = 'rgba(0,0,0,1)';
-      ctx.stroke();
-    } else if (pattern) {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = pattern;
-      ctx.stroke();
+    const r = Math.max(1, lineW / 2);
+    if (softnessPct <= 2 && opacityPct >= 99) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineWidth = lineW;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (mode === 'erase') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.stroke();
+      } else if (pattern) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = pattern;
+        ctx.stroke();
+      }
+      return;
     }
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    const step = Math.max(1.5, r * 0.28);
+    const steps = Math.max(1, Math.ceil(dist / step));
+    // Scale per-stamp opacity slightly so overlapping stamps do not overshoot abruptly
+    const effectiveOpacity = opacityPct < 99 ? Math.max(8, opacityPct * 0.42) : 100;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      stampSoftBrushDot(
+        ctx,
+        x1 + dx * t,
+        y1 + dy * t,
+        r,
+        mode,
+        pattern,
+        sourceEl,
+        softnessPct,
+        effectiveOpacity
+      );
+    }
+  };
+
+  const applyMagicEraseAt = (workCanvas: HTMLCanvasElement, px: number, py: number, tolerance: number): boolean => {
+    const w = workCanvas.width;
+    const h = workCanvas.height;
+    const sx = Math.max(0, Math.min(w - 1, Math.round(px)));
+    const sy = Math.max(0, Math.min(h - 1, Math.round(py)));
+    const ctx = workCanvas.getContext('2d');
+    if (!ctx) return false;
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const seedIdx = (sy * w + sx) * 4;
+    if (data[seedIdx + 3] < 12) return false;
+
+    const sr = data[seedIdx];
+    const sg = data[seedIdx + 1];
+    const sb = data[seedIdx + 2];
+    const maxDist = Math.max(10, tolerance * 2.75);
+    const softDist = maxDist * 0.72;
+    const maxDistSq = maxDist * maxDist;
+
+    const visited = new Uint8Array(w * h);
+    const queue = new Int32Array(w * h);
+    let head = 0;
+    let tail = 0;
+    const startCell = sy * w + sx;
+    queue[tail++] = startCell;
+    visited[startCell] = 1;
+
+    let modified = 0;
+    while (head < tail) {
+      const cell = queue[head++];
+      const idx = cell * 4;
+      const a = data[idx + 3];
+      if (a < 8) continue;
+
+      const dr = data[idx] - sr;
+      const dg = data[idx + 1] - sg;
+      const db = data[idx + 2] - sb;
+      const distSq = dr * dr + dg * dg + db * db;
+      if (distSq > maxDistSq) continue;
+
+      const dist = Math.sqrt(distSq);
+      if (dist <= softDist) {
+        data[idx + 3] = 0;
+      } else {
+        const keepFactor = (dist - softDist) / Math.max(1e-3, maxDist - softDist);
+        data[idx + 3] = Math.min(a, Math.round(a * keepFactor * 0.65));
+      }
+      modified++;
+
+      const cx = cell % w;
+      const cy = (cell - cx) / w;
+      if (cx > 0 && !visited[cell - 1]) { visited[cell - 1] = 1; queue[tail++] = cell - 1; }
+      if (cx < w - 1 && !visited[cell + 1]) { visited[cell + 1] = 1; queue[tail++] = cell + 1; }
+      if (cy > 0 && !visited[cell - w]) { visited[cell - w] = 1; queue[tail++] = cell - w; }
+      if (cy < h - 1 && !visited[cell + w]) { visited[cell + w] = 1; queue[tail++] = cell + w; }
+    }
+
+    if (modified > 0) {
+      ctx.putImageData(imgData, 0, 0);
+      return true;
+    }
+    return false;
+  };
+
+  const applyPixelTouchupAt = (
+    workCanvas: HTMLCanvasElement,
+    cx: number,
+    cy: number,
+    radius: number,
+    strengthPct: number,
+    tool: 'smooth' | 'dehalo' | 'retouch'
+  ): boolean => {
+    const ctx = workCanvas.getContext('2d');
+    if (!ctx) return false;
+    const w = workCanvas.width;
+    const h = workCanvas.height;
+    const pad = tool === 'dehalo' ? 8 : 5;
+    const r = Math.max(3, radius);
+    const x0 = Math.max(0, Math.floor(cx - r - pad));
+    const y0 = Math.max(0, Math.floor(cy - r - pad));
+    const x1 = Math.min(w, Math.ceil(cx + r + pad));
+    const y1 = Math.min(h, Math.ceil(cy + r + pad));
+    const pw = x1 - x0;
+    const ph = y1 - y0;
+    if (pw < 3 || ph < 3) return false;
+
+    const imgData = ctx.getImageData(x0, y0, pw, ph);
+    const src = imgData.data;
+    const out = new Uint8ClampedArray(src);
+    const strength = Math.max(0.15, Math.min(1, strengthPct / 100));
+    const rSq = r * r;
+    let changed = false;
+
+    for (let py = 1; py < ph - 1; py++) {
+      const gy = y0 + py;
+      const dy = gy - cy;
+      for (let px = 1; px < pw - 1; px++) {
+        const gx = x0 + px;
+        const dx = gx - cx;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > rSq) continue;
+
+        const falloff = 1 - Math.sqrt(dSq) / r;
+        const brushW = Math.min(1, falloff * 1.45) * strength;
+        const idx = (py * pw + px) * 4;
+        const a = src[idx + 3];
+
+        if (tool === 'smooth') {
+          // Only smooth boundary pixels near transparency transitions
+          let minA = a;
+          let maxA = a;
+          let sumA = 0;
+          let sumR = 0;
+          let sumG = 0;
+          let sumB = 0;
+          let fgW = 0;
+          let kW = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            for (let kx = -1; kx <= 1; kx++) {
+              const weight = kx === 0 && ky === 0 ? 4 : (kx === 0 || ky === 0 ? 2 : 1);
+              const nIdx = ((py + ky) * pw + (px + kx)) * 4;
+              const na = src[nIdx + 3];
+              if (na < minA) minA = na;
+              if (na > maxA) maxA = na;
+              sumA += na * weight;
+              kW += weight;
+              if (na > 20) {
+                const cw = weight * (na / 255);
+                sumR += src[nIdx] * cw;
+                sumG += src[nIdx + 1] * cw;
+                sumB += src[nIdx + 2] * cw;
+                fgW += cw;
+              }
+            }
+          }
+          if (maxA - minA < 14 && (a === 0 || a === 255)) continue;
+
+          const avgA = sumA / kW;
+          const nextA = Math.round(a + (avgA - a) * brushW * 0.72);
+          out[idx + 3] = nextA;
+          if (fgW > 0 && a > 0 && a < 245) {
+            out[idx] = Math.round(src[idx] + (sumR / fgW - src[idx]) * brushW * 0.5);
+            out[idx + 1] = Math.round(src[idx + 1] + (sumG / fgW - src[idx + 1]) * brushW * 0.5);
+            out[idx + 2] = Math.round(src[idx + 2] + (sumB / fgW - src[idx + 2]) * brushW * 0.5);
+          }
+          changed = true;
+        } else if (tool === 'dehalo') {
+          if (a === 0) continue;
+          // Check if pixel is within 4px of transparency
+          let nearBg = a < 248;
+          if (!nearBg) {
+            for (let oy = -3; oy <= 3 && !nearBg; oy += 3) {
+              for (let ox = -3; ox <= 3; ox += 3) {
+                const ny = Math.max(0, Math.min(ph - 1, py + oy));
+                const nx = Math.max(0, Math.min(pw - 1, px + ox));
+                if (src[(ny * pw + nx) * 4 + 3] < 40) {
+                  nearBg = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!nearBg) continue;
+
+          // Sample deepest clean interior foreground pixels nearby
+          let bestR = 0;
+          let bestG = 0;
+          let bestB = 0;
+          let bestCount = 0;
+          for (let oy = -6; oy <= 6; oy += 2) {
+            const ny = py + oy;
+            if (ny < 0 || ny >= ph) continue;
+            for (let ox = -6; ox <= 6; ox += 2) {
+              const nx = px + ox;
+              if (nx < 0 || nx >= pw) continue;
+              const nIdx = (ny * pw + nx) * 4;
+              if (src[nIdx + 3] >= 248) {
+                // Verify neighbor itself is interior (not touching bg)
+                const iy0 = Math.max(0, ny - 2);
+                const iy1 = Math.min(ph - 1, ny + 2);
+                const ix0 = Math.max(0, nx - 2);
+                const ix1 = Math.min(pw - 1, nx + 2);
+                if (
+                  src[(iy0 * pw + nx) * 4 + 3] >= 230 &&
+                  src[(iy1 * pw + nx) * 4 + 3] >= 230 &&
+                  src[(ny * pw + ix0) * 4 + 3] >= 230 &&
+                  src[(ny * pw + ix1) * 4 + 3] >= 230
+                ) {
+                  bestR += src[nIdx];
+                  bestG += src[nIdx + 1];
+                  bestB += src[nIdx + 2];
+                  bestCount++;
+                }
+              }
+            }
+          }
+          if (bestCount > 0) {
+            const targetR = bestR / bestCount;
+            const targetG = bestG / bestCount;
+            const targetB = bestB / bestCount;
+            const blend = brushW * (a < 230 ? 0.85 : 0.65);
+            out[idx] = Math.round(src[idx] + (targetR - src[idx]) * blend);
+            out[idx + 1] = Math.round(src[idx + 1] + (targetG - src[idx + 1]) * blend);
+            out[idx + 2] = Math.round(src[idx + 2] + (targetB - src[idx + 2]) * blend);
+            if (a < 18 && strength > 0.65) {
+              out[idx + 3] = Math.round(a * (1 - 0.5 * brushW));
+            }
+            changed = true;
+          }
+        } else if (tool === 'retouch') {
+          if (a < 200) continue;
+          const cr = src[idx];
+          const cg = src[idx + 1];
+          const cb = src[idx + 2];
+          let sumR = 0;
+          let sumG = 0;
+          let sumB = 0;
+          let wSum = 0;
+          for (let oy = -3; oy <= 3; oy++) {
+            const ny = py + oy;
+            if (ny < 0 || ny >= ph) continue;
+            for (let ox = -3; ox <= 3; ox++) {
+              const nx = px + ox;
+              if (nx < 0 || nx >= pw) continue;
+              const nIdx = (ny * pw + nx) * 4;
+              if (src[nIdx + 3] < 200) continue;
+              const colorDiff =
+                Math.abs(src[nIdx] - cr) +
+                Math.abs(src[nIdx + 1] - cg) +
+                Math.abs(src[nIdx + 2] - cb);
+              // Edge-preserving threshold so eyes/brows/collar edges stay crisp
+              if (colorDiff > 72) continue;
+              const spatialW = ox === 0 && oy === 0 ? 1.5 : 1 / (1 + (ox * ox + oy * oy) * 0.2);
+              const rangeW = 1 - colorDiff / 80;
+              const weight = spatialW * rangeW;
+              sumR += src[nIdx] * weight;
+              sumG += src[nIdx + 1] * weight;
+              sumB += src[nIdx + 2] * weight;
+              wSum += weight;
+            }
+          }
+          if (wSum > 0) {
+            const blend = brushW * 0.68;
+            out[idx] = Math.round(cr + (sumR / wSum - cr) * blend);
+            out[idx + 1] = Math.round(cg + (sumG / wSum - cg) * blend);
+            out[idx + 2] = Math.round(cb + (sumB / wSum - cb) * blend);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      imgData.data.set(out);
+      ctx.putImageData(imgData, x0, y0);
+    }
+    return changed;
+  };
+
+  const syncFastWorkToDisplay = (workCanvas: HTMLCanvasElement, displayCanvas: HTMLCanvasElement) => {
+    const dCtx = displayCanvas.getContext('2d');
+    if (!dCtx) return;
+    dCtx.save();
+    dCtx.globalCompositeOperation = 'source-over';
+    dCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
+    dCtx.imageSmoothingEnabled = true;
+    dCtx.imageSmoothingQuality = 'high';
+    dCtx.drawImage(workCanvas, 0, 0, displayCanvas.width, displayCanvas.height);
+    dCtx.restore();
   };
 
   const ensureSuitEraseMask = (width: number, height: number): HTMLCanvasElement => {
@@ -705,35 +1096,72 @@ export default function PassportPhotoMaker() {
     if (!pos || !workCanvasRef.current || !touchupCanvasRef.current) return;
     setIsDrawing(true);
     lastPosRef.current = pos;
+    lastPixelStampPosRef.current = pos;
+    didTouchupModifyRef.current = false;
 
     const workCanvas = workCanvasRef.current;
+    const displayCanvas = touchupCanvasRef.current;
     if (touchupTarget === 'suit' && processedSuit) {
+      const suitMode: 'erase' | 'restore' = touchupTool === 'restore' ? 'restore' : 'erase';
       const maskCanvas = ensureSuitEraseMask(workCanvas.width, workCanvas.height);
       const maskCtx = maskCanvas.getContext('2d');
       if (maskCtx) {
-        paintSuitMaskDot(maskCtx, pos.x, pos.y, brushSize / 2, brushMode);
+        paintSuitMaskDot(maskCtx, pos.x, pos.y, brushSize / 2, suitMode);
+        didTouchupModifyRef.current = true;
       }
       syncTouchupSuitOverlays();
       return;
     }
 
-    const displayCanvas = touchupCanvasRef.current;
+    if (touchupTool === 'magic-erase') {
+      const modified = applyMagicEraseAt(workCanvas, pos.x, pos.y, magicTolerance);
+      if (modified) {
+        didTouchupModifyRef.current = true;
+        syncFastWorkToDisplay(workCanvas, displayCanvas);
+      }
+      return;
+    }
+
+    if (touchupTool === 'smooth' || touchupTool === 'dehalo' || touchupTool === 'retouch') {
+      const modified = applyPixelTouchupAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity, touchupTool);
+      if (modified) {
+        didTouchupModifyRef.current = true;
+        syncFastWorkToDisplay(workCanvas, displayCanvas);
+      }
+      return;
+    }
+
+    const activeBrushMode: 'erase' | 'restore' = touchupTool === 'restore' ? 'restore' : 'erase';
     const workCtx = workCanvas.getContext('2d');
     const displayCtx = displayCanvas.getContext('2d');
+    didTouchupModifyRef.current = true;
 
     if (workCtx) {
-      paintBrushDot(workCtx, pos.x, pos.y, brushSize / 2, brushMode, originalPatternRef.current);
+      stampSoftBrushDot(
+        workCtx,
+        pos.x,
+        pos.y,
+        brushSize / 2,
+        activeBrushMode,
+        originalPatternRef.current,
+        origImgRef.current,
+        brushSoftness,
+        brushOpacity
+      );
     }
     if (displayCtx && workCanvas.width > 0 && workCanvas.height > 0) {
       const dxScale = displayCanvas.width / workCanvas.width;
       const dyScale = displayCanvas.height / workCanvas.height;
-      paintBrushDot(
+      stampSoftBrushDot(
         displayCtx,
         pos.x * dxScale,
         pos.y * dyScale,
         (brushSize / 2) * dxScale,
-        brushMode,
-        displayRestorePatternRef.current
+        activeBrushMode,
+        displayRestorePatternRef.current,
+        origDisplayCanvasRef.current,
+        brushSoftness,
+        brushOpacity
       );
     }
   };
@@ -742,12 +1170,16 @@ export default function PassportPhotoMaker() {
     if (e.cancelable) e.preventDefault();
     updateTouchupCursor(e, 'touches' in e);
     if (!isDrawing || !lastPosRef.current || !workCanvasRef.current || !touchupCanvasRef.current) return;
+    if (touchupTool === 'magic-erase' && touchupTarget === 'photo') return;
 
     const currentPos = getCoordinates(e);
     if (!currentPos) return;
 
     const workCanvas = workCanvasRef.current;
+    const displayCanvas = touchupCanvasRef.current;
+
     if (touchupTarget === 'suit' && processedSuit) {
+      const suitMode: 'erase' | 'restore' = touchupTool === 'restore' ? 'restore' : 'erase';
       const maskCanvas = ensureSuitEraseMask(workCanvas.width, workCanvas.height);
       const maskCtx = maskCanvas.getContext('2d');
       if (maskCtx) {
@@ -758,17 +1190,42 @@ export default function PassportPhotoMaker() {
           currentPos.x,
           currentPos.y,
           brushSize,
-          brushMode
+          suitMode
         );
+        didTouchupModifyRef.current = true;
       }
       lastPosRef.current = currentPos;
       syncTouchupSuitOverlays();
       return;
     }
 
-    const displayCanvas = touchupCanvasRef.current;
+    if (touchupTool === 'smooth' || touchupTool === 'dehalo' || touchupTool === 'retouch') {
+      const anchor = lastPixelStampPosRef.current || lastPosRef.current;
+      const dist = Math.hypot(currentPos.x - anchor.x, currentPos.y - anchor.y);
+      const minStep = Math.max(3, brushSize * 0.24);
+      if (dist >= minStep) {
+        const modified = applyPixelTouchupAt(
+          workCanvas,
+          currentPos.x,
+          currentPos.y,
+          brushSize / 2,
+          brushOpacity,
+          touchupTool
+        );
+        if (modified) {
+          didTouchupModifyRef.current = true;
+          syncFastWorkToDisplay(workCanvas, displayCanvas);
+        }
+        lastPixelStampPosRef.current = currentPos;
+      }
+      lastPosRef.current = currentPos;
+      return;
+    }
+
+    const activeBrushMode: 'erase' | 'restore' = touchupTool === 'restore' ? 'restore' : 'erase';
     const workCtx = workCanvas.getContext('2d');
     const displayCtx = displayCanvas.getContext('2d');
+    didTouchupModifyRef.current = true;
 
     if (workCtx) {
       paintBrushSegment(
@@ -778,8 +1235,11 @@ export default function PassportPhotoMaker() {
         currentPos.x,
         currentPos.y,
         brushSize,
-        brushMode,
-        originalPatternRef.current
+        activeBrushMode,
+        originalPatternRef.current,
+        origImgRef.current,
+        brushSoftness,
+        brushOpacity
       );
     }
     if (displayCtx && workCanvas.width > 0 && workCanvas.height > 0) {
@@ -792,8 +1252,11 @@ export default function PassportPhotoMaker() {
         currentPos.x * dxScale,
         currentPos.y * dyScale,
         Math.max(1, brushSize * dxScale),
-        brushMode,
-        displayRestorePatternRef.current
+        activeBrushMode,
+        displayRestorePatternRef.current,
+        origDisplayCanvasRef.current,
+        brushSoftness,
+        brushOpacity
       );
     }
     lastPosRef.current = currentPos;
@@ -803,17 +1266,21 @@ export default function PassportPhotoMaker() {
     if (isDrawing && workCanvasRef.current) {
       setIsDrawing(false);
       lastPosRef.current = null;
-      if (touchupTarget === 'suit' && processedSuit) {
-        const maskUrl = suitEraseMaskRef.current ? suitEraseMaskRef.current.toDataURL('image/png') : '';
-        addToSuitMaskHistory(maskUrl);
-        setSuitMaskVersion((v) => v + 1);
-        syncTouchupSuitOverlays();
-      } else {
-        const result = workCanvasRef.current.toDataURL('image/png', 1.0);
-        isDrawingUpdateRef.current = true;
-        setBgRemovedImageSrc(result);
-        addToHistory(result);
-        syncDisplayCanvas();
+      lastPixelStampPosRef.current = null;
+      if (didTouchupModifyRef.current) {
+        didTouchupModifyRef.current = false;
+        if (touchupTarget === 'suit' && processedSuit) {
+          const maskUrl = suitEraseMaskRef.current ? suitEraseMaskRef.current.toDataURL('image/png') : '';
+          addToSuitMaskHistory(maskUrl);
+          setSuitMaskVersion((v) => v + 1);
+          syncTouchupSuitOverlays();
+        } else {
+          const result = workCanvasRef.current.toDataURL('image/png', 1.0);
+          isDrawingUpdateRef.current = true;
+          setBgRemovedImageSrc(result);
+          addToHistory(result);
+          syncDisplayCanvas();
+        }
       }
     }
     if (cursorFadeTimerRef.current) clearTimeout(cursorFadeTimerRef.current);
@@ -962,6 +1429,7 @@ export default function PassportPhotoMaker() {
       setHistoryIndex(0);
       clearSuitEraseMask();
       setTouchupTarget('photo');
+      setActiveEditTool(null);
       setStep('edit');
       setZoom(1);
       
@@ -2182,7 +2650,6 @@ export default function PassportPhotoMaker() {
         }
         sourceEl = comp;
       }
-      setIsManualMode(false);
     } else if (compositeCanvasRef.current && compositeCanvasRef.current.width > 0) {
       sourceEl = compositeCanvasRef.current;
     } else if (printImageElement) {
@@ -2699,11 +3166,15 @@ export default function PassportPhotoMaker() {
       refinedSubjectCanvasRef.current = null;
       clearSuitEraseMask();
       setTouchupTarget('photo');
+      setTouchupTool('erase');
+      setBrushMode('erase');
+      setShowTouchupChecker(false);
       setShowSuitInTouchup(true);
       setIsManualMode(false);
       setSubjectVersion(0);
       setHistory([]);
       setHistoryIndex(-1);
+      setActiveEditTool(null);
       setStep('crop');
       setZoom(0.8);
       return () => URL.revokeObjectURL(url);
@@ -2720,11 +3191,15 @@ export default function PassportPhotoMaker() {
       refinedSubjectCanvasRef.current = null;
       clearSuitEraseMask();
       setTouchupTarget('photo');
+      setTouchupTool('erase');
+      setBrushMode('erase');
+      setShowTouchupChecker(false);
       setShowSuitInTouchup(true);
       setIsManualMode(false);
       setSubjectVersion(0);
       setHistory([]);
       setHistoryIndex(-1);
+      setActiveEditTool(null);
       setStep('crop');
       setZoom(0.8);
     }
@@ -2793,43 +3268,510 @@ export default function PassportPhotoMaker() {
 
                 {/* STEP 2: EDIT */}
                 {step === 'edit' && (
-                  <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
-                    
+                  <div className="space-y-4 animate-in fade-in slide-in-from-right-4">
+                    {/* Top Edit Header + Undo/Redo */}
+                    <div className="flex items-center justify-between gap-2">
+                      {activeEditTool ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isManualMode) setIsManualMode(false);
+                            setActiveEditTool(null);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-gray-600 hover:text-[#e8501a] transition-colors py-1 pr-2 rounded-lg"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          Edit Options
+                        </button>
+                      ) : (
+                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                          Select Edit Option
+                        </h3>
+                      )}
+
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={undo}
+                          disabled={
+                            isManualMode && touchupTarget === 'suit' && processedSuit
+                              ? suitMaskHistoryIndex <= 0
+                              : historyIndex <= 0
+                          }
+                          className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                          title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Undo Suit Touchup' : 'Undo'}
+                        >
+                          <Undo className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={redo}
+                          disabled={
+                            isManualMode && touchupTarget === 'suit' && processedSuit
+                              ? suitMaskHistoryIndex >= suitMaskHistory.length - 1
+                              : historyIndex >= history.length - 1
+                          }
+                          className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                          title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Redo Suit Touchup' : 'Redo'}
+                        >
+                          <Redo className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Selection Cards Menu (shown when no specific option is opened yet) */}
+                    {activeEditTool === null && (() => {
+                      const activeSuitName =
+                        selectedSuitId === 'custom'
+                          ? 'Custom Suit'
+                          : SUIT_CATALOG.find((s) => s.id === selectedSuitId)?.name || 'Original Clothes';
+                      const activeBgLabel =
+                        bgColor === 'custom-image'
+                          ? 'Custom Image'
+                          : bgColor === 'custom'
+                            ? customColor.toUpperCase()
+                            : COLORS.find((c) => c.value === bgColor)?.name || 'Custom';
+
+                      return (
+                        <div className="space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isManualMode) setIsManualMode(false);
+                              setActiveEditTool('background');
+                            }}
+                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-[#e8501a]/10 text-[#e8501a] flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
+                                <Wand2 className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-gray-900">Background Colour</div>
+                                <div className="text-[11px] text-gray-500 truncate">
+                                  Colour, AI remove &amp; custom BG • {activeBgLabel}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className="w-5 h-5 rounded-md border border-gray-300 shadow-xs"
+                                style={{
+                                  backgroundColor:
+                                    bgColor === 'transparent' || bgColor === 'custom-image'
+                                      ? 'transparent'
+                                      : bgColor === 'custom'
+                                        ? customColor
+                                        : bgColor,
+                                  backgroundImage:
+                                    bgColor === 'transparent'
+                                      ? 'repeating-conic-gradient(#d1d5db 0% 25%, transparent 0% 50%) 50% / 6px 6px'
+                                      : bgColor === 'custom-image' && customBgImage
+                                        ? `url(${customBgImage})`
+                                        : undefined,
+                                  backgroundSize: 'cover',
+                                }}
+                              />
+                              <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a]" />
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveEditTool('touchup');
+                              setIsManualMode(true);
+                            }}
+                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
+                                <Scissors className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-gray-900">Manual Touchup</div>
+                                <div className="text-[11px] text-gray-500 truncate">
+                                  Erase, restore, magic erase, edge smooth &amp; retouch
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isManualMode) setIsManualMode(false);
+                              setActiveEditTool('clothes');
+                            }}
+                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
+                                <Shirt className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-gray-900">Clothes / Formal Suit</div>
+                                <div className="text-[11px] text-gray-500 truncate">
+                                  Suit gallery, custom PNG &amp; fit • {activeSuitName}
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isManualMode) setIsManualMode(false);
+                              setActiveEditTool('adjust');
+                            }}
+                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
+                                <Sliders className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-gray-900">Adjust &amp; Brightness</div>
+                                <div className="text-[11px] text-gray-500 truncate">
+                                  Brightness ({brightness}%), contrast, clarity &amp; beauty
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
+                          </button>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Compact Switcher Tabs when an option is open */}
+                    {activeEditTool !== null && (
+                      <div className="grid grid-cols-4 gap-1 p-1 bg-gray-100 rounded-xl">
+                        {(
+                          [
+                            { id: 'background', label: 'BG', icon: Wand2 },
+                            { id: 'touchup', label: 'Touchup', icon: Scissors },
+                            { id: 'clothes', label: 'Clothes', icon: Shirt },
+                            { id: 'adjust', label: 'Adjust', icon: Sliders },
+                          ] as const
+                        ).map((tab) => {
+                          const Icon = tab.icon;
+                          const isActive = activeEditTool === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveEditTool(tab.id);
+                                setIsManualMode(tab.id === 'touchup');
+                              }}
+                              className={`py-2 px-1 rounded-lg text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all ${
+                                isActive
+                                  ? 'bg-white text-[#e8501a] shadow-xs'
+                                  : 'text-gray-600 hover:text-gray-900'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate max-w-full">{tab.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Manual Touchup Workspace */}
+                    {activeEditTool === 'touchup' && (
+                      <div className="pt-1 space-y-3 animate-in fade-in slide-in-from-top-2">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                            <Scissors className="w-4 h-4" /> Manual Touchup
+                          </h3>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowTouchupChecker((v) => !v)}
+                              className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-colors flex items-center gap-1 ${
+                                showTouchupChecker
+                                  ? 'bg-[#e8501a] text-white border-[#e8501a]'
+                                  : 'bg-white text-gray-700 border-gray-200 hover:border-[#e8501a]'
+                              }`}
+                              title="Toggle transparent grid to inspect edges and color leaks"
+                            >
+                              <Grid className="w-3 h-3" />
+                              Edges
+                            </button>
+                            {bgRemovedImageSrc && (
+                              <button
+                                type="button"
+                                onClick={handleResetCutout}
+                                className="px-2 py-1 text-[10px] font-bold rounded-lg bg-white border border-gray-200 text-gray-700 hover:text-red-500 hover:border-red-200 transition-colors"
+                                title="Restore original photo before background removal"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Layer Selector when Formal Suit is applied */}
+                        {processedSuit && (
+                          <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-gray-500 uppercase">Touchup Target</span>
+                              <div className="flex items-center gap-2">
+                                {suitMaskHistoryIndex > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      clearSuitEraseMask();
+                                      setTimeout(() => syncTouchupSuitOverlays(), 0);
+                                    }}
+                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                  >
+                                    Reset Suit
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setShowSuitInTouchup((v) => !v)}
+                                  className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white border border-gray-200 text-gray-700 hover:border-[#e8501a] flex items-center gap-1"
+                                >
+                                  {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#e8501a]" /> : <EyeOff className="w-3 h-3 text-gray-400" />}
+                                  {showSuitInTouchup ? 'Suit On' : 'Suit Off'}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-200/70 rounded-lg">
+                              <button
+                                type="button"
+                                onClick={() => setTouchupTarget('photo')}
+                                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all ${
+                                  touchupTarget === 'photo'
+                                    ? 'bg-white text-gray-900 shadow-xs'
+                                    : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                              >
+                                Photo / Cutout
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTouchupTarget('suit');
+                                  setShowSuitInTouchup(true);
+                                  if (touchupTool !== 'erase' && touchupTool !== 'restore') {
+                                    setTouchupTool('erase');
+                                    setBrushMode('erase');
+                                  }
+                                }}
+                                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all flex items-center justify-center gap-1 ${
+                                  touchupTarget === 'suit'
+                                    ? 'bg-white text-[#e8501a] shadow-xs'
+                                    : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                              >
+                                <Shirt className="w-3 h-3" /> Suit Layer
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Dedicated Touchup Tools Grid */}
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-bold text-gray-500 uppercase block">Touchup Tools</span>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: 'erase', label: 'Erase', icon: Eraser, desc: 'Erase background or stray cloth edges', suitSupported: true },
+                                { id: 'restore', label: 'Restore', icon: Paintbrush, desc: 'Paint back original photo details', suitSupported: true },
+                                { id: 'magic-erase', label: 'Magic Erase', icon: Wand2, desc: 'Tap any matching background area to erase', suitSupported: false },
+                                { id: 'smooth', label: 'Edge Smooth', icon: Droplets, desc: 'Soften rough shoulder or hair edges', suitSupported: false },
+                                { id: 'dehalo', label: 'Edge Clean', icon: Sparkles, desc: 'Clean background colour leak on borders', suitSupported: false },
+                                { id: 'retouch', label: 'Skin Smooth', icon: Sun, desc: 'Gently smooth skin spots & glare', suitSupported: false },
+                              ] as const
+                            ).map((tool) => {
+                              const Icon = tool.icon;
+                              const isActive = touchupTool === tool.id;
+                              return (
+                                <button
+                                  key={tool.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setTouchupTool(tool.id);
+                                    if (tool.id === 'restore') setBrushMode('restore');
+                                    else if (tool.id === 'erase') setBrushMode('erase');
+                                    if (!tool.suitSupported && touchupTarget === 'suit') {
+                                      setTouchupTarget('photo');
+                                    }
+                                  }}
+                                  className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1 ${
+                                    isActive
+                                      ? 'bg-[#e8501a]/10 border-[#e8501a] text-[#e8501a] shadow-xs'
+                                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+                                  }`}
+                                  title={tool.desc}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                  <span className="text-[10px] font-bold leading-tight">{tool.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[10px] text-gray-500 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-200/80 leading-snug">
+                            {touchupTool === 'erase' && (touchupTarget === 'suit' ? 'Brush over suit collar/edges so hair or beard stays visible.' : 'Brush to erase unwanted background or stray shoulder edges.')}
+                            {touchupTool === 'restore' && (touchupTarget === 'suit' ? 'Brush to bring back erased parts of the formal suit.' : 'Brush to bring back missing hair, ears, or original shirt areas.')}
+                            {touchupTool === 'magic-erase' && 'Tap/click any leftover background spot or pocket to erase matching colour.'}
+                            {touchupTool === 'smooth' && 'Brush along jagged shoulder or hair borders to make the cutout silky smooth.'}
+                            {touchupTool === 'dehalo' && 'Brush over white/colour fringe or leaks along shirt & hair edges.'}
+                            {touchupTool === 'retouch' && 'Brush gently over minor skin blemishes or shine while keeping facial sharpness.'}
+                          </p>
+                        </div>
+
+                        {/* Tool-Specific Sliders */}
+                        {touchupTool === 'magic-erase' ? (
+                          <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-2.5">
+                            <div>
+                              <div className="flex justify-between text-xs font-bold text-gray-700 mb-1">
+                                <span>Colour Tolerance</span>
+                                <span className="text-[#e8501a] tabular-nums">{magicTolerance}</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="5"
+                                max="75"
+                                value={magicTolerance}
+                                onChange={(e) => setMagicTolerance(Number(e.target.value))}
+                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                              />
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {[
+                                { label: 'Gentle (15)', val: 15 },
+                                { label: 'Normal (28)', val: 28 },
+                                { label: 'Wide (48)', val: 48 },
+                              ].map((p) => (
+                                <button
+                                  key={p.val}
+                                  type="button"
+                                  onClick={() => setMagicTolerance(p.val)}
+                                  className={`py-1 px-1 text-[10px] font-bold rounded-lg border transition-all ${
+                                    magicTolerance === p.val
+                                      ? 'bg-[#e8501a] text-white border-[#e8501a]'
+                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                  }`}
+                                >
+                                  {p.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+                            {/* Visual Round Brush Preview + Size */}
+                            <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-gray-200 shadow-xs">
+                              <div className="w-11 h-11 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 relative overflow-hidden" title="Live Round Brush Preview">
+                                <div
+                                  className="rounded-full border-2 border-white shadow-sm ring-1 ring-black/40 transition-all duration-75 flex items-center justify-center"
+                                  style={{
+                                    width: `${Math.min(38, Math.max(8, brushSize * 0.38))}px`,
+                                    height: `${Math.min(38, Math.max(8, brushSize * 0.38))}px`,
+                                    backgroundColor:
+                                      touchupTool === 'restore'
+                                        ? 'rgba(59, 130, 246, 0.45)'
+                                        : touchupTool === 'smooth'
+                                          ? 'rgba(139, 92, 246, 0.45)'
+                                          : touchupTool === 'dehalo'
+                                            ? 'rgba(16, 185, 129, 0.45)'
+                                            : touchupTool === 'retouch'
+                                              ? 'rgba(245, 158, 11, 0.45)'
+                                              : 'rgba(239, 68, 68, 0.45)',
+                                  }}
+                                >
+                                  <div className="w-1 h-1 rounded-full bg-white shadow-xs" />
+                                </div>
+                              </div>
+                              <div className="flex-1 space-y-1">
+                                <div className="flex justify-between text-xs text-gray-700">
+                                  <span className="font-bold">Brush Size</span>
+                                  <span className="font-extrabold text-[#e8501a] tabular-nums">{brushSize}px</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min="5"
+                                  max="100"
+                                  value={brushSize}
+                                  onChange={(e) => setBrushSize(Number(e.target.value))}
+                                  className="w-full accent-[#e8501a] cursor-pointer"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Quick Size Presets */}
+                            <div className="flex items-center gap-1.5">
+                              {[10, 20, 35, 50, 75].map((val) => (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() => setBrushSize(val)}
+                                  className={`flex-1 py-1 px-1 text-[10px] font-bold rounded-lg border transition-all text-center ${
+                                    brushSize === val
+                                      ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-xs'
+                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                  }`}
+                                >
+                                  {val}px
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* Edge Softness for Erase/Restore on Photo */}
+                            {(touchupTool === 'erase' || touchupTool === 'restore') && touchupTarget === 'photo' && (
+                              <div>
+                                <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                                  <span>Brush Softness (Feather)</span>
+                                  <span className="text-[#e8501a] tabular-nums">{brushSoftness}%</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="100"
+                                  value={brushSoftness}
+                                  onChange={(e) => setBrushSoftness(Number(e.target.value))}
+                                  className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                />
+                              </div>
+                            )}
+
+                            {/* Strength / Opacity */}
+                            {!(touchupTarget === 'suit' && (touchupTool === 'erase' || touchupTool === 'restore')) && (
+                              <div>
+                                <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                                  <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
+                                  <span className="text-[#e8501a] tabular-nums">{brushOpacity}%</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min="15"
+                                  max="100"
+                                  value={brushOpacity}
+                                  onChange={(e) => setBrushOpacity(Number(e.target.value))}
+                                  className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Background */}
-                    <div>
+                    {activeEditTool === 'background' && (
+                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
                       <div className="flex items-center justify-between mb-3">
                         <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
                           <Wand2 className="w-4 h-4" /> Background
                         </h3>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={undo}
-                            disabled={
-                              isManualMode && touchupTarget === 'suit' && processedSuit
-                                ? suitMaskHistoryIndex <= 0
-                                : historyIndex <= 0
-                            }
-                            className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                            title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Undo Suit Touchup' : 'Undo'}
-                          >
-                            <Undo className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={redo}
-                            disabled={
-                              isManualMode && touchupTarget === 'suit' && processedSuit
-                                ? suitMaskHistoryIndex >= suitMaskHistory.length - 1
-                                : historyIndex >= history.length - 1
-                            }
-                            className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                            title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Redo Suit Touchup' : 'Redo'}
-                          >
-                            <Redo className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </div>
 
-                      <div className="flex gap-2 mb-2">
+                      <div className="flex gap-2 mb-3">
                         <button
                           onClick={removeBackground}
                           disabled={isProcessing}
@@ -2849,166 +3791,18 @@ export default function PassportPhotoMaker() {
                           </button>
                         )}
                         <button
-                          onClick={() => setIsManualMode(!isManualMode)}
-                          className={`flex-1 py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                            isManualMode ? 'bg-[#e8501a] text-white shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
+                          type="button"
+                          onClick={() => {
+                            setActiveEditTool('touchup');
+                            setIsManualMode(true);
+                          }}
+                          className="py-2.5 px-2.5 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                          title="Open dedicated Manual Touchup tools"
                         >
                           <Scissors className="w-3.5 h-3.5" />
-                          {isManualMode ? 'Done Touchup' : 'Manual Touchup'}
+                          Touchup
                         </button>
                       </div>
-
-                      {isManualMode && (
-                        <div className="p-3 bg-gray-50 rounded-xl mb-4 space-y-3 border border-gray-200 animate-in fade-in slide-in-from-top-2">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-bold text-gray-500 uppercase">Touchup Controls</span>
-                            {processedSuit && (
-                              <div className="flex items-center gap-1.5">
-                                {suitMaskHistoryIndex > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      clearSuitEraseMask();
-                                      setTimeout(() => syncTouchupSuitOverlays(), 0);
-                                    }}
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
-                                    title="Restore full untouched suit"
-                                  >
-                                    Reset Suit
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setShowSuitInTouchup((v) => !v)}
-                                  className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white border border-gray-200 text-gray-700 hover:border-[#e8501a] flex items-center gap-1"
-                                  title="Toggle suit visibility while brushing"
-                                >
-                                  {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#e8501a]" /> : <EyeOff className="w-3 h-3 text-gray-400" />}
-                                  {showSuitInTouchup ? 'Suit On' : 'Suit Off'}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          {processedSuit && (
-                            <div className="space-y-1.5">
-                              <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-200/70 rounded-lg">
-                                <button
-                                  type="button"
-                                  onClick={() => setTouchupTarget('photo')}
-                                  className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all ${
-                                    touchupTarget === 'photo'
-                                      ? 'bg-white text-gray-900 shadow-xs'
-                                      : 'text-gray-600 hover:text-gray-900'
-                                  }`}
-                                >
-                                  Photo / Clothes
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTouchupTarget('suit');
-                                    setShowSuitInTouchup(true);
-                                  }}
-                                  className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all flex items-center justify-center gap-1 ${
-                                    touchupTarget === 'suit'
-                                      ? 'bg-white text-[#e8501a] shadow-xs'
-                                      : 'text-gray-600 hover:text-gray-900'
-                                  }`}
-                                >
-                                  <Shirt className="w-3 h-3" /> Suit Layer
-                                </button>
-                              </div>
-                              <p className="text-[10px] text-gray-500 leading-snug">
-                                {touchupTarget === 'suit'
-                                  ? 'Erase suit edges so hair, beard, or neckwear naturally sits over the collar.'
-                                  : 'Erase stray old clothes or background edges while previewing the suit live.'}
-                              </p>
-                            </div>
-                          )}
-
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => setBrushMode('erase')}
-                              className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${brushMode === 'erase' ? 'bg-white shadow-sm text-[#e8501a] ring-1 ring-[#e8501a]/30' : 'text-gray-600 hover:bg-gray-200'}`}
-                            >
-                              {touchupTarget === 'suit' && processedSuit ? 'Erase Suit' : 'Erase'}
-                            </button>
-                            <button
-                              onClick={() => setBrushMode('restore')}
-                              className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${brushMode === 'restore' ? 'bg-white shadow-sm text-[#e8501a] ring-1 ring-[#e8501a]/30' : 'text-gray-600 hover:bg-gray-200'}`}
-                            >
-                              {touchupTarget === 'suit' && processedSuit ? 'Restore Suit' : 'Restore'}
-                            </button>
-                          </div>
-                          <div className="space-y-3 pt-1">
-                            <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-gray-200 shadow-xs">
-                              {/* Visual Round Brush Shape Preview */}
-                              <div className="w-11 h-11 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 relative overflow-hidden" title="Live Round Brush Preview">
-                                <div 
-                                  className="rounded-full border-2 border-white shadow-sm ring-1 ring-black/40 transition-all duration-75 flex items-center justify-center"
-                                  style={{ 
-                                    width: `${Math.min(38, Math.max(8, brushSize * 0.38))}px`, 
-                                    height: `${Math.min(38, Math.max(8, brushSize * 0.38))}px`,
-                                    backgroundColor:
-                                      touchupTarget === 'suit' && processedSuit
-                                        ? brushMode === 'erase'
-                                          ? 'rgba(232, 80, 26, 0.45)'
-                                          : 'rgba(16, 185, 129, 0.45)'
-                                        : brushMode === 'erase'
-                                          ? 'rgba(239, 68, 68, 0.45)'
-                                          : 'rgba(59, 130, 246, 0.45)'
-                                  }}
-                                >
-                                  <div className="w-1 h-1 rounded-full bg-white shadow-xs" />
-                                </div>
-                              </div>
-                              <div className="flex-1 space-y-1">
-                                <div className="flex justify-between text-xs text-gray-700">
-                                  <span className="font-bold flex items-center gap-1.5">
-                                    <span className="w-2 h-2 rounded-full bg-[#e8501a] inline-block" />
-                                    Round Brush Size
-                                  </span>
-                                  <span className="font-extrabold text-[#e8501a]">{brushSize}px</span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min="5"
-                                  max="100"
-                                  value={brushSize}
-                                  onChange={(e) => setBrushSize(Number(e.target.value))}
-                                  className="w-full accent-[#e8501a] cursor-pointer"
-                                />
-                              </div>
-                            </div>
-
-                            {/* Quick Presets for Smart Phone Android & Desktop */}
-                            <div className="flex items-center gap-1.5">
-                              {[
-                                { label: '10px', val: 10 },
-                                { label: '20px', val: 20 },
-                                { label: '35px', val: 35 },
-                                { label: '50px', val: 50 },
-                                { label: '75px', val: 75 },
-                              ].map((preset) => (
-                                <button
-                                  key={preset.val}
-                                  type="button"
-                                  onClick={() => setBrushSize(preset.val)}
-                                  className={`flex-1 py-1 px-1 text-[10px] font-bold rounded-lg border transition-all text-center ${
-                                    brushSize === preset.val 
-                                      ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-xs' 
-                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                                  }`}
-                                >
-                                  {preset.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
                       
                       <div className="grid grid-cols-5 gap-2">
                         {COLORS.map(color => (
@@ -3099,9 +3893,11 @@ export default function PassportPhotoMaker() {
                         </div>
                       )}
                     </div>
+                    )}
 
                     {/* Formal Suit / Outfit */}
-                    <div className="pt-4 border-t border-gray-100">
+                    {activeEditTool === 'clothes' && (
+                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
                       <div className="flex items-center justify-between mb-3">
                         <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
                           <Shirt className="w-4 h-4" /> Formal Suit
@@ -3524,9 +4320,11 @@ export default function PassportPhotoMaker() {
                         </div>
                       )}
                     </div>
+                    )}
 
                     {/* Adjustments */}
-                    <div className="pt-4 border-t border-gray-100">
+                    {activeEditTool === 'adjust' && (
+                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
                       <div className="flex items-center justify-between mb-3">
                         <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
                           <Sliders className="w-4 h-4" /> Adjustments
@@ -3593,6 +4391,7 @@ export default function PassportPhotoMaker() {
                         ))}
                       </div>
                     </div>
+                    )}
                   </div>
                 )}
 
@@ -3778,8 +4577,13 @@ export default function PassportPhotoMaker() {
                 <button 
                   onClick={() => {
                     if (step === 'crop') onReset();
-                    else if (step === 'edit') setStep('crop');
-                    else if (step === 'print') setStep('edit');
+                    else if (step === 'edit') {
+                      if (isManualMode) setIsManualMode(false);
+                      setStep('crop');
+                    } else if (step === 'print') {
+                      setIsManualMode(activeEditTool === 'touchup');
+                      setStep('edit');
+                    }
                   }}
                   className="px-4 py-2 rounded-xl font-bold text-sm text-gray-600 hover:bg-gray-100 transition-colors"
                 >
@@ -3999,8 +4803,14 @@ export default function PassportPhotoMaker() {
                       <div
                         className="absolute inset-0 rounded-sm overflow-hidden flex items-center justify-center"
                         style={{
-                          backgroundColor: bgColor === 'transparent' || bgColor === 'custom-image' ? 'transparent' : (bgColor === 'custom' ? customColor : bgColor),
-                          backgroundImage: bgColor === 'transparent' ? 'repeating-conic-gradient(#e5e7eb 0% 25%, transparent 0% 50%) 50% / 8px 8px' : 'none',
+                          backgroundColor:
+                            (isManualMode && showTouchupChecker) || bgColor === 'transparent' || bgColor === 'custom-image'
+                              ? 'transparent'
+                              : (bgColor === 'custom' ? customColor : bgColor),
+                          backgroundImage:
+                            (isManualMode && showTouchupChecker) || bgColor === 'transparent'
+                              ? 'repeating-conic-gradient(#e5e7eb 0% 25%, transparent 0% 50%) 50% / 10px 10px'
+                              : 'none',
                         }}
                       >
                       {isManualMode ? (
@@ -4010,7 +4820,7 @@ export default function PassportPhotoMaker() {
                           onMouseMove={(e) => updateTouchupCursor(e, false)}
                           onMouseLeave={() => setTouchupCursor(null)}
                         >
-                          {bgColor === 'custom-image' && customBgImage && (
+                          {!showTouchupChecker && bgColor === 'custom-image' && customBgImage && (
                             <img src={customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" />
                           )}
                           <div
@@ -4278,40 +5088,60 @@ export default function PassportPhotoMaker() {
                 </div>
               </div>
 
-              {/* Round Shape Brush Cursor Overlay for Desktop & Mobile Touch (fixed viewport, unaffected by zoom/scroll) */}
+              {/* Round Shape Brush / Magic Target Cursor Overlay for Desktop & Mobile Touch (fixed viewport, unaffected by zoom/scroll) */}
               {step === 'edit' && isManualMode && touchupCursor && (
-                <div
-                  className="pointer-events-none fixed z-50 rounded-full -translate-x-1/2 -translate-y-1/2 select-none transition-transform duration-75"
-                  style={{
-                    left: `${touchupCursor.x}px`,
-                    top: `${touchupCursor.y}px`,
-                    width: `${getBrushRenderedDiameter()}px`,
-                    height: `${getBrushRenderedDiameter()}px`,
-                    border: '2px solid rgba(255, 255, 255, 0.95)',
-                    boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 12px rgba(0, 0, 0, 0.4)',
-                    backgroundColor:
-                      touchupTarget === 'suit' && processedSuit
-                        ? brushMode === 'erase'
-                          ? 'rgba(232, 80, 26, 0.38)'
-                          : 'rgba(16, 185, 129, 0.38)'
-                        : brushMode === 'erase'
-                          ? 'rgba(239, 68, 68, 0.35)'
-                          : 'rgba(59, 130, 246, 0.35)',
-                  }}
-                >
-                  <div className="absolute inset-0 m-auto w-1.5 h-1.5 rounded-full bg-white shadow-xs ring-1 ring-black/70" />
-                  {touchupCursor.isTouch && (
-                    <>
-                      <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-0.5 h-2.5 bg-white shadow-xs ring-1 ring-black/60" />
-                      <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-0.5 h-2.5 bg-white shadow-xs ring-1 ring-black/60" />
-                      <div className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-2.5 h-0.5 bg-white shadow-xs ring-1 ring-black/60" />
-                      <div className="absolute -right-2.5 top-1/2 -translate-y-1/2 w-2.5 h-0.5 bg-white shadow-xs ring-1 ring-black/60" />
-                      <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-black/85 text-white text-[9px] font-bold rounded-full shadow-md whitespace-nowrap border border-white/30 backdrop-blur-xs">
-                        {brushSize}px
-                      </div>
-                    </>
-                  )}
-                </div>
+                touchupTool === 'magic-erase' && touchupTarget === 'photo' ? (
+                  <div
+                    className="pointer-events-none fixed z-50 w-6 h-6 -translate-x-1/2 -translate-y-1/2 select-none"
+                    style={{
+                      left: `${touchupCursor.x}px`,
+                      top: `${touchupCursor.y}px`,
+                    }}
+                  >
+                    <div className="absolute inset-0 rounded-full border-2 border-[#e8501a] shadow-[0_0_0_1px_rgba(255,255,255,0.95)]" />
+                    <div className="absolute top-1/2 left-0 right-0 h-0.5 -translate-y-1/2 bg-[#e8501a]" />
+                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 -translate-x-1/2 bg-[#e8501a]" />
+                  </div>
+                ) : (
+                  <div
+                    className="pointer-events-none fixed z-50 rounded-full -translate-x-1/2 -translate-y-1/2 select-none transition-transform duration-75"
+                    style={{
+                      left: `${touchupCursor.x}px`,
+                      top: `${touchupCursor.y}px`,
+                      width: `${getBrushRenderedDiameter()}px`,
+                      height: `${getBrushRenderedDiameter()}px`,
+                      border: '2px solid rgba(255, 255, 255, 0.95)',
+                      boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 12px rgba(0, 0, 0, 0.4)',
+                      backgroundColor:
+                        touchupTarget === 'suit' && processedSuit
+                          ? brushMode === 'erase'
+                            ? 'rgba(232, 80, 26, 0.38)'
+                            : 'rgba(16, 185, 129, 0.38)'
+                          : touchupTool === 'restore'
+                            ? 'rgba(59, 130, 246, 0.35)'
+                            : touchupTool === 'smooth'
+                              ? 'rgba(139, 92, 246, 0.35)'
+                              : touchupTool === 'dehalo'
+                                ? 'rgba(16, 185, 129, 0.35)'
+                                : touchupTool === 'retouch'
+                                  ? 'rgba(245, 158, 11, 0.35)'
+                                  : 'rgba(239, 68, 68, 0.35)',
+                    }}
+                  >
+                    <div className="absolute inset-0 m-auto w-1.5 h-1.5 rounded-full bg-white shadow-xs ring-1 ring-black/70" />
+                    {touchupCursor.isTouch && (
+                      <>
+                        <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-0.5 h-2.5 bg-white shadow-xs ring-1 ring-black/60" />
+                        <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-0.5 h-2.5 bg-white shadow-xs ring-1 ring-black/60" />
+                        <div className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-2.5 h-0.5 bg-white shadow-xs ring-1 ring-black/60" />
+                        <div className="absolute -right-2.5 top-1/2 -translate-y-1/2 w-2.5 h-0.5 bg-white shadow-xs ring-1 ring-black/60" />
+                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-black/85 text-white text-[9px] font-bold rounded-full shadow-md whitespace-nowrap border border-white/30 backdrop-blur-xs">
+                          {brushSize}px
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )
               )}
 
             </main>
