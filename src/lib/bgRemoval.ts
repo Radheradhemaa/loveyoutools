@@ -1,11 +1,8 @@
 import { FilesetResolver, ImageSegmenter } from "@mediapipe/tasks-vision";
 import { decontaminateEdgeColors } from "./bgRemovalPipeline";
-import type {
-  WorkerInferRmbgMessage,
-  WorkerPreloadMessage,
-  WorkerRefineMessage,
-} from "./bgRemovalWorker";
+import type { WorkerInferRmbgMessage, WorkerPreloadMessage } from "./bgRemovalWorker";
 import type { ModnetInferMessage, ModnetPreloadMessage } from "./modnetWorker";
+import type { RefineWorkerMessage } from "./refineWorker";
 
 const MEDIAPIPE_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 const MEDIAPIPE_SELFIE_MULTICLASS_URL =
@@ -16,6 +13,7 @@ let mpLoadPromise: Promise<ImageSegmenter | null> | null = null;
 
 let rmbgWorker: Worker | null = null;
 let modnetWorker: Worker | null = null;
+let refineWorker: Worker | null = null;
 let jobCounter = 0;
 
 interface PendingJob<T> {
@@ -25,6 +23,7 @@ interface PendingJob<T> {
 
 const rmbgJobs = new Map<number, PendingJob<any>>();
 const modnetJobs = new Map<number, PendingJob<any>>();
+const refineJobs = new Map<number, PendingJob<ArrayBuffer>>();
 
 const isMobileDevice = () => {
   if (typeof window === "undefined") return false;
@@ -54,8 +53,6 @@ function getRmbgWorker(): Worker {
       job.resolve(undefined);
     } else if (msg.type === "rmbgResult") {
       job.resolve({ width: msg.width, height: msg.height, buffer: msg.buffer as ArrayBuffer });
-    } else if (msg.type === "result") {
-      job.resolve(msg.fullBuffer as ArrayBuffer);
     } else if (msg.type === "error") {
       job.reject(new Error(msg.error || "RMBG worker error."));
     }
@@ -107,6 +104,40 @@ function getModnetWorker(): Worker {
   };
 
   modnetWorker = worker;
+  return worker;
+}
+
+function getRefineWorker(): Worker {
+  if (refineWorker) return refineWorker;
+  const worker = new Worker(new URL("./refineWorker.ts", import.meta.url), {
+    type: "module",
+  });
+
+  worker.onmessage = (event: MessageEvent<any>) => {
+    const msg = event.data;
+    if (!msg || typeof msg.id !== "number") return;
+
+    const job = refineJobs.get(msg.id);
+    if (!job) return;
+    refineJobs.delete(msg.id);
+
+    if (msg.type === "result") {
+      job.resolve(msg.fullBuffer as ArrayBuffer);
+    } else if (msg.type === "error") {
+      job.reject(new Error(msg.error || "Refine worker error."));
+    }
+  };
+
+  worker.onerror = (err) => {
+    const error = new Error(err?.message || "Refine worker crashed.");
+    for (const [id, job] of refineJobs.entries()) {
+      job.reject(error);
+      refineJobs.delete(id);
+    }
+    refineWorker = null;
+  };
+
+  refineWorker = worker;
   return worker;
 }
 
@@ -182,6 +213,7 @@ export const ensureModnetLoaded = async (forceWasm = false): Promise<void> => {
 export const ensureIsnetLoaded = ensureRmbgLoaded;
 export const ensureU2netLoaded = ensureModnetLoaded;
 export const ensurePreloaded = async () => {
+  void getRefineWorker();
   await Promise.allSettled([
     preloadRmbgWorker(false),
     preloadModnetWorker(false),
@@ -232,7 +264,7 @@ async function loadHtmlImage(
 /**
  * Runs MediaPipe Selfie Multiclass segmentation to extract human semantic class confidences.
  */
-async function runMediaPipeHumanInference(inferCanvas: HTMLCanvasElement, maxWaitMs = 2000) {
+async function runMediaPipeHumanInference(inferCanvas: HTMLCanvasElement, maxWaitMs = 900) {
   const segmenter = await Promise.race([
     ensureMediaPipeLoaded(),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), maxWaitMs)),
@@ -274,10 +306,60 @@ async function runMediaPipeHumanInference(inferCanvas: HTMLCanvasElement, maxWai
   }
 }
 
+type MatteBufferResult = { width: number; height: number; buffer: ArrayBuffer } | null;
+
 /**
- * Removes image background in parallel across dedicated Workers without blocking the UI thread.
- * Runs RMBG-1.4, MODNet, and MediaPipe concurrently, then applies fast 3-channel RGB color-guided
- * matting and localized edge decontamination in the background Worker.
+ * Waits for both models up to `deadlineTimestamp`, or returns immediately once at least
+ * one model finishes and the 3-second budget window is reached.
+ */
+async function collectModelsWithinBudget(
+  rmbgPromise: Promise<MatteBufferResult>,
+  modnetPromise: Promise<MatteBufferResult>,
+  deadlineTimestamp: number
+): Promise<{ rmbgRes: MatteBufferResult; modnetRes: MatteBufferResult }> {
+  let rmbgDone = false;
+  let modnetDone = false;
+  let rmbgVal: MatteBufferResult = null;
+  let modnetVal: MatteBufferResult = null;
+
+  const pR = rmbgPromise.then((v) => {
+    rmbgDone = true;
+    rmbgVal = v;
+    return v;
+  });
+  const pM = modnetPromise.then((v) => {
+    modnetDone = true;
+    modnetVal = v;
+    return v;
+  });
+
+  // Always wait until at least one valid matte arrives (or both settle null)
+  while (!rmbgVal && !modnetVal && (!rmbgDone || !modnetDone)) {
+    await Promise.race([
+      !rmbgDone ? pR : new Promise(() => {}),
+      !modnetDone ? pM : new Promise(() => {}),
+    ]);
+  }
+
+  // If the other model is still running, wait up to remaining budget (< 3s total target)
+  if (!rmbgDone || !modnetDone) {
+    const remainingMs = deadlineTimestamp - Date.now();
+    if (remainingMs > 40) {
+      await Promise.race([
+        Promise.all([pR, pM]),
+        new Promise<void>((resolve) => setTimeout(resolve, remainingMs)),
+      ]);
+    }
+  }
+
+  return { rmbgRes: rmbgVal, modnetRes: modnetVal };
+}
+
+/**
+ * Removes image background under 3 seconds across dedicated Workers without blocking UI.
+ * Runs RMBG-1.4, MODNet, and MediaPipe concurrently, enforces a strict time budget so slow
+ * CPU/network falls back seamlessly to whichever models completed in time, and applies
+ * fast 3-channel RGB color-guided matting and localized edge decontamination.
  */
 export async function removeBackground(
   imageInput: string | File | Blob,
@@ -288,6 +370,7 @@ export async function removeBackground(
 ): Promise<Blob> {
   void _isManualMode;
   const startTime = Date.now();
+  const inferenceDeadline = startTime + 2350; // Leaves ~550ms for refine + PNG encode (< 3.0s)
   onProgress("Analyzing Subject & Edges...");
 
   const {
@@ -298,9 +381,10 @@ export async function removeBackground(
     backgroundColor,
   } = options;
 
-  // Spin up both workers & MediaPipe concurrently with image decode
+  // Spin up all 3 workers + MediaPipe concurrently with image decode
   const rWorker = getRmbgWorker();
   const mWorker = getModnetWorker();
+  const refWorker = getRefineWorker();
   void ensureMediaPipeLoaded();
 
   const { img, revokeUrl } = await loadHtmlImage(imageInput);
@@ -309,7 +393,7 @@ export async function removeBackground(
     const mobile = isMobileDevice();
     const natW = img.naturalWidth || img.width;
     const natH = img.naturalHeight || img.height;
-    const maxSafeDim = mobile ? 1536 : 2048;
+    const maxSafeDim = mobile ? 1280 : 1600;
     const outScale = Math.min(1, maxSafeDim / Math.max(natW, natH));
     const w = Math.max(1, Math.round(natW * outScale));
     const h = Math.max(1, Math.round(natH * outScale));
@@ -334,7 +418,6 @@ export async function removeBackground(
       return c;
     };
 
-    // Prepare exact model input buffers
     const rmbgW = 1024;
     const rmbgH = 1024;
     const rmbgCanvas = drawToCanvas(rmbgW, rmbgH);
@@ -361,46 +444,42 @@ export async function removeBackground(
     const mpH = Math.max(1, Math.round(h * mpScale));
     const mpCanvas = drawToCanvas(mpW, mpH);
 
-    // Launch RMBG-1.4, MODNet, and MediaPipe ALL simultaneously at t=0
+    // Launch RMBG-1.4, MODNet, and MediaPipe simultaneously at t=0
     const rmbgJobId = ++jobCounter;
-    const rmbgPromise = new Promise<{ width: number; height: number; buffer: ArrayBuffer } | null>(
-      (resolve) => {
-        rmbgJobs.set(rmbgJobId, {
-          resolve: (val) => resolve(val),
-          reject: () => resolve(null),
-        });
-        const msg: WorkerInferRmbgMessage = {
-          type: "inferRmbg",
-          id: rmbgJobId,
-          isMobile: mobile,
-          rmbgW,
-          rmbgH,
-          rmbgBuffer,
-        };
-        rWorker.postMessage(msg, [rmbgBuffer]);
-      }
-    );
+    const rmbgPromise = new Promise<MatteBufferResult>((resolve) => {
+      rmbgJobs.set(rmbgJobId, {
+        resolve: (val) => resolve(val),
+        reject: () => resolve(null),
+      });
+      const msg: WorkerInferRmbgMessage = {
+        type: "inferRmbg",
+        id: rmbgJobId,
+        isMobile: mobile,
+        rmbgW,
+        rmbgH,
+        rmbgBuffer,
+      };
+      rWorker.postMessage(msg, [rmbgBuffer]);
+    });
 
     const modnetJobId = ++jobCounter;
-    const modnetPromise = new Promise<{ width: number; height: number; buffer: ArrayBuffer } | null>(
-      (resolve) => {
-        modnetJobs.set(modnetJobId, {
-          resolve: (val) => resolve(val),
-          reject: () => resolve(null),
-        });
-        const msg: ModnetInferMessage = {
-          type: "infer",
-          id: modnetJobId,
-          modW,
-          modH,
-          modnetBuffer,
-        };
-        mWorker.postMessage(msg, [modnetBuffer]);
-      }
-    );
+    const modnetPromise = new Promise<MatteBufferResult>((resolve) => {
+      modnetJobs.set(modnetJobId, {
+        resolve: (val) => resolve(val),
+        reject: () => resolve(null),
+      });
+      const msg: ModnetInferMessage = {
+        type: "infer",
+        id: modnetJobId,
+        modW,
+        modH,
+        modnetBuffer,
+      };
+      mWorker.postMessage(msg, [modnetBuffer]);
+    });
 
-    // Extract work/full buffers & run MediaPipe while workers are actively computing
-    const workMax = mobile ? 896 : 1024;
+    // Extract work/full buffers & run MediaPipe concurrently while model workers run
+    const workMax = mobile ? 768 : 1024;
     const workScale = Math.min(1, workMax / Math.max(w, h));
     const workW = workScale >= 0.98 ? w : Math.max(1, Math.round(w * workScale));
     const workH = workScale >= 0.98 ? h : Math.max(1, Math.round(h * workScale));
@@ -414,13 +493,16 @@ export async function removeBackground(
     }
 
     const fullBuffer = ctx.getImageData(0, 0, w, h).data.buffer;
-    const mpPromise = runMediaPipeHumanInference(mpCanvas, 2000);
+    const mpPromise = runMediaPipeHumanInference(mpCanvas, 900);
 
-    const [rmbgRes, modnetRes, mpMasks] = await Promise.all([
-      rmbgPromise,
-      modnetPromise,
+    const [{ rmbgRes, modnetRes }, mpMasks] = await Promise.all([
+      collectModelsWithinBudget(rmbgPromise, modnetPromise, inferenceDeadline),
       mpPromise,
     ]);
+
+    // Clean up any timed-out worker job references so they settle quietly
+    rmbgJobs.delete(rmbgJobId);
+    modnetJobs.delete(modnetJobId);
 
     if (!rmbgRes && !modnetRes) {
       throw new Error("AI foreground inference produced no output.");
@@ -445,8 +527,8 @@ export async function removeBackground(
 
     const refineId = ++jobCounter;
     const processedBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-      rmbgJobs.set(refineId, { resolve, reject });
-      const msg: WorkerRefineMessage = {
+      refineJobs.set(refineId, { resolve, reject });
+      const msg: RefineWorkerMessage = {
         type: "refine",
         id: refineId,
         w,
@@ -463,7 +545,7 @@ export async function removeBackground(
         removeBackgroundNoise,
         decontaminateHalos,
       };
-      rWorker.postMessage(msg, refineTransferables);
+      refWorker.postMessage(msg, refineTransferables);
     });
 
     const outImageData = new ImageData(new Uint8ClampedArray(processedBuffer), w, h);

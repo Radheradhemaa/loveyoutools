@@ -1,9 +1,4 @@
 import { AutoModel, Tensor, env } from "@huggingface/transformers";
-import {
-  processMattePipeline,
-  type HumanSemanticMasks,
-  type RawMatteResult,
-} from "./bgRemovalPipeline";
 
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
@@ -38,33 +33,6 @@ export interface WorkerInferRmbgMessage {
   rmbgBuffer: ArrayBuffer;
 }
 
-export interface WorkerRefineMessage {
-  type: "refine";
-  id: number;
-  w: number;
-  h: number;
-  workW: number;
-  workH: number;
-  workBuffer: ArrayBuffer | null;
-  fullBuffer: ArrayBuffer;
-  rmbgRes: { width: number; height: number; buffer: ArrayBuffer } | null;
-  modnetRes: { width: number; height: number; buffer: ArrayBuffer } | null;
-  mpMasks: {
-    width: number;
-    height: number;
-    bg: ArrayBuffer;
-    hair: ArrayBuffer;
-    bodySkin: ArrayBuffer;
-    faceSkin: ArrayBuffer;
-    clothes: ArrayBuffer;
-    others: ArrayBuffer;
-  } | null;
-  objectStrictness: number;
-  isolateMainSubject: boolean;
-  removeBackgroundNoise: boolean;
-  decontaminateHalos: boolean;
-}
-
 async function detectHardwareWebGpu(): Promise<"webgpu" | "wasm"> {
   if (gpuDisabled) return "wasm";
   try {
@@ -88,7 +56,6 @@ async function ensureRmbgLoaded(isMobile: boolean, forceWasm = false): Promise<v
   if (!rmbgLoadPromise) {
     rmbgLoadPromise = (async () => {
       const targetDevice = forceWasm ? "wasm" : await detectHardwareWebGpu();
-      // Never pull 176MB fp32 when fp16 (88MB) or q8 (44MB) works cleanly
       const primaryDtype = targetDevice === "webgpu" ? "fp16" : isMobile ? "q8" : "fp16";
       try {
         rmbgModel = await AutoModel.from_pretrained(RMBG_MODEL_ID, {
@@ -159,7 +126,7 @@ async function runRmbgDirect(
   mw: number,
   mh: number,
   isMobile: boolean
-): Promise<RawMatteResult> {
+): Promise<{ width: number; height: number; data: Float32Array }> {
   const tensorInput = rgbaToRmbgTensor(rgba, mw, mh);
 
   const runOnce = async () => {
@@ -208,14 +175,12 @@ async function runRmbgDirect(
 }
 
 const workerScope = self as unknown as {
-  onmessage: (
-    (event: MessageEvent<WorkerPreloadMessage | WorkerInferRmbgMessage | WorkerRefineMessage>) => void
-  ) | null;
+  onmessage: ((event: MessageEvent<WorkerPreloadMessage | WorkerInferRmbgMessage>) => void) | null;
   postMessage: (message: any, transfer?: Transferable[]) => void;
 };
 
 workerScope.onmessage = async (
-  event: MessageEvent<WorkerPreloadMessage | WorkerInferRmbgMessage | WorkerRefineMessage>
+  event: MessageEvent<WorkerPreloadMessage | WorkerInferRmbgMessage>
 ) => {
   const msg = event.data;
 
@@ -235,68 +200,6 @@ workerScope.onmessage = async (
         { type: "rmbgResult", id: msg.id, width: res.width, height: res.height, buffer: buf },
         [buf]
       );
-    } catch (err: any) {
-      workerScope.postMessage({
-        type: "error",
-        id: msg.id,
-        error: err?.message || String(err),
-      });
-    }
-    return;
-  }
-
-  if (msg.type === "refine") {
-    try {
-      const fullPixels = new Uint8ClampedArray(msg.fullBuffer);
-      const workPixels = msg.workBuffer ? new Uint8ClampedArray(msg.workBuffer) : fullPixels;
-
-      const rmbgRes: RawMatteResult | null = msg.rmbgRes
-        ? {
-            width: msg.rmbgRes.width,
-            height: msg.rmbgRes.height,
-            data: new Float32Array(msg.rmbgRes.buffer),
-          }
-        : null;
-
-      const modnetRes: RawMatteResult | null = msg.modnetRes
-        ? {
-            width: msg.modnetRes.width,
-            height: msg.modnetRes.height,
-            data: new Float32Array(msg.modnetRes.buffer),
-          }
-        : null;
-
-      const mpRes: HumanSemanticMasks | null = msg.mpMasks
-        ? {
-            width: msg.mpMasks.width,
-            height: msg.mpMasks.height,
-            bg: new Float32Array(msg.mpMasks.bg),
-            hair: new Float32Array(msg.mpMasks.hair),
-            bodySkin: new Float32Array(msg.mpMasks.bodySkin),
-            faceSkin: new Float32Array(msg.mpMasks.faceSkin),
-            clothes: new Float32Array(msg.mpMasks.clothes),
-            others: new Float32Array(msg.mpMasks.others),
-          }
-        : null;
-
-      processMattePipeline({
-        w: msg.w,
-        h: msg.h,
-        workW: msg.workW,
-        workH: msg.workH,
-        workPixels,
-        fullPixels,
-        rmbgRes,
-        modnetRes,
-        mpRes,
-        objectStrictness: msg.objectStrictness,
-        isolateMainSubject: msg.isolateMainSubject,
-        removeBackgroundNoise: msg.removeBackgroundNoise,
-        decontaminateHalos: msg.decontaminateHalos,
-      });
-
-      const outBuf = fullPixels.buffer;
-      workerScope.postMessage({ type: "result", id: msg.id, fullBuffer: outBuf }, [outBuf]);
     } catch (err: any) {
       workerScope.postMessage({
         type: "error",
