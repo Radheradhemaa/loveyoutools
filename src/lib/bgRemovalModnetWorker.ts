@@ -24,7 +24,7 @@ let modnetWarmed = false;
 let reusableModnetInput: Float32Array | null = null;
 
 export type ModnetWorkerRequest =
-  | { type: "preload"; id: number; forceWasm?: boolean }
+  | { type: "preload"; id: number; forceWasm?: boolean; isMobile?: boolean }
   | {
       type: "infer";
       id: number;
@@ -32,9 +32,10 @@ export type ModnetWorkerRequest =
       rgbaBuffer?: ArrayBuffer;
       w: number;
       h: number;
+      isMobile?: boolean;
     };
 
-async function detectHardwareWebGpu(): Promise<"webgpu" | "wasm"> {
+async function detectHardwareWebGpu(isMobile = false): Promise<"webgpu" | "wasm"> {
   if (gpuDisabled) return "wasm";
   try {
     const gpu = (self as any).navigator?.gpu;
@@ -42,13 +43,14 @@ async function detectHardwareWebGpu(): Promise<"webgpu" | "wasm"> {
     const adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter || (adapter as any).isFallbackAdapter) return "wasm";
     webGpuSupportsF16 = Boolean(adapter.features?.has?.("shader-f16"));
+    if (isMobile && !webGpuSupportsF16) return "wasm";
     return "webgpu";
   } catch {
     return "wasm";
   }
 }
 
-async function ensureModnetLoaded(forceWasm = false): Promise<void> {
+async function ensureModnetLoaded(forceWasm = false, isMobile = false): Promise<void> {
   if (modnetModel && (!forceWasm || modnetDevice === "wasm")) return;
   if (forceWasm && modnetDevice !== "wasm") {
     modnetModel = null;
@@ -58,8 +60,10 @@ async function ensureModnetLoaded(forceWasm = false): Promise<void> {
 
   if (!modnetLoadPromise) {
     modnetLoadPromise = (async () => {
-      const targetDevice = forceWasm ? "wasm" : await detectHardwareWebGpu();
-      const targetDtype = targetDevice === "webgpu" && webGpuSupportsF16 ? "fp16" : "fp32";
+      const targetDevice = forceWasm ? "wasm" : await detectHardwareWebGpu(isMobile);
+      // fp16 is 12.9MB (2x smaller download + faster CPU/WebGPU load) with fp32 fallback
+      const primaryDtype =
+        targetDevice === "webgpu" ? (webGpuSupportsF16 ? "fp16" : "fp32") : "fp16";
       const sessionOptions = {
         graphOptimizationLevel: "all",
         enableCpuMemArena: true,
@@ -68,22 +72,33 @@ async function ensureModnetLoaded(forceWasm = false): Promise<void> {
       try {
         modnetModel = await AutoModel.from_pretrained(MODNET_MODEL_ID, {
           device: targetDevice,
-          dtype: targetDtype,
+          dtype: primaryDtype,
           session_options: sessionOptions as any,
         });
         modnetDevice = targetDevice;
-      } catch (err) {
+      } catch {
         if (targetDevice !== "wasm") {
           gpuDisabled = true;
+        }
+        try {
           modnetModel = await AutoModel.from_pretrained(MODNET_MODEL_ID, {
             device: "wasm",
-            dtype: "fp32",
+            dtype: "fp16",
             session_options: sessionOptions as any,
           });
           modnetDevice = "wasm";
-        } else {
-          modnetLoadPromise = null;
-          throw err;
+        } catch {
+          try {
+            modnetModel = await AutoModel.from_pretrained(MODNET_MODEL_ID, {
+              device: "wasm",
+              dtype: "fp32",
+              session_options: sessionOptions as any,
+            });
+            modnetDevice = "wasm";
+          } catch (finalErr) {
+            modnetLoadPromise = null;
+            throw finalErr;
+          }
         }
       }
     })();
@@ -92,10 +107,27 @@ async function ensureModnetLoaded(forceWasm = false): Promise<void> {
   return modnetLoadPromise;
 }
 
-async function warmupModnetSession(): Promise<void> {
+function withTimeout<T>(promise: Promise<T>, ms: number, label = "timeout"): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
+async function warmupModnetSession(isMobile = false): Promise<void> {
   if (!modnetModel || modnetWarmed) return;
+  const dim = isMobile ? 384 : 512;
   try {
-    const plane = 512 * 512;
+    const plane = dim * dim;
     if (!reusableModnetInput || reusableModnetInput.length < 3 * plane) {
       reusableModnetInput = new Float32Array(3 * plane);
     }
@@ -103,12 +135,15 @@ async function warmupModnetSession(): Promise<void> {
     const dummyTensor = new Tensor(
       "float32",
       reusableModnetInput.subarray(0, 3 * plane),
-      [1, 3, 512, 512]
+      [1, 3, dim, dim]
     );
-    await modnetModel({ [inputName]: dummyTensor });
+    await withTimeout(modnetModel({ [inputName]: dummyTensor }), 2200, "MODNet warmup timeout");
     modnetWarmed = true;
   } catch {
-    // Ignore warmup errors
+    if (modnetDevice === "webgpu") {
+      gpuDisabled = true;
+      await ensureModnetLoaded(true, isMobile).catch(() => undefined);
+    }
   }
 }
 
@@ -144,26 +179,11 @@ function validateTensorOutput(data: Float32Array): boolean {
   return maxVal >= 0.01;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("MODNet WebGPU timeout")), ms);
-    promise.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      }
-    );
-  });
-}
-
 async function runModnet(
   rgba: Uint8ClampedArray,
   mw: number,
-  mh: number
+  mh: number,
+  isMobile = false
 ): Promise<RawMatteResult> {
   const tensorInput = rgbaToPlanarTensor(rgba, mw, mh);
 
@@ -178,18 +198,19 @@ async function runModnet(
     return { width: ow, height: oh, data: new Float32Array(tensor.data as Float32Array) };
   };
 
+  const gpuTimeout = isMobile ? 1600 : 2600;
   let res =
     modnetDevice === "webgpu"
-      ? await withTimeout(runOnce(), 6000).catch(async () => {
+      ? await withTimeout(runOnce(), gpuTimeout, "MODNet WebGPU timeout").catch(async () => {
           gpuDisabled = true;
-          await ensureModnetLoaded(true);
+          await ensureModnetLoaded(true, isMobile);
           return runOnce();
         })
       : await runOnce();
 
   if (!validateTensorOutput(res.data) && modnetDevice === "webgpu") {
     gpuDisabled = true;
-    await ensureModnetLoaded(true);
+    await ensureModnetLoaded(true, isMobile);
     res = await runOnce();
   }
 
@@ -224,33 +245,59 @@ workerScope.onmessage = async (event: MessageEvent<ModnetWorkerRequest>) => {
   const msg = event.data;
 
   if (msg.type === "preload") {
-    await ensureModnetLoaded(Boolean(msg.forceWasm))
-      .then(() => warmupModnetSession())
+    await ensureModnetLoaded(Boolean(msg.forceWasm), Boolean(msg.isMobile))
+      .then(() => warmupModnetSession(Boolean(msg.isMobile)))
       .catch(() => undefined);
-    workerScope.postMessage({ type: "preloaded", id: msg.id });
+    workerScope.postMessage({
+      type: "preloaded",
+      id: msg.id,
+      device: modnetDevice,
+      loaded: Boolean(modnetModel),
+    });
     return;
   }
 
   if (msg.type === "infer") {
     try {
-      await ensureModnetLoaded();
+      const t0 = performance.now();
+      await ensureModnetLoaded(false, Boolean(msg.isMobile));
       let rgba: Uint8ClampedArray;
-      if (msg.bitmap) {
+      if (msg.rgbaBuffer) {
+        if (msg.bitmap) {
+          try {
+            msg.bitmap.close();
+          } catch {
+            // ignore
+          }
+        }
+        rgba = new Uint8ClampedArray(msg.rgbaBuffer);
+      } else if (msg.bitmap) {
         try {
           rgba = extractRgbaFromBitmap(msg.bitmap, msg.w, msg.h);
         } finally {
-          msg.bitmap.close();
+          try {
+            msg.bitmap.close();
+          } catch {
+            // ignore
+          }
         }
-      } else if (msg.rgbaBuffer) {
-        rgba = new Uint8ClampedArray(msg.rgbaBuffer);
       } else {
         throw new Error("Missing MODNet input");
       }
 
-      const res = await runModnet(rgba, msg.w, msg.h);
+      const res = await runModnet(rgba, msg.w, msg.h, Boolean(msg.isMobile));
+      const inferMs = Math.round(performance.now() - t0);
       const buf = res.data.buffer;
       workerScope.postMessage(
-        { type: "result", id: msg.id, width: res.width, height: res.height, buffer: buf },
+        {
+          type: "result",
+          id: msg.id,
+          width: res.width,
+          height: res.height,
+          buffer: buf,
+          device: modnetDevice,
+          inferMs,
+        },
         [buf]
       );
     } catch (err: any) {

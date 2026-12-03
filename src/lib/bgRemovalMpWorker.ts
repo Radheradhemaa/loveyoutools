@@ -1,6 +1,8 @@
 import { ImageSegmenter } from "@mediapipe/tasks-vision";
 import mpWasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url";
 import ModuleFactory from "@mediapipe/tasks-vision/vision_wasm_module_internal.js";
+import mpNoSimdWasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url";
+import NoSimdModuleFactory from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js";
 import type { TransferableMpMasks } from "./bgRemovalWorker";
 
 const MEDIAPIPE_SELFIE_MULTICLASS_URL =
@@ -8,7 +10,14 @@ const MEDIAPIPE_SELFIE_MULTICLASS_URL =
 
 export type MpWorkerRequest =
   | { type: "preload"; id: number }
-  | { type: "segment"; id: number; bitmap: ImageBitmap; width: number; height: number };
+  | {
+      type: "segment";
+      id: number;
+      bitmap?: ImageBitmap;
+      rgbaBuffer?: ArrayBuffer;
+      width: number;
+      height: number;
+    };
 
 let segmenter: ImageSegmenter | null = null;
 let loadPromise: Promise<ImageSegmenter | null> | null = null;
@@ -20,7 +29,6 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
-        // Assign ModuleFactory directly so MediaPipe skips script-tag/importScripts injection inside a Module Worker
         (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = ModuleFactory;
         segmenter = await ImageSegmenter.createFromOptions(
           {
@@ -38,10 +46,34 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
           }
         );
         return segmenter;
-      } catch (err) {
-        console.warn("[MediaPipe Worker] Multiclass segmenter unavailable:", err);
-        loadPromise = null;
-        return null;
+      } catch (simdErr) {
+        try {
+          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = NoSimdModuleFactory;
+          segmenter = await ImageSegmenter.createFromOptions(
+            {
+              wasmLoaderPath: "",
+              wasmBinaryPath: mpNoSimdWasmBinaryUrl,
+            },
+            {
+              baseOptions: {
+                modelAssetPath: MEDIAPIPE_SELFIE_MULTICLASS_URL,
+                delegate: "CPU",
+              },
+              runningMode: "IMAGE",
+              outputConfidenceMasks: true,
+              outputCategoryMask: false,
+            }
+          );
+          return segmenter;
+        } catch (nosimdErr) {
+          console.warn(
+            "[MediaPipe Worker] Multiclass segmenter unavailable:",
+            simdErr,
+            nosimdErr
+          );
+          loadPromise = null;
+          return null;
+        }
       }
     })();
   }
@@ -64,6 +96,15 @@ async function warmupMpSegmenter(seg: ImageSegmenter | null): Promise<void> {
   }
 }
 
+function closeBitmap(bitmap?: ImageBitmap) {
+  if (!bitmap) return;
+  try {
+    bitmap.close();
+  } catch {
+    // ignore
+  }
+}
+
 workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
   const msg = event.data;
   if (!msg) return;
@@ -71,7 +112,7 @@ workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
   if (msg.type === "preload") {
     const seg = await ensureSegmenterLoaded();
     await warmupMpSegmenter(seg);
-    workerScope.postMessage({ type: "preloaded", id: msg.id });
+    workerScope.postMessage({ type: "preloaded", id: msg.id, loaded: Boolean(seg) });
     return;
   }
 
@@ -79,51 +120,49 @@ workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
     try {
       const seg = await ensureSegmenterLoaded();
       if (!seg) {
-        try {
-          msg.bitmap.close();
-        } catch {
-          // ignore
-        }
-        workerScope.postMessage({ type: "result", id: msg.id, masks: null });
+        closeBitmap(msg.bitmap);
+        workerScope.postMessage({ type: "result", id: msg.id, masks: null, hasHuman: false });
         return;
       }
 
       const w = msg.width;
       const h = msg.height;
-      if (!offscreen) {
-        offscreen = new OffscreenCanvas(w, h);
-        offCtx = offscreen.getContext("2d", { willReadFrequently: true });
-      } else if (offscreen.width !== w || offscreen.height !== h) {
-        offscreen.width = w;
-        offscreen.height = h;
-      }
+      let imgData: ImageData;
 
-      if (!offCtx) {
-        try {
-          msg.bitmap.close();
-        } catch {
-          // ignore
+      if (msg.rgbaBuffer) {
+        closeBitmap(msg.bitmap);
+        imgData = new ImageData(new Uint8ClampedArray(msg.rgbaBuffer), w, h);
+      } else if (msg.bitmap) {
+        if (!offscreen) {
+          offscreen = new OffscreenCanvas(w, h);
+          offCtx = offscreen.getContext("2d", { willReadFrequently: true });
+        } else if (offscreen.width !== w || offscreen.height !== h) {
+          offscreen.width = w;
+          offscreen.height = h;
         }
-        workerScope.postMessage({ type: "result", id: msg.id, masks: null });
+
+        if (!offCtx) {
+          closeBitmap(msg.bitmap);
+          workerScope.postMessage({ type: "result", id: msg.id, masks: null, hasHuman: false });
+          return;
+        }
+
+        offCtx.clearRect(0, 0, w, h);
+        offCtx.imageSmoothingEnabled = true;
+        offCtx.imageSmoothingQuality = "high";
+        offCtx.drawImage(msg.bitmap, 0, 0, w, h);
+        closeBitmap(msg.bitmap);
+        imgData = offCtx.getImageData(0, 0, w, h);
+      } else {
+        workerScope.postMessage({ type: "result", id: msg.id, masks: null, hasHuman: false });
         return;
       }
 
-      offCtx.clearRect(0, 0, w, h);
-      offCtx.imageSmoothingEnabled = true;
-      offCtx.imageSmoothingQuality = "high";
-      offCtx.drawImage(msg.bitmap, 0, 0, w, h);
-      try {
-        msg.bitmap.close();
-      } catch {
-        // ignore
-      }
-
-      const imgData = offCtx.getImageData(0, 0, w, h);
       const result = seg.segment(imgData);
       try {
         const masks = result?.confidenceMasks;
         if (!masks || masks.length < 5) {
-          workerScope.postMessage({ type: "result", id: msg.id, masks: null });
+          workerScope.postMessage({ type: "result", id: msg.id, masks: null, hasHuman: false });
           return;
         }
 
@@ -168,12 +207,8 @@ workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
         }
       }
     } catch {
-      try {
-        msg.bitmap.close();
-      } catch {
-        // ignore
-      }
-      workerScope.postMessage({ type: "result", id: msg.id, masks: null });
+      closeBitmap(msg.bitmap);
+      workerScope.postMessage({ type: "result", id: msg.id, masks: null, hasHuman: false });
     }
   }
 };

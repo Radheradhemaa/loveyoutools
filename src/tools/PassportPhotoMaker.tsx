@@ -92,7 +92,7 @@ export default function PassportPhotoMaker() {
   const [customBgImage, setCustomBgImage] = useState<string | null>(null);
   const customBgImgRef = useRef<HTMLImageElement | null>(null);
   const bgUploadInputRef = useRef<HTMLInputElement>(null);
-  const [dpi, setDpi] = useState(600);
+  const [dpi, setDpi] = useState(300);
   
   // Adjustments & Shoulder Extensions
   const [brightness, setBrightness] = useState(100);
@@ -317,7 +317,7 @@ export default function PassportPhotoMaker() {
   // Print States
   const [paperSize, setPaperSize] = useState(PAPER_SIZES[1]); // Default A4
   const [customPaper, setCustomPaper] = useState({ width: 210, height: 297 });
-  const [customGrid, setCustomGrid] = useState({ rows: 2, cols: 4 });
+  const [customGrid, setCustomGrid] = useState({ rows: 2, cols: 6 });
   const [hasBorder, setHasBorder] = useState(true);
   const [hasCutLines, setHasCutLines] = useState(true);
   const [printOrientation, setPrintOrientation] = useState<'vertical' | 'horizontal'>('vertical');
@@ -2367,8 +2367,31 @@ export default function PassportPhotoMaker() {
       // Anchor Custom Grid on A4 sheet (210 x 297 mm) strictly at the TOP area to avoid paper waste
       sheetWidthMm = 210;
       sheetHeightMm = 297;
-      const cols = Math.max(1, Math.min(20, Math.round(customGrid.cols || 1)));
-      const rows = Math.max(1, Math.min(20, Math.round(customGrid.rows || 1)));
+      const cols = Math.max(0, Math.min(20, Math.round(customGrid.cols)));
+      const rows = Math.max(0, Math.min(20, Math.round(customGrid.rows)));
+      if (cols === 0 || rows === 0) {
+        return {
+          isSingle: false,
+          sheetWidthMm,
+          sheetHeightMm,
+          photoWidthMm: 0,
+          photoHeightMm: 0,
+          origPhotoWidthMm: 0,
+          origPhotoHeightMm: 0,
+          gapMm: 1.5,
+          cols,
+          rows,
+          maxPhotos: 0,
+          photoCount: 0,
+          startXMm: 4,
+          startYMm: 4,
+          usedBottomMm: 4,
+          slots: [],
+          isHorizontal,
+          isScaledDown: false,
+          isValid: false,
+        };
+      }
       const gapMm = 1.5;
       const padX = 4;
       const padY = 4;
@@ -4437,11 +4460,47 @@ export default function PassportPhotoMaker() {
                         <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
                           <div>
                             <label className="text-[10px] font-bold text-gray-500 uppercase">Photos per Row</label>
-                            <input type="number" min="1" max="20" value={customGrid.cols} onChange={e => { setPrintError(null); setCustomGrid({...customGrid, cols: Math.max(1, Math.min(20, Number(e.target.value) || 1))}); }} className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]" />
+                            <input
+                              type="number"
+                              min="0"
+                              max="20"
+                              value={customGrid.cols}
+                              onChange={e => {
+                                setPrintError(null);
+                                const raw = e.target.value;
+                                if (raw === '') {
+                                  setCustomGrid(prev => ({ ...prev, cols: 0 }));
+                                  return;
+                                }
+                                const parsed = Number(raw);
+                                if (!Number.isNaN(parsed)) {
+                                  setCustomGrid(prev => ({ ...prev, cols: Math.max(0, Math.min(20, Math.floor(parsed))) }));
+                                }
+                              }}
+                              className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]"
+                            />
                           </div>
                           <div>
                             <label className="text-[10px] font-bold text-gray-500 uppercase">Number of Rows</label>
-                            <input type="number" min="1" max="20" value={customGrid.rows} onChange={e => { setPrintError(null); setCustomGrid({...customGrid, rows: Math.max(1, Math.min(20, Number(e.target.value) || 1))}); }} className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]" />
+                            <input
+                              type="number"
+                              min="0"
+                              max="20"
+                              value={customGrid.rows}
+                              onChange={e => {
+                                setPrintError(null);
+                                const raw = e.target.value;
+                                if (raw === '') {
+                                  setCustomGrid(prev => ({ ...prev, rows: 0 }));
+                                  return;
+                                }
+                                const parsed = Number(raw);
+                                if (!Number.isNaN(parsed)) {
+                                  setCustomGrid(prev => ({ ...prev, rows: Math.max(0, Math.min(20, Math.floor(parsed))) }));
+                                }
+                              }}
+                              className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]"
+                            />
                           </div>
                         </div>
                       )}
