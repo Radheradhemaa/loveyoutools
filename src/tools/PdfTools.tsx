@@ -5,6 +5,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import JSZip from 'jszip';
 import { getDecryptedPdfBytes, checkIsPdfEncrypted, encryptPdf } from '../utils/pdfDecryption';
 import { convertPdfToWordDocx, type PdfToWordMode, type PdfToWordStats } from '../utils/pdfToWord';
+import AddImageToPdfTool from '../components/AddImageToPdfTool';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
@@ -23,7 +24,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   // Tool specific states
   const [password, setPassword] = useState('');
   const [watermark, setWatermark] = useState('CONFIDENTIAL');
-  const [watermarkImage, setWatermarkImage] = useState<File | null>(null);
   const [splitPage, setSplitPage] = useState('1');
   const [rotationAngle, setRotationAngle] = useState('90');
 
@@ -352,33 +352,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             }
             break;
           }
-          case 'add-image-to-pdf': {
-            if (!watermarkImage) {
-              setError("Please select an image to add.");
-              setLoading(false);
-              return;
-            }
-            const imageBytes = await watermarkImage.arrayBuffer();
-            let image;
-            if (watermarkImage.type === 'image/jpeg' || watermarkImage.name.toLowerCase().endsWith('.jpg')) {
-              image = await pdfDoc.embedJpg(imageBytes);
-            } else {
-              image = await pdfDoc.embedPng(imageBytes);
-            }
-            const pages = pdfDoc.getPages();
-            if (pages.length > 0) {
-              // Scale image to fit reasonably if it's too large
-              const maxWidth = pages[0].getWidth() - 100;
-              const scale = image.width > maxWidth ? maxWidth / image.width : 1;
-              pages[0].drawImage(image, {
-                x: 50,
-                y: pages[0].getHeight() - (image.height * scale) - 50,
-                width: image.width * scale,
-                height: image.height * scale,
-              });
-            }
-            break;
-          }
           case 'pdf-page-counter': {
             setWarning(`This PDF has ${maxPages} pages.`);
             break;
@@ -500,6 +473,10 @@ export default function PdfTools({ toolId }: { toolId: string }) {
 
   const isMultiFileTool = ['merge-pdf', 'jpg-to-pdf', 'png-to-pdf'].includes(toolId);
   const acceptedTypes = toolId === 'jpg-to-pdf' ? 'image/jpeg' : toolId === 'png-to-pdf' ? 'image/png' : 'application/pdf';
+
+  if (['add-image-to-pdf', 'pdf-add-image'].includes(toolId)) {
+    return <AddImageToPdfTool />;
+  }
 
   return (
     <div className="space-y-6">
@@ -648,17 +625,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
               <div className="fg">
                 <label className="fl">Text to Add</label>
                 <input type="text" className="fi" value={watermark || ''} onChange={e => setWatermark(e.target.value)} />
-              </div>
-            )}
-
-            {['add-image-to-pdf', 'pdf-add-image'].includes(toolId) && (
-              <div className="fg">
-                <label className="fl">Image to Add</label>
-                <input type="file" accept="image/*" className="fi" onChange={e => {
-                  if (e.target.files && e.target.files[0]) {
-                    setWatermarkImage(e.target.files[0]);
-                  }
-                }} />
               </div>
             )}
 
