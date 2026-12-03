@@ -24,6 +24,7 @@
     "@types/html2canvas": "^0.5.35",
     "@types/jsbarcode": "^3.11.4",
     "canvas-confetti": "^1.9.4",
+    "docx": "^9.16.2",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",

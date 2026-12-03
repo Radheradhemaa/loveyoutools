@@ -34,7 +34,7 @@ export const tools = [
   { id: 'jpg-to-pdf', c: 'pdf', n: 'JPG to PDF', d: 'Convert JPG images to PDF.', i: '📄', b: '#fef3c7' },
   { id: 'pdf-to-png', c: 'pdf', n: 'PDF to PNG', d: 'Convert PDF pages to PNG images.', i: '🖼️', b: '#fef3c7' },
   { id: 'png-to-pdf', c: 'pdf', n: 'PNG to PDF', d: 'Convert PNG images to PDF.', i: '📄', b: '#fef3c7' },
-  { id: 'pdf-to-text', c: 'pdf', n: 'PDF to Text', d: 'Extract text from PDF files.', i: '📝', b: '#fef3c7' },
+  { id: 'pdf-to-word', c: 'pdf', n: 'PDF to Word', d: 'Convert PDF files to editable Word (.docx) documents with formatting, tables, images, and OCR.', i: '📝', b: '#fef3c7', popular: true },
 
   // PDF EDITING TOOLS (bg: #fef3c7)
   { id: 'crop-pdf', c: 'pdf', n: 'Crop PDF', d: 'Advanced PDF cropper with smart detection and batch processing.', i: '✂️', b: '#fef3c7' },

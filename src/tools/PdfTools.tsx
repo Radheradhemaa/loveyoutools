@@ -4,10 +4,12 @@ import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import JSZip from 'jszip';
 import { getDecryptedPdfBytes, checkIsPdfEncrypted, encryptPdf } from '../utils/pdfDecryption';
+import { convertPdfToWordDocx, type PdfToWordMode, type PdfToWordStats } from '../utils/pdfToWord';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 export default function PdfTools({ toolId }: { toolId: string }) {
+  const isPdfToWord = toolId === 'pdf-to-word' || toolId === 'pdf-to-text';
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
@@ -30,6 +32,12 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   const [imageFitMode, setImageFitMode] = useState<'original' | 'a4'>('original');
   const [compressionMode, setCompressionMode] = useState<'lossless' | 'balanced'>('lossless');
 
+  // PDF to Word (.docx) states
+  const [wordMode, setWordMode] = useState<PdfToWordMode>('smart');
+  const [ocrLanguage, setOcrLanguage] = useState('eng');
+  const [wordProgress, setWordProgress] = useState<{ status: string; pct: number } | null>(null);
+  const [wordPreview, setWordPreview] = useState<{ text: string; stats: PdfToWordStats } | null>(null);
+
   useEffect(() => {
     setFiles([]);
     setOutput(null);
@@ -39,6 +47,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     setWarning(null);
     setIsEncrypted(false);
     setDocumentPassword('');
+    setWordProgress(null);
+    setWordPreview(null);
   }, [toolId]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -100,6 +110,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     setWarning(null);
     setOutput(null);
     setOutputFiles([]);
+    setWordProgress(null);
+    setWordPreview(null);
 
     try {
       // Handle Image to PDF conversions
@@ -146,8 +158,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
         return;
       }
 
-      // Handle PDF to Image/Text conversions (requires pdfjs)
-      if (['pdf-to-jpg', 'pdf-to-png', 'pdf-to-text', 'pdf-to-zip'].includes(toolId)) {
+      // Handle PDF to Image/Word/ZIP conversions (requires pdfjs)
+      if (['pdf-to-jpg', 'pdf-to-png', 'pdf-to-word', 'pdf-to-text', 'pdf-to-zip'].includes(toolId)) {
         const fileBuffer = await files[0].arrayBuffer();
         const { bytes: decryptedBytes } = await getDecryptedPdfBytes(fileBuffer, documentPassword);
         const loadingTask = pdfjsLib.getDocument({ 
@@ -158,16 +170,15 @@ export default function PdfTools({ toolId }: { toolId: string }) {
         const pdf = await loadingTask.promise;
         const numPages = pdf.numPages;
         
-        if (toolId === 'pdf-to-text') {
-          let fullText = '';
-          for (let i = 1; i <= numPages; i++) {
-            const page = await pdf.getPage(i);
-            const textContent = await page.getTextContent();
-            const pageText = textContent.items.map((item: any) => item.str).join(' ');
-            fullText += `--- Page ${i} ---\n${pageText}\n\n`;
-          }
-          const blob = new Blob([fullText], { type: 'text/plain' });
-          setOutput(URL.createObjectURL(blob));
+        if (isPdfToWord) {
+          const result = await convertPdfToWordDocx({
+            pdfDocument: pdf,
+            mode: wordMode,
+            ocrLanguage,
+            onProgress: (status, pct) => setWordProgress({ status, pct }),
+          });
+          setWordPreview({ text: result.previewText, stats: result.stats });
+          setOutput(URL.createObjectURL(result.blob));
           setLoading(false);
           return;
         }
@@ -444,9 +455,10 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     const a = document.createElement('a');
     a.href = output;
     let ext = 'pdf';
-    if (toolId === 'pdf-to-text') ext = 'txt';
+    if (isPdfToWord) ext = 'docx';
     if (toolId === 'pdf-to-zip') ext = 'zip';
-    a.download = `processed_${toolId}_${Date.now()}.${ext}`;
+    const rawName = files[0]?.name ? files[0].name.replace(/\.pdf$/i, '') : `processed_${toolId}_${Date.now()}`;
+    a.download = isPdfToWord ? `${rawName}.docx` : `processed_${toolId}_${Date.now()}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -539,6 +551,42 @@ export default function PdfTools({ toolId }: { toolId: string }) {
               <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
               <span><strong>100% Quality Protected:</strong> Vector fonts, original curves, and high-resolution assets are preserved without downsampling or lossy re-encoding.</span>
             </div>
+
+            {/* PDF to Word (.docx) Settings */}
+            {isPdfToWord && (
+              <div className="space-y-4">
+                <div className="fg">
+                  <label className="fl flex items-center justify-between">
+                    <span>Conversion Mode</span>
+                    <span className="text-xs text-accent font-semibold">100% Client-Side (No API)</span>
+                  </label>
+                  <select className="fi font-medium" value={wordMode} onChange={e => setWordMode(e.target.value as PdfToWordMode)}>
+                    <option value="smart">Smart Editable + Auto OCR (Recommended for All PDFs)</option>
+                    <option value="ocr">Deep OCR (Best for Scanned & Broken-Font PDFs)</option>
+                    <option value="exact">Exact Layout Snapshot (Preserves Complex Visual Pages)</option>
+                  </select>
+                  <p className="text-[11px] text-text-muted mt-1.5">
+                    Reconstructs headings, bold/italic styles, lists, aligned tables, and embedded images into an editable .docx file with automatic OCR fallback when text is scanned or encoded.
+                  </p>
+                </div>
+
+                {wordMode !== 'exact' && (
+                  <div className="fg">
+                    <label className="fl">OCR Language (for Scanned / Non-Unicode Pages)</label>
+                    <select className="fi font-medium" value={ocrLanguage} onChange={e => setOcrLanguage(e.target.value)}>
+                      <option value="eng">English</option>
+                      <option value="eng+hin">English + Hindi (हिन्दी)</option>
+                      <option value="hin">Hindi (हिन्दी)</option>
+                      <option value="spa">Spanish (Español)</option>
+                      <option value="fra">French (Français)</option>
+                      <option value="deu">German (Deutsch)</option>
+                      <option value="ara">Arabic (العربية)</option>
+                      <option value="chi_sim">Chinese Simplified</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* DPI & Resolution Settings for PDF to Image/Zip */}
             {['pdf-to-jpg', 'pdf-to-png', 'pdf-to-zip'].includes(toolId) && (
@@ -653,7 +701,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             {toolId !== 'pdf-metadata-viewer' && toolId !== 'pdf-reader-online' && (
               <button onClick={processPdf} disabled={loading || (isMultiFileTool && files.length < 1)} className="btn bp w-full mt-6 gap-2">
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}
-                Process PDF
+                {isPdfToWord ? (loading ? 'Converting to Word...' : 'Convert to Word (.docx)') : 'Process PDF'}
               </button>
             )}
             {isMultiFileTool && files.length < 1 && (
@@ -718,6 +766,43 @@ export default function PdfTools({ toolId }: { toolId: string }) {
               </div>
             )}
 
+            {isPdfToWord && loading && wordProgress && (
+              <div className="bg-surface border border-border rounded-[14px] p-5 space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-text-primary">{wordProgress.status}</span>
+                  <span className="text-accent">{wordProgress.pct}%</span>
+                </div>
+                <div className="w-full h-2 bg-bg-secondary rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-accent transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(4, wordProgress.pct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {isPdfToWord && wordPreview && !loading && (
+              <div className="bg-surface border border-border rounded-[14px] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-base">Word Document Ready (.docx)</h4>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-md bg-bg-secondary font-medium">{wordPreview.stats.pages} Pages</span>
+                    <span className="px-2.5 py-1 rounded-md bg-bg-secondary font-medium">{wordPreview.stats.paragraphs} Paragraphs</span>
+                    <span className="px-2.5 py-1 rounded-md bg-bg-secondary font-medium">{wordPreview.stats.tables} Tables</span>
+                    <span className="px-2.5 py-1 rounded-md bg-bg-secondary font-medium">{wordPreview.stats.images} Images</span>
+                    {wordPreview.stats.ocrPages > 0 && (
+                      <span className="px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-600 font-medium">
+                        {wordPreview.stats.ocrPages} OCR Pages
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <pre className="bg-bg-secondary border border-border rounded-lg p-3.5 text-xs text-text-secondary max-h-56 overflow-y-auto whitespace-pre-wrap font-sans leading-relaxed">
+                  {wordPreview.text || 'Converted document ready for download.'}
+                </pre>
+              </div>
+            )}
+
             {outputFiles.length > 0 && (
               <div className="bg-surface border border-border rounded-[14px] p-6 space-y-4">
                 <h4 className="font-bold text-lg">Extracted Pages</h4>
@@ -737,12 +822,12 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             )}
 
             <div className="flex flex-col sm:flex-row gap-4 mt-auto">
-              <button onClick={() => { setFiles([]); setOutput(null); setOutputFiles([]); setError(null); setWarning(null); }} className="btn bs flex-1">
+              <button onClick={() => { setFiles([]); setOutput(null); setOutputFiles([]); setError(null); setWarning(null); setWordProgress(null); setWordPreview(null); }} className="btn bs flex-1">
                 Start Over
               </button>
               {output && (
                 <button onClick={downloadPdf} className="btn bp flex-1 gap-2">
-                  <Download className="w-4 h-4" /> Download Result
+                  <Download className="w-4 h-4" /> {isPdfToWord ? 'Download Word (.docx)' : 'Download Result'}
                 </button>
               )}
               {outputFiles.length > 0 && (

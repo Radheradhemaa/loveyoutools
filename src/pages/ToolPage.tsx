@@ -95,7 +95,8 @@ const ToolLoader = () => (
 export default function ToolPage() {
   const { id } = useParams<{ id: string }>();
   const cleanId = id?.replace(/\/$/, '')?.trim()?.toLowerCase();
-  const tool = tools.find(t => t.id.toLowerCase() === cleanId);
+  const resolvedId = cleanId === 'pdf-to-text' ? 'pdf-to-word' : cleanId;
+  const tool = tools.find(t => t.id.toLowerCase() === resolvedId);
   const [copied, setCopied] = useState(false);
   const toolRef = useRef<HTMLDivElement>(null);
   const { isFocusMode } = useFocusMode();
