@@ -27,6 +27,7 @@ export interface RefineWorkerMessage {
   } | null;
   objectStrictness: number;
   isolateMainSubject: boolean;
+  severTouchingObjects?: boolean;
   removeBackgroundNoise: boolean;
   decontaminateHalos: boolean;
 }
@@ -85,6 +86,7 @@ workerScope.onmessage = (event: MessageEvent<RefineWorkerMessage>) => {
       mpRes,
       objectStrictness: msg.objectStrictness,
       isolateMainSubject: msg.isolateMainSubject,
+      severTouchingObjects: msg.severTouchingObjects,
       removeBackgroundNoise: msg.removeBackgroundNoise,
       decontaminateHalos: msg.decontaminateHalos,
     });

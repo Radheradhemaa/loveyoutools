@@ -23,6 +23,7 @@ export type MatteWorkerRequest =
       mpMasks: TransferableMpMasks | null;
       objectStrictness: number;
       isolateMainSubject: boolean;
+      severTouchingObjects?: boolean;
       removeBackgroundNoise: boolean;
       decontaminateHalos: boolean;
       resolvedBgColor: string | null;
@@ -190,6 +191,7 @@ workerScope.onmessage = async (event: MessageEvent<MatteWorkerRequest>) => {
         mpRes: decodeMpMasks(msg.mpMasks),
         objectStrictness: msg.objectStrictness,
         isolateMainSubject: msg.isolateMainSubject,
+        severTouchingObjects: msg.severTouchingObjects,
         removeBackgroundNoise: msg.removeBackgroundNoise,
         decontaminateHalos: msg.decontaminateHalos,
       });
@@ -211,7 +213,9 @@ workerScope.onmessage = async (event: MessageEvent<MatteWorkerRequest>) => {
         targetCanvas = bgCanvas;
       }
 
-      const blob = await targetCanvas.convertToBlob({ type: "image/png" });
+      const blob = await targetCanvas
+        .convertToBlob({ type: "image/webp", quality: 0.98 })
+        .catch(() => targetCanvas.convertToBlob({ type: "image/png" }));
       workerScope.postMessage({ type: "result_blob", id: msg.id, blob });
     } catch (err: any) {
       workerScope.postMessage({

@@ -146,7 +146,11 @@ async function warmupRmbgSession(isMobile: boolean): Promise<void> {
     }
     const inputName = rmbgModel.sessions?.model?.inputNames?.[0] || "input";
     const dummyTensor = new Tensor("float32", reusableRmbgInput, [1, 3, 1024, 1024]);
-    await withTimeout(rmbgModel({ [inputName]: dummyTensor }), 2200, "RMBG WebGPU warmup timeout");
+    await withTimeout(
+      rmbgModel({ [inputName]: dummyTensor }),
+      isMobile ? 3500 : 2200,
+      "RMBG WebGPU warmup timeout"
+    );
     rmbgWarmed = true;
   } catch {
     gpuDisabled = true;
@@ -173,13 +177,15 @@ function rgbaToRmbgTensor(rgba: Uint8ClampedArray, width: number, height: number
 }
 
 function validateTensorOutput(data: Float32Array): boolean {
-  let maxVal = 0;
+  let minVal = Infinity;
+  let maxVal = -Infinity;
   for (let i = 0; i < data.length; i += 16) {
     const v = data[i];
-    if (Number.isNaN(v)) return false;
+    if (!Number.isFinite(v)) return false;
+    if (v < minVal) minVal = v;
     if (v > maxVal) maxVal = v;
   }
-  return maxVal >= 0.01;
+  return maxVal >= 0.08 && maxVal - minVal >= 0.08;
 }
 
 function extractRgbaFromBitmap(bitmap: ImageBitmap, w: number, h: number): Uint8ClampedArray {

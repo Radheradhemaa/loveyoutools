@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion } from 'motion/react';
 import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
@@ -351,25 +350,7 @@ export default function PassportPhotoMaker() {
   // Processing State
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingError, setProcessingError] = useState<string | null>(null);
-  const [timer, setTimer] = useState(0);
   const [statusText, setStatusText] = useState('');
-
-  useEffect(() => {
-    let interval: any;
-    if (isProcessing) {
-      setTimer(1);
-      interval = setInterval(() => {
-        setTimer((prev) => {
-          const cap = 3.5;
-          if (prev >= cap) return cap;
-          return prev + 0.1;
-        });
-      }, 100);
-    } else {
-      setTimer(0);
-    }
-    return () => clearInterval(interval);
-  }, [isProcessing]);
 
   // Manual Touchup State
   type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch';
@@ -1442,13 +1423,10 @@ export default function PassportPhotoMaker() {
   };
 
   const removeBackgroundFromSrc = async (src: string) => {
-    const showProcessingLoader = setTimeout(() => {
-      setIsProcessing(true);
-    }, 150); // Show generic loader only if it takes more than 150ms
-    
+    setIsProcessing(true);
     setProcessingError(null);
     setIsManualMode(false);
-    setStatusText('Initializing AI Engine...');
+    setStatusText('Processing...');
     
     try {
       const rawBlob = await runBgRemoval(
@@ -1486,7 +1464,6 @@ export default function PassportPhotoMaker() {
       }
       setProcessingError(errorMessage);
     } finally {
-      clearTimeout(showProcessingLoader);
       setIsProcessing(false);
       setStatusText(''); // Clear status text on completion or error
     }
@@ -3800,8 +3777,14 @@ export default function PassportPhotoMaker() {
                           disabled={isProcessing}
                           className="flex-1 py-2.5 px-2 bg-gray-900 text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-70 shadow-sm"
                         >
-                          {isProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                          AI Auto Remove
+                          {isProcessing ? (
+                            <span>{statusText || 'Processing...'}</span>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5" />
+                              AI Auto Remove
+                            </>
+                          )}
                         </button>
                         {bgRemovedImageSrc && (
                           <button
@@ -5026,50 +5009,6 @@ export default function PassportPhotoMaker() {
                             </>
                           )}
 
-                          {!isManualMode && (isProcessingFilters || (!finalImageSrc && !refinedSubjectCanvasRef.current)) && (
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <motion.div
-                                animate={{
-                                  rotate: [0, -45, 45, -45, 45, -45, 45, 0],
-                                  scale: [1, 1.2, 0.8, 1.2, 0.9, 1.1, 1]
-                                }}
-                                transition={{
-                                  duration: 0.15,
-                                  repeat: Infinity,
-                                  ease: "linear"
-                                }}
-                                className="relative w-16 h-20 flex flex-col items-center justify-center filter drop-shadow-[0_0_10px_rgba(232,80,26,0.6)]"
-                              >
-                                {/* Upper Head */}
-                                <div className="w-10 h-8 bg-[#e8501a] rounded-t-[100%] rounded-b-[20%] relative overflow-hidden shadow-inner">
-                                  <div className="absolute inset-x-0 top-0 h-1 bg-white/40" />
-                                </div>
-                                {/* Waist */}
-                                <div className="w-3 h-3 bg-white/90 z-10 border border-[#e8501a] rounded-sm shadow-sm" />
-                                {/* Lower Head */}
-                                <div className="w-10 h-8 bg-[#e8501a] rounded-b-[100%] rounded-t-[20%] relative overflow-hidden shadow-inner">
-                                  <div className="absolute inset-x-0 bottom-0 h-1 bg-white/40" />
-                                </div>
-                                
-                                {/* Side Beads/Strings for Damru */}
-                                <motion.div 
-                                  animate={{ rotate: [-60, 60] }} 
-                                  transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                  className="absolute left-[0px] top-1/2 w-6 h-[2px] bg-gray-300 origin-right rounded-full"
-                                >
-                                   <div className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-gray-100 rounded-full border border-[#e8501a] shadow-sm" />
-                                </motion.div>
-                                <motion.div 
-                                  animate={{ rotate: [60, -60] }} 
-                                  transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                  className="absolute right-[0px] top-1/2 w-6 h-[2px] bg-gray-300 origin-left rounded-full"
-                                >
-                                   <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-gray-100 rounded-full border border-[#e8501a] shadow-sm" />
-                                </motion.div>
-                              </motion.div>
-                            </div>
-                          )}
-                      
                       {processingError && (
                         <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center z-50 text-white p-6 transition-all duration-300 backdrop-blur-sm">
                           <div className="bg-gray-900/95 backdrop-blur-md px-8 py-8 rounded-2xl shadow-2xl flex flex-col items-center text-center border border-red-500/30 max-w-sm">
@@ -5085,57 +5024,6 @@ export default function PassportPhotoMaker() {
                               <RefreshCw className="w-4 h-4" /> Try Again
                             </button>
                           </div>
-                        </div>
-                      )}
-
-                      {isProcessing && !processingError && (
-                        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex flex-col items-center justify-center z-50 text-white p-6 transition-all duration-300">
-                          <motion.div 
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            className="flex flex-col items-center justify-center p-10 bg-gray-900/40 rounded-3xl shadow-2xl relative border border-white/10"
-                          >
-                            {/* Damru AI Animation - Ultra Fast Mode */}
-                            <motion.div
-                              animate={{
-                                rotate: [0, -45, 45, -45, 45, -45, 45, 0],
-                                scale: [1, 1.2, 0.8, 1.2, 0.9, 1.1, 1]
-                              }}
-                              transition={{
-                                duration: 0.15,
-                                repeat: Infinity,
-                                ease: "linear"
-                              }}
-                              className="relative w-24 h-28 flex flex-col items-center justify-center filter drop-shadow-[0_0_20px_rgba(232,80,26,0.6)]"
-                            >
-                              {/* Upper Head */}
-                              <div className="w-16 h-12 bg-[#e8501a] rounded-t-[100%] rounded-b-[20%] relative overflow-hidden shadow-inner">
-                                <div className="absolute inset-x-0 top-0 h-1 bg-white/40" />
-                              </div>
-                              {/* Waist */}
-                              <div className="w-5 h-5 bg-white/90 z-10 border-2 border-[#e8501a] rounded-sm shadow-sm" />
-                              {/* Lower Head */}
-                              <div className="w-16 h-12 bg-[#e8501a] rounded-b-[100%] rounded-t-[20%] relative overflow-hidden shadow-inner">
-                                <div className="absolute inset-x-0 bottom-0 h-1 bg-white/40" />
-                              </div>
-                              
-                              {/* Side Beads/Strings for Damru */}
-                              <motion.div 
-                                animate={{ rotate: [-60, 60] }} 
-                                transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                className="absolute left-[-25px] top-1/2 w-12 h-[3px] bg-white origin-right rounded-full"
-                              >
-                                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-[#e8501a] shadow-sm" />
-                              </motion.div>
-                              <motion.div 
-                                animate={{ rotate: [60, -60] }} 
-                                transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                className="absolute right-[-25px] top-1/2 w-12 h-[3px] bg-white origin-left rounded-full"
-                              >
-                                 <div className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-[#e8501a] shadow-sm" />
-                              </motion.div>
-                            </motion.div>
-                          </motion.div>
                         </div>
                       )}
                     </div>

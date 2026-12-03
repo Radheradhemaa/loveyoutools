@@ -36,7 +36,7 @@ export type ModnetWorkerRequest =
     };
 
 async function detectHardwareWebGpu(isMobile = false): Promise<"webgpu" | "wasm"> {
-  if (gpuDisabled) return "wasm";
+  if (isMobile || gpuDisabled) return "wasm";
   try {
     const gpu = (self as any).navigator?.gpu;
     if (!gpu || typeof gpu.requestAdapter !== "function") return "wasm";
@@ -125,7 +125,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label = "timeout"): Pro
 
 async function warmupModnetSession(isMobile = false): Promise<void> {
   if (!modnetModel || modnetWarmed) return;
-  const dim = isMobile ? 384 : 512;
+  const dim = isMobile ? 320 : 384;
   try {
     const plane = dim * dim;
     if (!reusableModnetInput || reusableModnetInput.length < 3 * plane) {
@@ -170,13 +170,15 @@ function rgbaToPlanarTensor(
 }
 
 function validateTensorOutput(data: Float32Array): boolean {
-  let maxVal = 0;
+  let minVal = Infinity;
+  let maxVal = -Infinity;
   for (let i = 0; i < data.length; i += 16) {
     const v = data[i];
-    if (Number.isNaN(v)) return false;
+    if (!Number.isFinite(v)) return false;
+    if (v < minVal) minVal = v;
     if (v > maxVal) maxVal = v;
   }
-  return maxVal >= 0.01;
+  return maxVal >= 0.08 && maxVal - minVal >= 0.08;
 }
 
 async function runModnet(

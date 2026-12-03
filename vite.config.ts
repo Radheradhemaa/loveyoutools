@@ -10,6 +10,9 @@ export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [tailwindcss(), react()],
+    worker: {
+      format: 'es',
+    },
     build: {
       sourcemap: false,
       chunkSizeWarningLimit: 5000,

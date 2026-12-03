@@ -26,8 +26,12 @@ let offCtx: OffscreenCanvasRenderingContext2D | null = null;
 
 async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
   if (segmenter) return segmenter;
+  if (typeof OffscreenCanvas === "undefined") {
+    return null;
+  }
   if (!loadPromise) {
     loadPromise = (async () => {
+      const workerCanvas = new OffscreenCanvas(1, 1);
       try {
         (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = ModuleFactory;
         segmenter = await ImageSegmenter.createFromOptions(
@@ -43,7 +47,8 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
             runningMode: "IMAGE",
             outputConfidenceMasks: true,
             outputCategoryMask: false,
-          }
+            canvas: workerCanvas,
+          } as any
         );
         return segmenter;
       } catch (simdErr) {
@@ -62,7 +67,8 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
               runningMode: "IMAGE",
               outputConfidenceMasks: true,
               outputCategoryMask: false,
-            }
+              canvas: workerCanvas,
+            } as any
           );
           return segmenter;
         } catch (nosimdErr) {

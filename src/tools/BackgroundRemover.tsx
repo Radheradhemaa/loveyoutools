@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2, Eraser, Paintbrush, Sliders, Sparkles, RefreshCw, Undo, Redo, Maximize2, Crop as CropIcon, RotateCcw, ZoomIn, ZoomOut, Target, MousePointerClick } from 'lucide-react';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -14,37 +13,12 @@ export default function BackgroundRemover() {
   const [resultImage, setResultImage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingError, setProcessingError] = useState<string | null>(null);
-  const [timer, setTimer] = useState(0);
   const [statusText, setStatusText] = useState('');
   
   // Preload AI assets quietly in the background after mount
   useEffect(() => {
     ensurePreloaded().catch(console.error);
   }, []);
-
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isProcessing) {
-      setTimer(0);
-      setProcessingError(null);
-      interval = setInterval(() => {
-        setTimer((prev) => {
-          // Hybrid Dual-Core Timer: Optimized for 5-7 second performance
-          // Reaches ~90% in 5 seconds for a snappy feel.
-          if (prev >= 98) return prev; 
-          
-          let increment = 0.5; // Faster base speed
-          if (prev > 75) increment = 0.2; 
-          if (prev > 92) increment = 0.08; 
-          
-          return Math.min(prev + increment, 98.8);
-        });
-      }, 30);
-    } else {
-      setTimer(0);
-    }
-    return () => clearInterval(interval);
-  }, [isProcessing]);
   const [bgColor, setBgColor] = useState('transparent');
   const [customColor, setCustomColor] = useState('#ffffff');
   const [customBgImage, setCustomBgImage] = useState<string | null>(null);
@@ -376,29 +350,26 @@ export default function BackgroundRemover() {
     const file = 'target' in e ? e.target.files?.[0] : e;
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const src = event.target?.result as string;
-      setImageSrc(src);
-      setOriginalUploadedSrc(src);
-      setResultImage(null);
-      setHistory([]);
-      setHistoryIndex(-1);
-      setIsManualMode(false);
-      setIsCropping(false); // Direct to instant result
-      setHasCropped(false);
-      setZoom(1); // Reset zoom to 100%
-      
-      const img = new Image();
-      img.onload = () => { 
-        originalImgRef.current = img; 
-        setImageDims({ width: img.width, height: img.height });
-        // Auto-trigger background removal for "instant" feel
-        removeBackground(src);
-      };
-      img.src = src;
+    const src = URL.createObjectURL(file);
+    setImageSrc(src);
+    setOriginalUploadedSrc(src);
+    setResultImage(null);
+    setHistory([]);
+    setHistoryIndex(-1);
+    setIsManualMode(false);
+    setIsCropping(false); // Direct to instant result
+    setHasCropped(false);
+    setZoom(1); // Reset zoom to 100%
+
+    // Auto-trigger background removal immediately in parallel with preview decode
+    void removeBackground(file);
+
+    const img = new Image();
+    img.onload = () => {
+      originalImgRef.current = img;
+      setImageDims({ width: img.width, height: img.height });
     };
-    reader.readAsDataURL(file);
+    img.src = src;
   };
 
   const resizeImage = (src: string, maxDim: number): Promise<Blob> => {
@@ -436,13 +407,12 @@ export default function BackgroundRemover() {
     });
   };
 
-  const removeBackground = async (src?: string | React.MouseEvent, customOptions?: BgRemovalOptions) => {
-    const targetSrc = typeof src === 'string' ? src : imageSrc;
+  const removeBackground = async (src?: string | File | Blob | React.MouseEvent, customOptions?: BgRemovalOptions) => {
+    const targetSrc = typeof src === 'string' || src instanceof Blob ? src : imageSrc;
     if (!targetSrc) return;
     setIsProcessing(true);
     setProcessingError(null);
-    setTimer(0);
-    setStatusText('Initializing AI Engine...');
+    setStatusText('Processing...');
     
     const startTime = Date.now();
     
@@ -1057,31 +1027,29 @@ export default function BackgroundRemover() {
         // Sync with ToolLayout file
         useEffect(() => {
           if (file && !Array.isArray(file)) {
-            const reader = new FileReader();
-              reader.onload = (event) => {
-                const src = event.target?.result as string;
-                setImageSrc(src);
-                setOriginalUploadedSrc(src);
-                // Reset all states for new image
-                setResultImage(null);
-                setProcessingError(null);
-                setHistory([]);
-                setHistoryIndex(-1);
-                setIsManualMode(false);
-                setIsCropping(false); 
-                setHasCropped(false);
-                setZoom(1); // Default to 100% fitted on new upload
-                
-                const img = new Image();
-              img.onload = () => { 
-                originalImgRef.current = img;
-                setImageDims({ width: img.width, height: img.height });
-                // AUTO-TRIGGER removal on upload
-                removeBackground(src);
-              };
-              img.src = src;
+            const src = URL.createObjectURL(file);
+            setImageSrc(src);
+            setOriginalUploadedSrc(src);
+            // Reset all states for new image
+            setResultImage(null);
+            setProcessingError(null);
+            setHistory([]);
+            setHistoryIndex(-1);
+            setIsManualMode(false);
+            setIsCropping(false);
+            setHasCropped(false);
+            setZoom(1); // Default to 100% fitted on new upload
+
+            // AUTO-TRIGGER removal immediately in parallel with preview load
+            void removeBackground(file);
+
+            const img = new Image();
+            img.onload = () => {
+              originalImgRef.current = img;
+              setImageDims({ width: img.width, height: img.height });
             };
-            reader.readAsDataURL(file);
+            img.src = src;
+            return () => URL.revokeObjectURL(src);
           } else if (!file) {
             // Reset everything when file is null
             setImageSrc(null);
@@ -1221,9 +1189,7 @@ export default function BackgroundRemover() {
                           className={`w-full btn py-4 rounded-2xl gap-2 text-lg shadow-lg ${processingError ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/20' : 'bp shadow-accent/20'}`}
                         >
                           {isProcessing ? (
-                             <motion.div animate={{ rotate: 360 }} transition={{ duration: 0.5, repeat: Infinity, ease: "linear" }}>
-                               <Loader2 className="w-6 h-6" />
-                             </motion.div>
+                            <span>{statusText || 'Processing...'}</span>
                           ) : processingError ? (
                             <>
                               <RefreshCw className="w-5 h-5" />
@@ -2010,62 +1976,6 @@ export default function BackgroundRemover() {
                                 <RefreshCw className="w-4 h-4" /> Try Again
                               </button>
                             </div>
-                          </div>
-                        )}
-                        
-                        {isProcessing && !processingError && (
-                          <div className="preview-loading-overlay backdrop-blur-md bg-black/40 rounded-lg">
-                            <motion.div 
-                              initial={{ scale: 0.8, opacity: 0 }}
-                              animate={{ scale: 1, opacity: 1 }}
-                              className="flex flex-col items-center justify-center p-10 bg-gray-900/40 rounded-3xl border border-white/10 shadow-2xl relative"
-                            >
-                              {/* Damru AI Animation - Ultra Fast Mode */}
-                              <motion.div
-                                animate={{
-                                  rotate: [0, -45, 45, -45, 45, -45, 45, 0],
-                                  scale: [1, 1.2, 0.8, 1.2, 0.9, 1.1, 1]
-                                }}
-                                transition={{
-                                  duration: 0.15,
-                                  repeat: Infinity,
-                                  ease: "linear"
-                                }}
-                                className="relative w-24 h-28 flex flex-col items-center justify-center filter drop-shadow-[0_0_20px_rgba(var(--accent-rgb,255,100,100),0.6)]"
-                              >
-                                {/* Upper Head */}
-                                <div className="w-16 h-12 bg-accent rounded-t-[100%] rounded-b-[20%] relative overflow-hidden shadow-inner">
-                                  <div className="absolute inset-x-0 top-0 h-1 bg-white/40" />
-                                </div>
-                                {/* Waist */}
-                                <div className="w-5 h-5 bg-white/90 z-10 border-2 border-accent rounded-sm shadow-sm" />
-                                {/* Lower Head */}
-                                <div className="w-16 h-12 bg-accent rounded-b-[100%] rounded-t-[20%] relative overflow-hidden shadow-inner">
-                                  <div className="absolute inset-x-0 bottom-0 h-1 bg-white/40" />
-                                </div>
-                                
-                                {/* Side Beads/Strings for Damru */}
-                                <motion.div 
-                                  animate={{ rotate: [-60, 60] }} 
-                                  transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                  className="absolute left-[-25px] top-1/2 w-12 h-[3px] bg-white origin-right rounded-full"
-                                >
-                                   <div className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-accent shadow-sm" />
-                                </motion.div>
-                                <motion.div 
-                                  animate={{ rotate: [60, -60] }} 
-                                  transition={{ duration: 0.08, repeat: Infinity, repeatType: "mirror" }}
-                                  className="absolute right-[-25px] top-1/2 w-12 h-[3px] bg-white origin-left rounded-full"
-                                >
-                                   <div className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-accent shadow-sm" />
-                                </motion.div>
-                              </motion.div>
-                              {statusText && (
-                                <p className="mt-4 text-xs font-bold text-white/90 tracking-wide text-center">
-                                  {statusText}
-                                </p>
-                              )}
-                            </motion.div>
                           </div>
                         )}
                       </div>
