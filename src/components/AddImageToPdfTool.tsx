@@ -656,20 +656,20 @@ export default function AddImageToPdfTool() {
 
   if (!pdfFile) {
     return (
-      <div className="border-2 border-dashed border-border rounded-[14px] p-12 text-center hover:bg-bg-secondary transition-colors cursor-pointer relative">
+      <div className="border-2 border-dashed border-border rounded-[14px] p-6 sm:p-12 text-center hover:bg-bg-secondary transition-colors cursor-pointer relative">
         <input
           type="file"
           accept="application/pdf"
           onChange={handlePdfUpload}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         />
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center">
-            <Upload className="w-8 h-8" />
+        <div className="flex flex-col items-center gap-3 sm:gap-4">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center">
+            <Upload className="w-6 h-6 sm:w-8 sm:h-8" />
           </div>
           <div>
-            <p className="font-bold text-lg mb-1">Upload PDF File</p>
-            <p className="text-text-muted text-sm">
+            <p className="font-bold text-base sm:text-lg mb-1">Upload PDF File</p>
+            <p className="text-text-muted text-xs sm:text-sm">
               Upload your PDF first, then place, resize, and preview your image directly on the page
             </p>
           </div>
@@ -685,13 +685,13 @@ export default function AddImageToPdfTool() {
     : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-5">
       {/* Left Settings Panel */}
-      <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-5 order-2 lg:order-1 shadow-sm">
-        <div className="flex items-center justify-between bg-bg-secondary rounded-xl px-3.5 py-2.5 border border-border">
-          <div className="flex items-center gap-2.5 overflow-hidden">
+      <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3.5 sm:gap-5 order-2 lg:order-1 shadow-sm">
+        <div className="flex items-center justify-between bg-bg-secondary rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 border border-border">
+          <div className="flex items-center gap-2 overflow-hidden min-w-0">
             <FileText className="w-4 h-4 text-accent shrink-0" />
-            <span className="text-sm font-semibold truncate">{pdfFile.name}</span>
+            <span className="text-xs sm:text-sm font-semibold truncate">{pdfFile.name}</span>
           </div>
           <button
             onClick={resetAll}
@@ -891,7 +891,7 @@ export default function AddImageToPdfTool() {
       </div>
 
       {/* Right Interactive Preview Panel */}
-      <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-4 order-1 lg:order-2 shadow-sm min-h-[460px]">
+      <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3 sm:gap-4 order-1 lg:order-2 shadow-sm min-h-[240px] sm:min-h-[460px]">
         {error && (
           <div className="bg-red-500/10 border border-red-500/20 text-red-500 p-3.5 rounded-xl text-sm">
             {error}
@@ -970,7 +970,7 @@ export default function AddImageToPdfTool() {
         </div>
 
         {/* Canvas Stage */}
-        <div className="flex-1 bg-bg-secondary rounded-xl p-3 flex items-center justify-center overflow-auto min-h-[380px]">
+        <div className="flex-1 bg-bg-secondary rounded-xl p-2 sm:p-3 flex items-center justify-center overflow-auto min-h-[220px] sm:min-h-[380px]">
           {!pdfDocProxy ? (
             <div className="text-center text-text-muted text-sm py-12">
               {isEncrypted

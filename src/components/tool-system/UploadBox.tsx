@@ -81,7 +81,7 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
         onClick={() => inputRef.current?.click()}
         className={`
           relative group cursor-pointer
-          border-2 border-dashed rounded-3xl p-8 sm:p-10
+          border-2 border-dashed rounded-2xl sm:rounded-3xl p-5 sm:p-10
           flex flex-col items-center justify-center text-center
           transition-all duration-500
           ${isDragging 
@@ -100,17 +100,17 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
         />
 
         <div className={`
-          w-16 h-16 rounded-2xl mb-4 flex items-center justify-center
+          w-11 h-11 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl mb-3 sm:mb-4 flex items-center justify-center
           transition-all duration-500 transform group-hover:scale-110 group-hover:rotate-3
           ${isDragging ? 'bg-accent text-white rotate-6' : 'bg-bg-secondary text-accent'}
         `}>
-          <Upload className="w-8 h-8" />
+          <Upload className="w-5 h-5 sm:w-8 sm:h-8" />
         </div>
 
-        <h3 className="text-xl sm:text-2xl font-black text-text-primary mb-2 tracking-tight">
+        <h3 className="text-base sm:text-2xl font-black text-text-primary mb-1 sm:mb-2 tracking-tight">
           {isDragging ? 'Drop it here!' : 'Select or Drop Files'}
         </h3>
-        <p className="text-text-muted text-sm max-w-xs mx-auto leading-relaxed">
+        <p className="text-text-muted text-xs sm:text-sm max-w-xs mx-auto leading-snug sm:leading-relaxed">
           <span className="hidden sm:inline">
             {multiple 
               ? 'Upload one or more files to get started' 
@@ -125,16 +125,16 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
           </span>
         </p>
 
-        <div className="mt-6 flex items-center gap-2 px-4 py-2 bg-bg-secondary rounded-full border border-border group-hover:border-accent/30 transition-colors">
-          <File className="w-4 h-4 text-accent" />
-          <span className="text-xs font-bold text-text-secondary">
+        <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 bg-bg-secondary rounded-full border border-border group-hover:border-accent/30 transition-colors max-w-full">
+          <File className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent shrink-0" />
+          <span className="text-[11px] sm:text-xs font-bold text-text-secondary truncate">
             {acceptedTypes ? `Supports: ${acceptedTypes.join(', ').toUpperCase()}` : 'All files supported'}
           </span>
         </div>
 
         {/* Decorative elements */}
-        <div className="absolute top-4 left-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
-        <div className="absolute bottom-4 right-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
+        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
+        <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
       </motion.div>
 
       <AnimatePresence>

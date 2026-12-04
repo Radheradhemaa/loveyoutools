@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
+import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removeBackground as runBgRemoval, ensurePreloaded } from '../lib/bgRemoval';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
 import {
@@ -41,13 +42,13 @@ const PAPER_SIZES = [
 ];
 
 const COLORS = [
+  { name: 'Transparent', value: 'transparent' },
   { name: 'Pure White', value: '#ffffff' },
   { name: 'Blue', value: '#0000ff' },
   { name: 'Navy Blue', value: '#1e3a8a' },
   { name: 'Light Blue', value: '#E6F0FF' },
   { name: 'Light Grey', value: '#eeeeee' },
-  { name: 'Red', value: '#dc2626' },
-  { name: 'Transparent', value: 'transparent' }
+  { name: 'Red', value: '#dc2626' }
 ];
 
 type Step = 'crop' | 'edit' | 'print';
@@ -86,7 +87,7 @@ export default function PassportPhotoMaker() {
   
   // Settings States
   const [selectedPreset, setSelectedPreset] = useState(PRESETS[1]); // Default 35x45
-  const [bgColor, setBgColor] = useState(COLORS[0].value);
+  const [bgColor, setBgColor] = useState('transparent');
   const [customColor, setCustomColor] = useState('#ffffff');
   const [customBgImage, setCustomBgImage] = useState<string | null>(null);
   const customBgImgRef = useRef<HTMLImageElement | null>(null);
@@ -324,6 +325,75 @@ export default function PassportPhotoMaker() {
   const [printNotice, setPrintNotice] = useState<string | null>(null);
   const printPreviewAreaRef = useRef<HTMLDivElement | null>(null);
   const [previewViewport, setPreviewViewport] = useState<{ width: number; height: number }>({ width: 760, height: 560 });
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const pendingZoomScrollRef = useRef<{
+    prevZoom: number;
+    nextZoom: number;
+    offsetX: number;
+    offsetY: number;
+    prevScrollLeft: number;
+    prevScrollTop: number;
+    prevScrollW: number;
+    prevScrollH: number;
+  } | null>(null);
+  const pinchStateRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    lastMidX: number;
+    lastMidY: number;
+    cooldownUntil: number;
+  }>({
+    active: false,
+    startDist: 0,
+    startZoom: 1,
+    lastMidX: 0,
+    lastMidY: 0,
+    cooldownUntil: 0,
+  });
+
+  const applyZoom = (targetZoom: number, focalClientX?: number, focalClientY?: number) => {
+    const nextZoom = Math.max(0.3, Math.min(4, Math.round(targetZoom * 100) / 100));
+    const prevZoom = zoomRef.current;
+    if (Math.abs(nextZoom - prevZoom) < 0.005) return;
+
+    const el = printPreviewAreaRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const offsetX = focalClientX !== undefined ? focalClientX - rect.left : rect.width / 2;
+      const offsetY = focalClientY !== undefined ? focalClientY - rect.top : rect.height / 2;
+      pendingZoomScrollRef.current = {
+        prevZoom,
+        nextZoom,
+        offsetX,
+        offsetY,
+        prevScrollLeft: el.scrollLeft,
+        prevScrollTop: el.scrollTop,
+        prevScrollW: el.scrollWidth,
+        prevScrollH: el.scrollHeight,
+      };
+    }
+    zoomRef.current = nextZoom;
+    setZoom(nextZoom);
+  };
+
+  useLayoutEffect(() => {
+    const p = pendingZoomScrollRef.current;
+    if (!p) return;
+    pendingZoomScrollRef.current = null;
+    const el = printPreviewAreaRef.current;
+    if (!el) return;
+    const ratio = p.nextZoom / Math.max(0.01, p.prevZoom);
+    const prevCenterX = p.prevScrollW / 2;
+    const prevCenterY = p.prevScrollH / 2;
+    const nextCenterX = el.scrollWidth / 2;
+    const nextCenterY = el.scrollHeight / 2;
+    const relFromCenterX = p.prevScrollLeft + p.offsetX - prevCenterX;
+    const relFromCenterY = p.prevScrollTop + p.offsetY - prevCenterY;
+    el.scrollLeft = Math.max(0, nextCenterX + relFromCenterX * ratio - p.offsetX);
+    el.scrollTop = Math.max(0, nextCenterY + relFromCenterY * ratio - p.offsetY);
+  }, [zoom]);
 
   useEffect(() => {
     const el = printPreviewAreaRef.current;
@@ -338,6 +408,149 @@ export default function PassportPhotoMaker() {
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
     return () => observer.disconnect();
+  }, [step, imageSrc]);
+
+  // Smartphone 2-finger pinch-to-zoom & pan + Desktop Ctrl/Trackpad wheel zoom + Space/Middle-drag pan + +/- shortcuts
+  useEffect(() => {
+    const el = printPreviewAreaRef.current;
+    if (!el) return;
+
+    let spaceDown = false;
+    let panDrag: { startX: number; startY: number; scrollLeft: number; scrollTop: number } | null = null;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0045);
+        applyZoom(zoomRef.current * factor, e.clientX, e.clientY);
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        if (e.cancelable) e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        pinchStateRef.current = {
+          active: true,
+          startDist: dist,
+          startZoom: zoomRef.current,
+          lastMidX: midX,
+          lastMidY: midY,
+          cooldownUntil: Date.now() + 200,
+        };
+        // Cancel any active single-finger brush stroke immediately when pinching
+        setIsDrawing(false);
+        lastPosRef.current = null;
+        lastPixelStampPosRef.current = null;
+        didTouchupModifyRef.current = false;
+        setTouchupCursor(null);
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2 && pinchStateRef.current.active) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+
+        // 2-finger pan
+        el.scrollLeft -= midX - pinchStateRef.current.lastMidX;
+        el.scrollTop -= midY - pinchStateRef.current.lastMidY;
+        pinchStateRef.current.lastMidX = midX;
+        pinchStateRef.current.lastMidY = midY;
+
+        const targetZoom = pinchStateRef.current.startZoom * (dist / pinchStateRef.current.startDist);
+        applyZoom(targetZoom, midX, midY);
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (pinchStateRef.current.active && e.touches.length < 2) {
+        pinchStateRef.current.active = false;
+        pinchStateRef.current.cooldownUntil = Date.now() + 140;
+      }
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button === 1 || (e.button === 0 && spaceDown)) {
+        e.preventDefault();
+        panDrag = {
+          startX: e.clientX,
+          startY: e.clientY,
+          scrollLeft: el.scrollLeft,
+          scrollTop: el.scrollTop,
+        };
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!panDrag) return;
+      e.preventDefault();
+      el.scrollLeft = panDrag.scrollLeft - (e.clientX - panDrag.startX);
+      el.scrollTop = panDrag.scrollTop - (e.clientY - panDrag.startY);
+    };
+
+    const handleMouseUp = () => {
+      panDrag = null;
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        spaceDown = true;
+      } else if ((e.key === '=' || e.key === '+') && !e.shiftKey) {
+        e.preventDefault();
+        const cur = zoomRef.current;
+        applyZoom(cur + (cur >= 1.5 ? 0.25 : 0.15));
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        const cur = zoomRef.current;
+        applyZoom(cur - (cur > 1.5 ? 0.25 : 0.15));
+      } else if (e.key === '0' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        applyZoom(step === 'crop' ? 0.8 : 1);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spaceDown = false;
+        panDrag = null;
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    el.addEventListener('touchstart', handleTouchStart, { passive: false, capture: true });
+    el.addEventListener('touchmove', handleTouchMove, { passive: false, capture: true });
+    el.addEventListener('touchend', handleTouchEnd, { passive: true, capture: true });
+    el.addEventListener('touchcancel', handleTouchEnd, { passive: true, capture: true });
+    el.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('touchstart', handleTouchStart, true);
+      el.removeEventListener('touchmove', handleTouchMove, true);
+      el.removeEventListener('touchend', handleTouchEnd, true);
+      el.removeEventListener('touchcancel', handleTouchEnd, true);
+      el.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
   }, [step, imageSrc]);
 
   useEffect(() => {
@@ -377,11 +590,18 @@ export default function PassportPhotoMaker() {
   const [canvasDims, setCanvasDims] = useState<{ width: number; height: number } | null>(null);
 
   const getManualCanvasCssDims = (dims: { width: number; height: number } | null) => {
-    const baseEditH = typeof window !== 'undefined' ? Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58))) : 440;
-    const frameH = Math.max(60, Math.round(baseEditH * zoom));
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+    const baseEditH = typeof window !== 'undefined'
+      ? isNarrow
+        ? Math.round(Math.min(260, Math.max(170, window.innerHeight * 0.30)))
+        : Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58)))
+      : 440;
     const presetRatio = selectedPreset.id !== 'free'
       ? selectedPreset.width / selectedPreset.height
       : (dims ? dims.width / dims.height : (completedCrop && completedCrop.height ? completedCrop.width / completedCrop.height : 35 / 45));
+    const maxAvailW = isNarrow && typeof window !== 'undefined' ? Math.max(150, window.innerWidth - 48) : 9999;
+    const clampedBaseH = Math.min(baseEditH, Math.round(maxAvailW / Math.max(0.2, presetRatio)));
+    const frameH = Math.max(60, Math.round(clampedBaseH * zoom));
     const frameW = Math.max(60, Math.round(frameH * presetRatio));
 
     let canvasCssW = frameW;
@@ -544,11 +764,22 @@ export default function PassportPhotoMaker() {
     }
   }, [isManualMode, step, bgRemovedImageSrc]); // Now depends on bgRemovedImageSrc to update when AI finishes
 
-  // Keep visible HiDPI canvas razor-sharp when zooming or changing preset in manual mode
+  // Keep visible HiDPI canvas razor-sharp when zooming or changing preset in manual mode (debounced on zoom for 60fps pinch/slider)
+  const prevManualZoomRef = useRef(zoom);
   useEffect(() => {
-    if (isManualMode && step === 'edit' && workCanvasRef.current && workCanvasRef.current.width > 0) {
+    if (!(isManualMode && step === 'edit' && workCanvasRef.current && workCanvasRef.current.width > 0)) return;
+    const zoomOnlyChange = prevManualZoomRef.current !== zoom;
+    prevManualZoomRef.current = zoom;
+    if (!zoomOnlyChange) {
       syncDisplayCanvas();
+      return;
     }
+    const timer = setTimeout(() => {
+      if (isManualMode && step === 'edit' && workCanvasRef.current && workCanvasRef.current.width > 0) {
+        syncDisplayCanvas();
+      }
+    }, 75);
+    return () => clearTimeout(timer);
   }, [zoom, selectedPreset, isManualMode, step]);
 
   // Keep live suit layers synced in Manual Touchup whenever suit, transform, mask, or visibility changes
@@ -1041,13 +1272,31 @@ export default function PassportPhotoMaker() {
     x: number,
     y: number,
     radius: number,
-    mode: 'erase' | 'restore'
+    mode: 'erase' | 'restore',
+    softnessPct = 0,
+    opacityPct = 100
   ) => {
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    const r = Math.max(1, radius);
+    const alpha = Math.max(0.05, Math.min(1, opacityPct / 100));
+    const soft = Math.max(0, Math.min(100, softnessPct)) / 100;
+    ctx.save();
     ctx.globalCompositeOperation = mode === 'erase' ? 'source-over' : 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,1)';
-    ctx.fill();
+    if (soft <= 0.02 && alpha >= 0.99) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,1)';
+      ctx.fill();
+    } else {
+      const innerR = Math.max(0, r * (1 - soft));
+      const grad = ctx.createRadialGradient(x, y, innerR, x, y, r);
+      grad.addColorStop(0, `rgba(0,0,0,${alpha})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   };
 
   const paintSuitMaskSegment = (
@@ -1057,20 +1306,50 @@ export default function PassportPhotoMaker() {
     x2: number,
     y2: number,
     lineW: number,
-    mode: 'erase' | 'restore'
+    mode: 'erase' | 'restore',
+    softnessPct = 0,
+    opacityPct = 100
   ) => {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.lineWidth = lineW;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.globalCompositeOperation = mode === 'erase' ? 'source-over' : 'destination-out';
-    ctx.strokeStyle = 'rgba(0,0,0,1)';
-    ctx.stroke();
+    const r = Math.max(1, lineW / 2);
+    if (softnessPct <= 2 && opacityPct >= 99) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineWidth = lineW;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalCompositeOperation = mode === 'erase' ? 'source-over' : 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    const step = Math.max(1.5, r * 0.28);
+    const steps = Math.max(1, Math.ceil(dist / step));
+    const effectiveOpacity = opacityPct < 99 ? Math.max(10, opacityPct * 0.45) : 100;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      paintSuitMaskDot(
+        ctx,
+        x1 + dx * t,
+        y1 + dy * t,
+        r,
+        mode,
+        softnessPct,
+        effectiveOpacity
+      );
+    }
   };
 
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
+    if ('touches' in e && (e.touches.length >= 2 || pinchStateRef.current.active || Date.now() < pinchStateRef.current.cooldownUntil)) {
+      return;
+    }
     if (e.cancelable) e.preventDefault();
     updateTouchupCursor(e, 'touches' in e);
     const pos = getCoordinates(e);
@@ -1087,7 +1366,7 @@ export default function PassportPhotoMaker() {
       const maskCanvas = ensureSuitEraseMask(workCanvas.width, workCanvas.height);
       const maskCtx = maskCanvas.getContext('2d');
       if (maskCtx) {
-        paintSuitMaskDot(maskCtx, pos.x, pos.y, brushSize / 2, suitMode);
+        paintSuitMaskDot(maskCtx, pos.x, pos.y, brushSize / 2, suitMode, brushSoftness, brushOpacity);
         didTouchupModifyRef.current = true;
       }
       syncTouchupSuitOverlays();
@@ -1148,6 +1427,9 @@ export default function PassportPhotoMaker() {
   };
 
   const draw = (e: React.MouseEvent | React.TouchEvent) => {
+    if ('touches' in e && (e.touches.length >= 2 || pinchStateRef.current.active || Date.now() < pinchStateRef.current.cooldownUntil)) {
+      return;
+    }
     if (e.cancelable) e.preventDefault();
     updateTouchupCursor(e, 'touches' in e);
     if (!isDrawing || !lastPosRef.current || !workCanvasRef.current || !touchupCanvasRef.current) return;
@@ -1171,7 +1453,9 @@ export default function PassportPhotoMaker() {
           currentPos.x,
           currentPos.y,
           brushSize,
-          suitMode
+          suitMode,
+          brushSoftness,
+          brushOpacity
         );
         didTouchupModifyRef.current = true;
       }
@@ -1423,6 +1707,10 @@ export default function PassportPhotoMaker() {
   };
 
   const removeBackgroundFromSrc = async (src: string) => {
+    // Pure transparent removal first: do not pre-apply or carry over any background color
+    setBgColor('transparent');
+    setCustomBgImage(null);
+    customBgImgRef.current = null;
     setIsProcessing(true);
     setProcessingError(null);
     setIsManualMode(false);
@@ -1603,6 +1891,16 @@ export default function PassportPhotoMaker() {
     setSuitTransform({ ...DEFAULT_SUIT_TRANSFORM });
   };
 
+  const openSuitEraseTouchup = (mode: 'erase' | 'restore' = 'erase') => {
+    if (!selectedSuitId) return;
+    setTouchupTarget('suit');
+    setShowSuitInTouchup(true);
+    setTouchupTool(mode);
+    setBrushMode(mode);
+    setActiveEditTool('touchup');
+    setIsManualMode(true);
+  };
+
   const nudgeSuit = (dx: number, dy: number) => {
     setSuitTransform((prev) => ({
       ...prev,
@@ -1618,6 +1916,7 @@ export default function PassportPhotoMaker() {
     frameH: number
   ) => {
     if (!processedSuit || !editFrameRef.current) return;
+    if (!e.isPrimary || pinchStateRef.current.active || Date.now() < pinchStateRef.current.cooldownUntil) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -3030,7 +3329,7 @@ export default function PassportPhotoMaker() {
           <img
             src={finalImageSrc}
             alt="Single Print"
-            className="object-contain shadow-2xl border border-gray-300 transition-all duration-200 mx-auto bg-white"
+            className="object-contain shadow-2xl border border-gray-300 mx-auto bg-white"
             style={{
               height: `${Math.round(singleBaseH * zoom)}px`,
               width: 'auto',
@@ -3072,7 +3371,7 @@ export default function PassportPhotoMaker() {
         </div>
 
         <div
-          className="bg-white shadow-2xl relative transition-all duration-200 mx-auto border border-gray-300 overflow-hidden shrink-0"
+          className="bg-white shadow-2xl relative mx-auto border border-gray-300 overflow-hidden shrink-0"
           style={{
             width: `${sheetPxW}px`,
             height: `${sheetPxH}px`,
@@ -3159,6 +3458,9 @@ export default function PassportPhotoMaker() {
       setCroppedImageSrc(null);
       setBgRemovedImageSrc(null);
       setFinalImageSrc(null);
+      setBgColor('transparent');
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
       setSelectedSuitId(null);
       setProcessedSuit(null);
       setSuitTransform(DEFAULT_SUIT_TRANSFORM);
@@ -3184,6 +3486,9 @@ export default function PassportPhotoMaker() {
       setCroppedImageSrc(null);
       setBgRemovedImageSrc(null);
       setFinalImageSrc(null);
+      setBgColor('transparent');
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
       setSelectedSuitId(null);
       setProcessedSuit(null);
       setSuitTransform(DEFAULT_SUIT_TRANSFORM);
@@ -3209,29 +3514,29 @@ export default function PassportPhotoMaker() {
           <div className="flex flex-col lg:flex-row-reverse w-full h-full bg-gray-50 overflow-hidden">
             
             {/* --- SIDEBAR (STEPS & CONTROLS) --- */}
-            <aside className="w-full lg:w-[320px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[42dvh] sm:h-[40vh] lg:h-full z-10 shadow-lg order-2 lg:order-2">
+            <aside className="w-full lg:w-[320px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[48dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-2">
               
               {/* Stepper Header */}
-              <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center shrink-0">
+              <div className="px-3 py-2 sm:p-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center shrink-0">
                 {[
                   { id: 'crop', label: '1. Crop' },
                   { id: 'edit', label: '2. Edit' },
                   { id: 'print', label: '3. Print' }
                 ].map((s, idx) => (
-                  <div key={s.id} className={`flex items-center gap-2 ${step === s.id ? 'text-[#e8501a]' : 'text-gray-400'}`}>
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                  <div key={s.id} className={`flex items-center gap-1.5 sm:gap-2 ${step === s.id ? 'text-[#e8501a]' : 'text-gray-400'}`}>
+                    <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-bold transition-colors ${
                       step === s.id ? 'bg-[#e8501a] text-white' : 
                       (['crop', 'edit', 'print'].indexOf(step) > idx ? 'bg-[#e8501a]/20 text-[#e8501a]' : 'bg-gray-200 text-gray-500')
                     }`}>
                       {idx + 1}
                     </div>
-                    <span className="text-xs font-bold hidden sm:block">{s.label}</span>
+                    <span className="text-[11px] sm:text-xs font-bold">{s.label}</span>
                   </div>
                 ))}
               </div>
 
               {/* Controls Area */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 sm:space-y-6 custom-scrollbar">
                 
                 {/* STEP 1: CROP */}
                 {step === 'crop' && (
@@ -3461,6 +3766,14 @@ export default function PassportPhotoMaker() {
                               key={tab.id}
                               type="button"
                               onClick={() => {
+                                if (tab.id === 'touchup' && activeEditTool === 'clothes' && processedSuit) {
+                                  setTouchupTarget('suit');
+                                  setShowSuitInTouchup(true);
+                                  if (touchupTool !== 'erase' && touchupTool !== 'restore') {
+                                    setTouchupTool('erase');
+                                    setBrushMode('erase');
+                                  }
+                                }
                                 setActiveEditTool(tab.id);
                                 setIsManualMode(tab.id === 'touchup');
                               }}
@@ -3550,7 +3863,7 @@ export default function PassportPhotoMaker() {
                                     : 'text-gray-600 hover:text-gray-900'
                                 }`}
                               >
-                                Photo / Cutout
+                                Photo / Neck
                               </button>
                               <button
                                 type="button"
@@ -3571,6 +3884,33 @@ export default function PassportPhotoMaker() {
                                 <Shirt className="w-3 h-3" /> Suit Layer
                               </button>
                             </div>
+                            {touchupTarget === 'suit' && (
+                              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTouchupTarget('photo');
+                                    setTouchupTool('restore');
+                                    setBrushMode('restore');
+                                  }}
+                                  className="flex-1 py-1 px-2 bg-white border border-gray-200 hover:border-[#e8501a] text-gray-700 rounded-lg text-[10px] font-bold transition-colors flex items-center justify-center gap-1"
+                                  title="Paint back missing neck, chin, or hair from original photo"
+                                >
+                                  <Paintbrush className="w-3 h-3 text-blue-600" /> Restore Neck
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveEditTool('clothes');
+                                    setIsManualMode(false);
+                                  }}
+                                  className="py-1 px-2.5 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-lg text-[10px] font-bold transition-colors flex items-center justify-center gap-1"
+                                  title="Finish suit erasing and preview composite"
+                                >
+                                  <Check className="w-3 h-3" /> Done
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -3741,22 +4081,20 @@ export default function PassportPhotoMaker() {
                             )}
 
                             {/* Strength / Opacity */}
-                            {!(touchupTarget === 'suit' && (touchupTool === 'erase' || touchupTool === 'restore')) && (
-                              <div>
-                                <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
-                                  <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
-                                  <span className="text-[#e8501a] tabular-nums">{brushOpacity}%</span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min="15"
-                                  max="100"
-                                  value={brushOpacity}
-                                  onChange={(e) => setBrushOpacity(Number(e.target.value))}
-                                  className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
-                                />
+                            <div>
+                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                                <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
+                                <span className="text-[#e8501a] tabular-nums">{brushOpacity}%</span>
                               </div>
-                            )}
+                              <input
+                                type="range"
+                                min="15"
+                                max="100"
+                                value={brushOpacity}
+                                onChange={(e) => setBrushOpacity(Number(e.target.value))}
+                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                              />
+                            </div>
                           </div>
                         )}
                       </div>
@@ -3889,7 +4227,7 @@ export default function PassportPhotoMaker() {
                               onClick={() => {
                                 setCustomBgImage(null);
                                 customBgImgRef.current = null;
-                                setBgColor('#ffffff');
+                                setBgColor('transparent');
                               }}
                               className="text-[10px] font-bold text-red-500 hover:underline"
                             >
@@ -4089,6 +4427,28 @@ export default function PassportPhotoMaker() {
                             >
                               Reset
                             </button>
+                          </div>
+
+                          {/* Erase / Restore Suit Collar & Edges (Neck stays visible underneath) */}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openSuitEraseTouchup('erase')}
+                              className="flex-1 py-2 px-2.5 bg-white hover:bg-[#e8501a]/5 text-gray-900 hover:text-[#e8501a] border border-gray-200 hover:border-[#e8501a] rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                              title="Erase parts of the suit collar or edges so subject's neck shows cleanly"
+                            >
+                              <Eraser className="w-3.5 h-3.5 text-[#e8501a]" /> Erase Suit (Show Neck)
+                            </button>
+                            {suitMaskHistoryIndex > 0 && (
+                              <button
+                                type="button"
+                                onClick={clearSuitEraseMask}
+                                className="py-2 px-2.5 bg-white text-red-600 border border-red-200 hover:bg-red-50 rounded-lg text-[10px] font-bold transition-colors shrink-0"
+                                title="Restore all erased suit areas"
+                              >
+                                Clear Mask
+                              </button>
+                            )}
                           </div>
 
                           {/* Precision Nudge Pad */}
@@ -4615,7 +4975,7 @@ export default function PassportPhotoMaker() {
               </div>
 
               {/* Bottom Action Bar */}
-              <div className="p-4 bg-white border-t border-gray-200 flex justify-between items-center shrink-0">
+              <div className="px-2.5 py-2 sm:p-4 bg-white border-t border-gray-200 flex justify-between items-center gap-1.5 shrink-0">
                 <button 
                   onClick={() => {
                     if (step === 'crop') onReset();
@@ -4627,7 +4987,7 @@ export default function PassportPhotoMaker() {
                       setStep('edit');
                     }
                   }}
-                  className="px-4 py-2 rounded-xl font-bold text-sm text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl font-bold text-xs sm:text-sm text-gray-600 hover:bg-gray-100 transition-colors shrink-0"
                 >
                   {step === 'crop' ? 'Cancel' : 'Back'}
                 </button>
@@ -4636,19 +4996,19 @@ export default function PassportPhotoMaker() {
                   <button 
                     onClick={handleCropComplete}
                     disabled={!completedCrop?.width || !completedCrop?.height}
-                    className="px-6 py-2 bg-[#e8501a] text-white rounded-xl font-bold text-sm hover:bg-[#d04313] transition-colors flex items-center gap-2 disabled:opacity-50"
+                    className="px-4 py-1.5 sm:px-6 sm:py-2 bg-[#e8501a] text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-[#d04313] transition-colors flex items-center gap-1.5 disabled:opacity-50"
                   >
-                    Next <ArrowRight className="w-4 h-4" />
+                    Next <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                 )}
                 {step === 'edit' && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
                     <button 
                       onClick={handleDownloadSinglePhoto}
-                      className="px-4 py-2 bg-gray-100 text-gray-800 rounded-xl font-bold text-sm hover:bg-gray-200 transition-colors flex items-center gap-2"
+                      className="px-2.5 py-1.5 sm:px-4 sm:py-2 bg-gray-100 text-gray-800 rounded-xl font-bold text-xs sm:text-sm hover:bg-gray-200 transition-colors flex items-center gap-1 sm:gap-2"
                       title="Download single photo directly"
                     >
-                      <Download className="w-4 h-4" /> Single Photo
+                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Single
                     </button>
                     <button 
                       onClick={() => {
@@ -4657,47 +5017,47 @@ export default function PassportPhotoMaker() {
                         setStep('print');
                       }}
                       disabled={isProcessing}
-                      className="px-6 py-2 bg-[#e8501a] text-white rounded-xl font-bold text-sm hover:bg-[#d04313] transition-colors flex items-center gap-2 disabled:opacity-50"
+                      className="px-4 py-1.5 sm:px-6 sm:py-2 bg-[#e8501a] text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-[#d04313] transition-colors flex items-center gap-1.5 disabled:opacity-50"
                     >
-                      Next <ArrowRight className="w-4 h-4" />
+                      Next <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </button>
                   </div>
                 )}
                 {step === 'print' && (
-                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
                     {paperSize.id !== 'single' && (
                       <button 
                         onClick={handleDownloadSinglePhoto}
                         disabled={!finalImageSrc || !printImageElement}
-                        className="px-2.5 py-2 bg-gray-100 text-gray-800 rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
+                        className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-gray-100 text-gray-800 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
                         title="Download single passport photo (with exact DPI)"
                       >
-                        <Download className="w-3.5 h-3.5" /> Single
+                        <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Single
                       </button>
                     )}
                     <button
                       onClick={handlePrintSheet}
                       disabled={!finalImageSrc || !printImageElement}
-                      className="px-2.5 py-2 bg-[#e8501a] text-white rounded-xl font-bold text-xs hover:bg-[#d04313] transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
+                      className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-[#e8501a] text-white rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-[#d04313] transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
                       title="Print sheet at exact millimeter size"
                     >
-                      <Printer className="w-3.5 h-3.5" /> Print
+                      <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Print
                     </button>
                     <button
                       onClick={handleDownloadPdf}
                       disabled={!finalImageSrc || !printImageElement}
-                      className="px-2.5 py-2 bg-gray-100 text-gray-800 rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
+                      className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-gray-100 text-gray-800 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
                       title="Download exact-size printable PDF"
                     >
-                      <FileText className="w-3.5 h-3.5" /> PDF
+                      <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> PDF
                     </button>
                     <button 
                       onClick={handleDownload}
                       disabled={!finalImageSrc || !printImageElement}
-                      className="px-3 py-2 bg-gray-900 text-white rounded-xl font-bold text-xs hover:bg-gray-800 transition-colors flex items-center gap-1 shadow-lg shadow-gray-900/20 disabled:opacity-50"
+                      className="px-2.5 py-1.5 sm:px-3 sm:py-2 bg-gray-900 text-white rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-800 transition-colors flex items-center gap-1 shadow-lg shadow-gray-900/20 disabled:opacity-50"
                       title={paperSize.id === 'single' ? 'Download single PNG' : 'Download sheet JPG with physical DPI metadata'}
                     >
-                      <Download className="w-3.5 h-3.5" /> {paperSize.id === 'single' ? 'Download' : 'JPG'}
+                      <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {paperSize.id === 'single' ? 'Download' : 'JPG'}
                     </button>
                   </div>
                 )}
@@ -4705,68 +5065,90 @@ export default function PassportPhotoMaker() {
             </aside>
 
             {/* --- MAIN PREVIEW AREA --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden max-h-[600px] lg:max-h-none order-1 lg:order-1">
+            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden max-h-[340px] sm:max-h-[480px] lg:max-h-none order-1 lg:order-1">
               
               {/* Top Toolbar (Zoom + Suit Quick Actions + Responsive Close Button) */}
-              <div className="w-full px-2 sm:px-4 pt-2 pb-1 flex items-start justify-center gap-1.5 shrink-0 z-20 relative">
+              <div className="w-full px-1.5 sm:px-4 pt-1.5 pb-0.5 sm:pt-2 sm:pb-1 flex items-start justify-center gap-1 sm:gap-1.5 shrink-0 z-20 relative">
                 <div className="flex-1 min-w-0 flex justify-center lg:px-12">
-                  <div className="max-w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:gap-x-3 sm:gap-y-2 bg-white/95 backdrop-blur-sm px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full shadow-md border border-gray-200">
-                    <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+                  <div className="max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 sm:gap-x-3 sm:gap-y-2 bg-white/95 backdrop-blur-sm px-2 py-1 sm:px-4 sm:py-2 rounded-xl sm:rounded-full shadow-md border border-gray-200">
+                    <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                       <button 
-                        onClick={() => setZoom(z => Math.max(0.1, z - 0.1))} 
-                        className="p-1 sm:p-1.5 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
-                        title="Zoom Out"
+                        type="button"
+                        onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))} 
+                        disabled={zoom <= 0.31}
+                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
+                        title="Zoom Out (-)"
+                        aria-label="Zoom Out"
                       >
-                        <ZoomOut className="w-4 h-4" />
+                        <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </button>
                       
                       <input 
                         type="range" 
-                        min="0.1" 
-                        max="3" 
-                        step="0.1" 
+                        min="0.3" 
+                        max="4" 
+                        step="0.05" 
                         value={zoom} 
-                        onChange={(e) => setZoom(parseFloat(e.target.value))}
-                        className="w-20 sm:w-32 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                        onChange={(e) => applyZoom(parseFloat(e.target.value))}
+                        className="w-20 sm:w-36 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a] touch-manipulation"
+                        aria-label="Zoom Level"
                       />
 
                       <button 
-                        onClick={() => setZoom(z => Math.min(3, z + 0.1))} 
-                        className="p-1 sm:p-1.5 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
-                        title="Zoom In"
+                        type="button"
+                        onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))} 
+                        disabled={zoom >= 3.99}
+                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
+                        title="Zoom In (+)"
+                        aria-label="Zoom In"
                       >
-                        <ZoomIn className="w-4 h-4" />
+                        <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </button>
                       
-                      <div className="w-px h-4 bg-gray-300 mx-0.5 sm:mx-1" />
+                      <div className="w-px h-3.5 bg-gray-300 mx-0.5 sm:mx-1" />
                       
-                      <span className="text-[10px] font-bold w-8 sm:w-10 text-center text-gray-500 tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => applyZoom(step === 'crop' ? 0.8 : 1)}
+                        className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded-md hover:bg-gray-100 text-gray-700 tabular-nums transition-colors touch-manipulation"
+                        title="Click to reset zoom (Ctrl+Scroll or 2-finger pinch also works)"
+                      >
                         {Math.round(zoom * 100)}%
-                      </span>
+                      </button>
                       
                       <button 
-                        onClick={() => setZoom(step === 'print' ? 1 : 0.8)} 
-                        className="p-1 sm:p-1.5 hover:bg-gray-100 rounded-full text-gray-600 transition-colors" 
-                        title="Reset Zoom"
+                        type="button"
+                        onClick={() => applyZoom(step === 'crop' ? 0.8 : 1)} 
+                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-600 transition-colors touch-manipulation" 
+                        title="Fit Preview"
+                        aria-label="Fit Preview"
                       >
-                        <Maximize2 className="w-4 h-4" />
+                        <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </button>
                     </div>
 
                     {step === 'edit' && selectedSuitId && !isManualMode && (
-                      <div className="basis-full sm:basis-auto flex items-center justify-center gap-2 pt-1.5 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
+                      <div className="basis-full sm:basis-auto flex items-center justify-center gap-1.5 pt-1 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
                         <button
                           type="button"
                           onClick={handleAutoFitSuit}
-                          className="px-2.5 py-1 bg-[#e8501a]/10 hover:bg-[#e8501a]/20 text-[#e8501a] rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+                          className="px-2 py-0.5 sm:px-2.5 sm:py-1 bg-[#e8501a]/10 hover:bg-[#e8501a]/20 text-[#e8501a] rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
                           title="Auto-align suit to neck and shoulders"
                         >
                           <Sparkles className="w-3 h-3" /> Auto-Fit
                         </button>
                         <button
                           type="button"
+                          onClick={() => openSuitEraseTouchup('erase')}
+                          className="px-2 py-0.5 sm:px-2.5 sm:py-1 bg-gray-100 hover:bg-[#e8501a]/15 hover:text-[#e8501a] text-gray-800 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+                          title="Erase suit collar/edges while keeping subject neck visible"
+                        >
+                          <Eraser className="w-3 h-3" /> Erase Suit
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setShowSuitHandles((v) => !v)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
+                          className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
                             showSuitHandles
                               ? 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                               : 'bg-[#e8501a] hover:bg-[#d04313] text-white shadow-xs'
@@ -4778,13 +5160,30 @@ export default function PassportPhotoMaker() {
                         </button>
                       </div>
                     )}
+                    {step === 'edit' && isManualMode && touchupTarget === 'suit' && processedSuit && (
+                      <div className="basis-full sm:basis-auto flex items-center justify-center gap-1.5 pt-1 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
+                        <span className="px-2 py-0.5 bg-[#e8501a]/10 text-[#e8501a] rounded-full text-[10px] font-bold whitespace-nowrap">
+                          Suit Erase Mode (Neck Protected)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveEditTool('clothes');
+                            setIsManualMode(false);
+                          }}
+                          className="px-2 py-0.5 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-full text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+                        >
+                          <Check className="w-3 h-3" /> Done
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Exit Button: inline top-right on mobile so it never overlaps toolbar pills, absolute top-right on desktop */}
                 <button 
                   onClick={onReset}
-                  className="shrink-0 mt-0.5 lg:mt-0 lg:absolute lg:top-4 lg:right-4 p-2 bg-white/95 hover:bg-white rounded-full shadow-md lg:shadow-lg border border-gray-200 transition-all z-30 text-gray-500 hover:text-red-500"
+                  className="shrink-0 mt-0.5 lg:mt-0 lg:absolute lg:top-4 lg:right-4 p-1.5 sm:p-2 bg-white/95 hover:bg-white rounded-full shadow-md lg:shadow-lg border border-gray-200 transition-all z-30 text-gray-500 hover:text-red-500"
                   title="Close Editor"
                   aria-label="Close Editor"
                 >
@@ -4792,12 +5191,15 @@ export default function PassportPhotoMaker() {
                 </button>
               </div>
 
-              {/* Preview Container - Darker background for focus */}
-              <div ref={printPreviewAreaRef} className="flex-1 w-full overflow-auto pt-8 pb-5 px-4 sm:p-8 min-h-0 bg-gray-200/50">
+              {/* Preview Container - Darker background for focus (supports 2-finger pinch/pan & Ctrl+wheel zoom) */}
+              <div ref={printPreviewAreaRef} className="flex-1 w-full overflow-auto py-2 px-2 sm:p-8 min-h-0 bg-gray-200/50 overscroll-contain">
                 <div className="min-h-full flex items-center justify-center m-auto w-max min-w-full">
                   
                   {step === 'crop' && imageSrc && (() => {
-                    const baseCropH = typeof window !== 'undefined' ? Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58))) : 440;
+                    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+                    const baseCropH = typeof window !== 'undefined'
+                      ? (isNarrow ? Math.round(Math.min(260, Math.max(170, window.innerHeight * 0.30))) : Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58))))
+                      : 440;
                     return (
                       <ReactCrop
                         crop={crop}
@@ -4920,6 +5322,7 @@ export default function PassportPhotoMaker() {
                             className={`w-full h-full object-contain block transition-opacity duration-200 ${isProcessingFilters ? 'opacity-50' : 'opacity-100'}`}
                             style={{ imageRendering: 'auto' }}
                           />
+                          {isProcessing && <AiScannerOverlay statusText={statusText} />}
                         </>
                       )}
                       </div>
@@ -5061,7 +5464,7 @@ export default function PassportPhotoMaker() {
                       boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 12px rgba(0, 0, 0, 0.4)',
                       backgroundColor:
                         touchupTarget === 'suit' && processedSuit
-                          ? brushMode === 'erase'
+                          ? touchupTool !== 'restore'
                             ? 'rgba(232, 80, 26, 0.38)'
                             : 'rgba(16, 185, 129, 0.38)'
                           : touchupTool === 'restore'

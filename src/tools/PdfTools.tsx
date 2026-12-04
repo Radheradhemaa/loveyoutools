@@ -479,9 +479,9 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5 sm:space-y-6">
       {files.length === 0 ? (
-        <div className="border-2 border-dashed border-border rounded-[14px] p-12 text-center hover:bg-bg-secondary transition-colors cursor-pointer relative">
+        <div className="border-2 border-dashed border-border rounded-[14px] p-6 sm:p-12 text-center hover:bg-bg-secondary transition-colors cursor-pointer relative">
           <input 
             type="file" 
             accept={acceptedTypes}
@@ -489,22 +489,22 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             onChange={handleFileChange} 
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-16 h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center">
-              <Upload className="w-8 h-8" />
+          <div className="flex flex-col items-center gap-3 sm:gap-4">
+            <div className="w-12 h-12 sm:w-16 sm:h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center">
+              <Upload className="w-6 h-6 sm:w-8 sm:h-8" />
             </div>
             <div>
-              <p className="font-bold text-lg mb-1">Upload {isMultiFileTool ? 'Files' : 'File'}</p>
-              <p className="text-text-muted text-sm">Drag and drop or click to browse</p>
+              <p className="font-bold text-base sm:text-lg mb-1">Upload {isMultiFileTool ? 'Files' : 'File'}</p>
+              <p className="text-text-muted text-xs sm:text-sm">Drag and drop or click to browse</p>
             </div>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-5">
           {/* Left Controls (Settings) */}
-          <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-6 order-2 lg:order-1 shadow-sm">
-            <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
-              <Settings className="w-5 h-5 text-accent" /> Settings
+          <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3.5 sm:gap-6 order-2 lg:order-1 shadow-sm">
+            <h3 className="font-bold text-base sm:text-lg mb-1 sm:mb-4 flex items-center gap-2">
+              <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-accent" /> Settings
             </h3>
 
             {isEncrypted && (
@@ -682,30 +682,30 @@ export default function PdfTools({ toolId }: { toolId: string }) {
           </div>
 
           {/* Right Preview */}
-          <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-6 order-1 lg:order-2 shadow-sm min-h-[400px]">
+          <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3.5 sm:gap-6 order-1 lg:order-2 shadow-sm min-h-[240px] sm:min-h-[400px]">
             {error && (
-              <div className="bg-red-500/10 text-red-500 p-4 rounded-lg text-sm">
+              <div className="bg-red-500/10 text-red-500 p-3 sm:p-4 rounded-lg text-xs sm:text-sm">
                 {error}
               </div>
             )}
             {warning && (
-              <div className="bg-yellow-500/10 text-yellow-600 p-4 rounded-lg text-sm">
+              <div className="bg-yellow-500/10 text-yellow-600 p-3 sm:p-4 rounded-lg text-xs sm:text-sm">
                 {warning}
               </div>
             )}
-            <div className="bg-bg-secondary rounded-[14px] p-6 space-y-4">
-              <h3 className="font-bold text-lg flex items-center gap-2">
-                <FileText className="w-5 h-5 text-accent" /> Selected Files
+            <div className="bg-bg-secondary rounded-[14px] p-3.5 sm:p-6 space-y-2.5 sm:space-y-4">
+              <h3 className="font-bold text-sm sm:text-lg flex items-center gap-2">
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-accent" /> Selected Files
               </h3>
               <div className="space-y-2">
                 {files.map((file, i) => (
-                  <div key={i} className="flex items-center justify-between bg-surface p-3 rounded-lg border border-border">
-                    <div className="flex items-center gap-3 overflow-hidden">
-                      <FileIcon className="w-5 h-5 text-text-muted shrink-0" />
-                      <span className="font-medium text-sm truncate">{file.name}</span>
-                      <span className="text-xs text-text-muted shrink-0">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                  <div key={i} className="flex items-center justify-between bg-surface p-2 sm:p-3 rounded-lg border border-border gap-2">
+                    <div className="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0">
+                      <FileIcon className="w-4 h-4 sm:w-5 sm:h-5 text-text-muted shrink-0" />
+                      <span className="font-medium text-xs sm:text-sm truncate">{file.name}</span>
+                      <span className="text-[11px] sm:text-xs text-text-muted shrink-0">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
                     </div>
-                    <button onClick={() => removeFile(i)} className="text-red-500 hover:bg-red-500/10 p-1.5 rounded-md transition-colors">
+                    <button onClick={() => removeFile(i)} className="text-red-500 hover:bg-red-500/10 p-1 sm:p-1.5 rounded-md transition-colors shrink-0">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -770,24 +770,24 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             )}
 
             {outputFiles.length > 0 && (
-              <div className="bg-surface border border-border rounded-[14px] p-6 space-y-4">
-                <h4 className="font-bold text-lg">Extracted Pages</h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="bg-surface border border-border rounded-[14px] p-3.5 sm:p-6 space-y-3 sm:space-y-4">
+                <h4 className="font-bold text-base sm:text-lg">Extracted Pages</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
                   {outputFiles.map((f, i) => (
-                    <div key={i} className="border border-border rounded-lg p-3 text-center flex flex-col items-center justify-between">
+                    <div key={i} className="border border-border rounded-lg p-2 sm:p-3 text-center flex flex-col items-center justify-between">
                       {f.url.startsWith('data:image') ? (
-                        <img src={f.url} alt={f.name} loading="lazy" className="max-h-32 object-contain mb-3 rounded" />
+                        <img src={f.url} alt={f.name} loading="lazy" className="max-h-24 sm:max-h-32 object-contain mb-2 sm:mb-3 rounded" />
                       ) : (
-                        <FileIcon className="w-12 h-12 text-text-muted mb-3" />
+                        <FileIcon className="w-10 h-10 sm:w-12 sm:h-12 text-text-muted mb-2 sm:mb-3" />
                       )}
-                      <a href={f.url} download={f.name} className="text-sm text-accent hover:underline font-medium">Download {f.name}</a>
+                      <a href={f.url} download={f.name} className="text-xs sm:text-sm text-accent hover:underline font-medium truncate max-w-full">Download {f.name}</a>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-4 mt-auto">
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 mt-auto">
               <button onClick={() => { setFiles([]); setOutput(null); setOutputFiles([]); setError(null); setWarning(null); setWordProgress(null); setWordPreview(null); }} className="btn bs flex-1">
                 Start Over
               </button>

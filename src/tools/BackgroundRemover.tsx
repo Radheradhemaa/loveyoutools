@@ -3,6 +3,7 @@ import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2,
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
+import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPoint, BgRemovalOptions } from '../lib/bgRemoval';
 import { reconstructLeftShoulder } from '../lib/shoulderReconstruction';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
@@ -296,7 +297,10 @@ export default function BackgroundRemover() {
 
   const getManualDisplayDims = (dims: { width: number; height: number } | null) => {
     const d = dims || { width: 500, height: 500 };
-    const baseScale = Math.min(460 / d.height, 640 / d.width, 1);
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+    const maxW = isNarrow ? Math.max(180, window.innerWidth - 48) : 640;
+    const maxH = isNarrow ? Math.max(170, Math.min(280, Math.round(window.innerHeight * 0.28))) : 460;
+    const baseScale = Math.min(maxH / d.height, maxW / d.width, 1);
     const displayW = Math.max(40, Math.round(d.width * baseScale * zoom));
     const displayH = Math.max(40, Math.round(d.height * baseScale * zoom));
     return { displayW, displayH };
@@ -354,6 +358,9 @@ export default function BackgroundRemover() {
     setImageSrc(src);
     setOriginalUploadedSrc(src);
     setResultImage(null);
+    setBgColor('transparent');
+    setCustomBgImage(null);
+    customBgImgRef.current = null;
     setHistory([]);
     setHistoryIndex(-1);
     setIsManualMode(false);
@@ -410,6 +417,14 @@ export default function BackgroundRemover() {
   const removeBackground = async (src?: string | File | Blob | React.MouseEvent, customOptions?: BgRemovalOptions) => {
     const targetSrc = typeof src === 'string' || src instanceof Blob ? src : imageSrc;
     if (!targetSrc) return;
+
+    // Always strip background to pure transparency first without carrying a prior background color
+    if (!customOptions) {
+      setBgColor('transparent');
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
+    }
+
     setIsProcessing(true);
     setProcessingError(null);
     setStatusText('Processing...');
@@ -424,7 +439,8 @@ export default function BackgroundRemover() {
         objectStrictness,
         removeBackgroundNoise,
         decontaminateHalos,
-        ...customOptions
+        ...customOptions,
+        backgroundColor: undefined,
       };
 
       const rawBlob = await runBgRemoval(targetSrc, (status) => {
@@ -457,6 +473,9 @@ export default function BackgroundRemover() {
 
   const handleAutoCleanBackground = () => {
     if (!imageSrc) return;
+    setBgColor('transparent');
+    setCustomBgImage(null);
+    customBgImgRef.current = null;
     removeBackground(imageSrc, {
       engine: 'modnet',
       isolateMainSubject: true,
@@ -1030,8 +1049,11 @@ export default function BackgroundRemover() {
             const src = URL.createObjectURL(file);
             setImageSrc(src);
             setOriginalUploadedSrc(src);
-            // Reset all states for new image
+            // Reset all states for new image (pure transparent background first)
             setResultImage(null);
+            setBgColor('transparent');
+            setCustomBgImage(null);
+            customBgImgRef.current = null;
             setProcessingError(null);
             setHistory([]);
             setHistoryIndex(-1);
@@ -1054,6 +1076,9 @@ export default function BackgroundRemover() {
             // Reset everything when file is null
             setImageSrc(null);
             setResultImage(null);
+            setBgColor('transparent');
+            setCustomBgImage(null);
+            customBgImgRef.current = null;
             setProcessingError(null);
             setHistory([]);
             setHistoryIndex(-1);
@@ -1071,7 +1096,7 @@ export default function BackgroundRemover() {
             {/* --- SIDEBAR (CONTROLS) --- */}
             <aside className="tool-sidebar">
               <div className="sidebar-content">
-                <div className="space-y-6">
+                <div className="space-y-4 sm:space-y-6">
                   {isCropping ? (
                     <div className="space-y-4 animate-in fade-in slide-in-from-left-4">
                       <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
@@ -1799,21 +1824,21 @@ export default function BackgroundRemover() {
 
             {/* --- MAIN PREVIEW --- */}
             <main className={`tool-main-preview ${isCropping ? 'is-cropping-mobile' : ''}`}>
-              <div className="preview-content-wrapper flex flex-col gap-4">
+              <div className="preview-content-wrapper flex flex-col gap-1.5 sm:gap-4 w-full">
                 {/* Separate Zoom Controls */}
-                <div className="flex items-center justify-center gap-2 bg-surface/80 backdrop-blur-md p-2 rounded-2xl border border-border shadow-sm w-fit mx-auto animate-in fade-in slide-in-from-top-2">
+                <div className="flex items-center justify-center gap-1 sm:gap-2 bg-surface/85 backdrop-blur-md p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-border shadow-sm w-fit mx-auto">
                   <button 
                     onClick={handleZoomOut}
-                    className="p-2 hover:bg-bg-secondary rounded-xl transition-colors text-text-primary"
+                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
                     title="Zoom Out"
                   >
-                    <ZoomOut className="w-5 h-5" />
+                    <ZoomOut className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
-                  <div className="flex flex-col items-center min-w-[60px]">
-                    <span className="text-xs font-bold text-text-primary">
+                  <div className="flex flex-col items-center min-w-[46px] sm:min-w-[60px]">
+                    <span className="text-[11px] sm:text-xs font-bold text-text-primary">
                       {Math.round(zoom * 100)}%
                     </span>
-                    <div className="w-full h-1 bg-border rounded-full mt-1 overflow-hidden">
+                    <div className="w-full h-1 bg-border rounded-full mt-0.5 sm:mt-1 overflow-hidden">
                       <div 
                         className="h-full bg-accent transition-all" 
                         style={{ width: `${Math.min(100, (zoom / 4) * 100)}%` }}
@@ -1822,25 +1847,25 @@ export default function BackgroundRemover() {
                   </div>
                   <button 
                     onClick={handleZoomIn}
-                    className="p-2 hover:bg-bg-secondary rounded-xl transition-colors text-text-primary"
+                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
                     title="Zoom In"
                   >
-                    <ZoomIn className="w-5 h-5" />
+                    <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
-                  <div className="w-px h-4 bg-border mx-1" />
+                  <div className="w-px h-4 bg-border mx-0.5 sm:mx-1" />
                   <button 
                     onClick={handleZoomReset}
-                    className="p-2 hover:bg-bg-secondary rounded-xl transition-colors text-text-primary flex items-center gap-2 text-xs font-bold"
+                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-bold"
                     title="Reset Zoom"
                   >
-                    <Maximize2 className="w-4 h-4" />
+                    <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     Reset
                   </button>
                 </div>
 
                 <div 
                   ref={previewContainerRef}
-                  className="relative w-full h-[400px] sm:h-[550px] bg-bg-secondary rounded-3xl overflow-auto border border-border group shadow-inner p-6 sm:p-12"
+                  className="relative w-full h-[220px] sm:h-[520px] bg-bg-secondary rounded-2xl sm:rounded-3xl overflow-auto border border-border group shadow-inner p-2 sm:p-10"
                 >
                   <div 
                     className="table mx-auto"
@@ -1961,6 +1986,8 @@ export default function BackgroundRemover() {
                           }}
                         />
                         
+                        {isProcessing && <AiScannerOverlay statusText={statusText} />}
+
                         {processingError && (
                           <div className="preview-loading-overlay backdrop-blur-sm bg-black/40 rounded-lg">
                             <div className="flex flex-col items-center text-center max-w-xs w-full px-6 bg-gray-900/90 p-6 rounded-xl border border-red-500/50 shadow-2xl">
@@ -2023,13 +2050,13 @@ export default function BackgroundRemover() {
 
                 {/* Status Bar */}
                 {resultImage && !isManualMode && (
-                  <div className="mt-4 flex items-center justify-between bg-accent/5 border border-accent/20 rounded-2xl p-4 animate-in slide-in-from-bottom-4">
-                    <div className="flex items-center gap-2 text-accent">
-                      <Check className="w-5 h-5" />
-                      <span className="font-bold text-sm">Background Removed Perfectly!</span>
+                  <div className="mt-1 sm:mt-3 flex items-center justify-between gap-2 bg-accent/5 border border-accent/20 rounded-xl sm:rounded-2xl px-2.5 py-2 sm:p-4">
+                    <div className="flex items-center gap-1.5 sm:gap-2 text-accent min-w-0">
+                      <Check className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                      <span className="font-bold text-xs sm:text-sm truncate">Background Removed!</span>
                     </div>
-                    <button onClick={() => setIsManualMode(true)} className="text-sm font-bold text-accent hover:underline flex items-center gap-1 bg-accent/10 px-3 py-1.5 rounded-lg transition-colors">
-                      <Eraser className="w-4 h-4" /> Manual Touchup
+                    <button onClick={() => setIsManualMode(true)} className="text-xs sm:text-sm font-bold text-accent hover:underline flex items-center gap-1 bg-accent/10 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg transition-colors shrink-0">
+                      <Eraser className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Touchup
                     </button>
                   </div>
                 )}

@@ -354,11 +354,12 @@ export async function loadProcessedSuit(
       if (maxHoleX > minHoleX + 10) {
         neckHoleLeft = minHoleX;
         neckHoleRight = maxHoleX;
-        // Anchor right at the mid-lower collar opening where the user's neck enters the shirt collar
+        // Anchor right at the neck base where the user's neck enters the shirt collar (cap depth for deep V-necks)
         const centerX = Math.round((minHoleX + maxHoleX) / 2);
-        const centerBot = holeBotByCol[centerX] !== -1 ? holeBotByCol[centerX] : deepestBotY;
+        const rawCenterBot = holeBotByCol[centerX] !== -1 ? holeBotByCol[centerX] : deepestBotY;
         const centerTop = holeTopByCol[centerX] !== -1 ? holeTopByCol[centerX] : Math.round(cropH * 0.05);
-        collarAnchorY = Math.round(centerTop * 0.25 + centerBot * 0.75);
+        const effectiveBot = Math.min(rawCenterBot, centerTop + Math.round(cropH * 0.13));
+        collarAnchorY = Math.round(centerTop * 0.25 + effectiveBot * 0.75);
 
         backCanvas = document.createElement('canvas');
         backCanvas.width = cropW;
@@ -396,11 +397,11 @@ export async function loadProcessedSuit(
         }
       }
     } else {
-      // Open-top neckline (e.g. Women's Navy Blazer): find V-notch bottom at center
+      // Open-top neckline (e.g. Women's Navy Blazer): keep collar anchor at natural neck base
       const midX = Math.round(cropW * 0.5);
       let y = 0;
       while (y < scanMaxY && fBytes[(y * cropW + midX) * 4 + 3] < 40) y++;
-      collarAnchorY = Math.max(Math.round(cropH * 0.08), Math.min(Math.round(cropH * 0.30), Math.round(y * 0.65)));
+      collarAnchorY = Math.max(Math.round(cropH * 0.08), Math.min(Math.round(cropH * 0.16), Math.round(y * 0.52)));
 
       // Measure opening width around y = 0.08 * cropH
       const probeY = Math.round(cropH * 0.08);
@@ -786,26 +787,27 @@ export function compositeSubjectWithSuit(
         }
 
         const cutOffsetY = (transform.neckCutOffset / 100) * canvasH;
-        const neckHalfW = Math.max(box.width * suit.neckWidthNorm * 0.62, canvasW * 0.14);
+        // Keep a generous protected neck & collarbone zone so subject's neck is never clipped
+        const neckHalfW = Math.max(box.width * suit.neckWidthNorm * 0.72, canvasW * 0.165);
         const slopeDrop = box.height * 0.11;
         const deepBottom = Math.max(canvasH * 1.6, box.height * 1.6);
         const farSide = Math.max(canvasW * 1.6, box.width * 1.6);
 
-        // Left shoulder exterior erase region (smooth sloped collar-to-shoulder boundary)
+        // Left shoulder exterior erase region (smooth sloped collar-to-shoulder boundary, keeps full neck width)
         cutCtx.beginPath();
-        cutCtx.moveTo(-neckHalfW, cutOffsetY + slopeDrop * 0.35);
-        cutCtx.quadraticCurveTo(-neckHalfW * 1.45, cutOffsetY + slopeDrop * 0.75, -farSide, cutOffsetY + slopeDrop * 0.9);
+        cutCtx.moveTo(-neckHalfW, cutOffsetY + slopeDrop * 0.45);
+        cutCtx.quadraticCurveTo(-neckHalfW * 1.45, cutOffsetY + slopeDrop * 0.8, -farSide, cutOffsetY + slopeDrop * 0.95);
         cutCtx.lineTo(-farSide, deepBottom);
-        cutCtx.lineTo(-neckHalfW * 0.85, deepBottom);
+        cutCtx.lineTo(-neckHalfW * 0.96, deepBottom);
         cutCtx.closePath();
         cutCtx.fill();
 
         // Right shoulder exterior erase region
         cutCtx.beginPath();
-        cutCtx.moveTo(neckHalfW, cutOffsetY + slopeDrop * 0.35);
-        cutCtx.quadraticCurveTo(neckHalfW * 1.45, cutOffsetY + slopeDrop * 0.75, farSide, cutOffsetY + slopeDrop * 0.9);
+        cutCtx.moveTo(neckHalfW, cutOffsetY + slopeDrop * 0.45);
+        cutCtx.quadraticCurveTo(neckHalfW * 1.45, cutOffsetY + slopeDrop * 0.8, farSide, cutOffsetY + slopeDrop * 0.95);
         cutCtx.lineTo(farSide, deepBottom);
-        cutCtx.lineTo(neckHalfW * 0.85, deepBottom);
+        cutCtx.lineTo(neckHalfW * 0.96, deepBottom);
         cutCtx.closePath();
         cutCtx.fill();
 

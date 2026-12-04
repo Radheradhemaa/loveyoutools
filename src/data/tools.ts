@@ -145,3 +145,4 @@ export const tools = [
   { id: 'compound-interest-calculator', c: 'calculator', n: 'Compound Interest Calculator', d: 'Calculate compound interest.', i: '📈', b: '#fef9c3' },
   { id: 'tip-calculator', c: 'calculator', n: 'Tip Calculator', d: 'Calculate tips and splits.', i: '💰', b: '#fef9c3' },
 ];
+

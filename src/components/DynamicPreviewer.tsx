@@ -130,7 +130,7 @@ export default function DynamicPreviewer() {
 
       <motion.div 
         layout
-        className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mx-auto w-fit min-w-[300px] max-w-full"
+        className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mx-auto w-full sm:w-fit sm:min-w-[300px] max-w-full"
       >
         <AnimatePresence mode="wait">
           {!previewData ? (
@@ -140,7 +140,7 @@ export default function DynamicPreviewer() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.2 }}
-              className={`p-12 text-center transition-colors duration-200 w-[600px] max-w-full ${
+              className={`p-5 sm:p-12 text-center transition-colors duration-200 w-full sm:w-[600px] max-w-full ${
                 isDragging ? 'bg-blue-50 border-2 border-dashed border-blue-400' : 'bg-gray-50/50 border-2 border-dashed border-transparent'
               }`}
               onDragOver={handleDragOver}

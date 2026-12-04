@@ -12,11 +12,14 @@ export default function Layout() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const categoryIds = categories.map(c => c.id);
-  const pathCategory = location.pathname.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
-  const isCategoryPath = categoryIds.includes(pathCategory);
-  const activeCategory = isCategoryPath ? pathCategory : (searchParams.get('c') || 'all');
-  const isHomeOrCategory = location.pathname === '/' || isCategoryPath;
+  const pathSlug = location.pathname.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
+  const resolvedSlug = pathSlug.startsWith('tool/') ? pathSlug.slice(5) : pathSlug;
+  const isCategoryPath = categoryIds.includes(pathSlug);
+  const currentTool = tools.find(t => t.id.toLowerCase() === (resolvedSlug === 'pdf-to-text' ? 'pdf-to-word' : resolvedSlug));
+  const activeCategory = isCategoryPath ? pathSlug : currentTool ? currentTool.c : (searchParams.get('c') || 'all');
   const { isFocusMode } = useFocusMode();
+  const isStaticPage = ['about', 'contact', 'privacy', 'terms', 'disclaimer', 'blog'].includes(pathSlug) || pathSlug.startsWith('blog/');
+  const showCategoryNav = !isFocusMode && !isStaticPage;
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('lyt-dk');
@@ -64,15 +67,15 @@ export default function Layout() {
       
       {/* Header */}
       {!isFocusMode && (
-        <header className="sticky top-0 z-[70] bg-white/90 dark:bg-surface/80 backdrop-blur-md border-b border-border shadow-sm">
-          <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4 md:gap-8">
+        <header className="sticky top-0 z-[70] bg-white/95 dark:bg-surface/90 backdrop-blur-md border-b border-border shadow-sm">
+          <div className="max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 h-12 sm:h-16 md:h-20 flex items-center justify-between gap-2 md:gap-8">
             <Link to="/" className="flex items-center group shrink-0" onClick={() => setSearchQuery('')}>
               <div className="relative flex items-center">
-                <div className="relative flex items-center justify-center -mr-1">
-                  <Heart className="w-12 h-12 sm:w-14 sm:h-14 fill-accent text-accent transition-transform group-hover:scale-105" />
-                  <Wrench className="w-6 h-6 sm:w-7 sm:h-7 absolute text-white" strokeWidth={2.5} />
+                <div className="relative flex items-center justify-center -mr-0.5 sm:-mr-1">
+                  <Heart className="w-7 h-7 sm:w-11 sm:h-11 md:w-14 md:h-14 fill-accent text-accent transition-transform group-hover:scale-105" />
+                  <Wrench className="w-3.5 h-3.5 sm:w-5 sm:h-5 md:w-7 md:h-7 absolute text-white" strokeWidth={2.5} />
                 </div>
-                <span className="font-black text-2xl sm:text-3xl tracking-tighter text-accent">
+                <span className="font-black text-lg sm:text-2xl md:text-3xl tracking-tighter text-accent">
                   LoveYou<span className="text-text-primary">Tools</span>
                 </span>
               </div>
@@ -113,23 +116,24 @@ export default function Layout() {
               )}
             </div>
 
-            <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-5 shrink-0">
               <Link to="/blog" className="text-sm font-medium text-text-secondary hover:text-accent transition-colors hidden sm:block">
                 Blog
               </Link>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-0.5 sm:gap-2">
                 <button
                   onClick={toggleTheme}
-                  className="p-2 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
+                  className="p-1.5 sm:p-2 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
                   aria-label="Toggle Dark Mode"
                 >
-                  {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                  {isDark ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
                 </button>
                 <button
-                  className="md:hidden p-2 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
+                  className="md:hidden p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  aria-label="Toggle Menu"
                 >
-                  {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                  {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -139,33 +143,55 @@ export default function Layout() {
 
       {/* Mobile Menu */}
       {!isFocusMode && isMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-[60] bg-surface pt-24 px-4 pb-6 overflow-y-auto">
-          <div className="flex flex-col gap-6">
+        <div className="md:hidden fixed inset-0 z-[60] bg-surface pt-14 px-3 pb-5 overflow-y-auto">
+          <div className="flex flex-col gap-3.5">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-5 h-5" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4" />
               <input
                 type="text"
                 placeholder="Search 100+ tools..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-bg-secondary/50 border border-border rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:bg-surface transition-all shadow-sm"
+                className="w-full bg-bg-secondary/60 border border-border rounded-xl py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent/50 focus:bg-surface transition-all"
               />
+              {searchQuery && (
+                <div className="mt-1.5 bg-surface border border-border rounded-xl shadow-md max-h-60 overflow-y-auto">
+                  {filteredTools.length > 0 ? (
+                    filteredTools.slice(0, 12).map(tool => (
+                      <Link
+                        key={tool.id}
+                        to={`/${tool.id}`}
+                        onClick={() => { setSearchQuery(''); setIsMenuOpen(false); }}
+                        className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary border-b border-border last:border-0"
+                      >
+                        <span className="text-lg">{tool.i}</span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-xs text-text-primary truncate">{tool.n}</div>
+                          <div className="text-[11px] text-text-muted truncate">{tool.d}</div>
+                        </div>
+                      </Link>
+                    ))
+                  ) : (
+                    <div className="p-3 text-center text-xs text-text-muted">No tools found.</div>
+                  )}
+                </div>
+              )}
             </div>
-            <nav className="flex flex-col gap-4">
-              <Link to="/" onClick={() => setIsMenuOpen(false)} className="text-lg font-bold p-2 hover:bg-bg-secondary rounded-lg">Home</Link>
-              <Link to="/blog" onClick={() => setIsMenuOpen(false)} className="text-lg font-bold p-2 hover:bg-bg-secondary rounded-lg">Blog</Link>
-              <Link to="/about" onClick={() => setIsMenuOpen(false)} className="text-lg font-bold p-2 hover:bg-bg-secondary rounded-lg">About Us</Link>
-              <Link to="/contact" onClick={() => setIsMenuOpen(false)} className="text-lg font-bold p-2 hover:bg-bg-secondary rounded-lg">Contact</Link>
+            <nav className="grid grid-cols-2 gap-1.5">
+              <Link to="/" onClick={() => setIsMenuOpen(false)} className="text-sm font-bold p-2 bg-bg-secondary/50 hover:bg-bg-secondary rounded-lg">Home</Link>
+              <Link to="/blog" onClick={() => setIsMenuOpen(false)} className="text-sm font-bold p-2 bg-bg-secondary/50 hover:bg-bg-secondary rounded-lg">Blog</Link>
+              <Link to="/about" onClick={() => setIsMenuOpen(false)} className="text-sm font-bold p-2 bg-bg-secondary/50 hover:bg-bg-secondary rounded-lg">About Us</Link>
+              <Link to="/contact" onClick={() => setIsMenuOpen(false)} className="text-sm font-bold p-2 bg-bg-secondary/50 hover:bg-bg-secondary rounded-lg">Contact</Link>
             </nav>
-            <div className="pt-6 border-t border-border">
-              <h3 className="font-bold text-text-muted uppercase tracking-widest text-xs mb-4">Categories</h3>
-              <div className="grid grid-cols-2 gap-2">
+            <div className="pt-3 border-t border-border">
+              <h3 className="font-bold text-text-muted uppercase tracking-widest text-[10px] mb-2.5">Categories</h3>
+              <div className="grid grid-cols-2 gap-1.5">
                 {categories.map(cat => (
                   <Link 
                     key={cat.id} 
                     to={cat.id === 'all' ? '/all' : `/${cat.id}`}
                     onClick={() => setIsMenuOpen(false)}
-                    className="p-2 text-sm bg-bg-secondary rounded-lg hover:bg-accent hover:text-white transition-colors"
+                    className="p-2 text-xs font-medium bg-bg-secondary rounded-lg hover:bg-accent hover:text-white transition-colors truncate"
                   >
                     {cat.name}
                   </Link>
@@ -176,18 +202,18 @@ export default function Layout() {
         </div>
       )}
 
-      {/* Category Nav - Show on home and category pages */}
-      {!isFocusMode && isHomeOrCategory && (
-        <nav className="bg-surface border-b border-border overflow-x-auto hide-scrollbar">
-          <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 sm:gap-3 py-2.5">
+      {/* Category Nav - Show on home, category, and tool pages */}
+      {showCategoryNav && (
+        <nav className="bg-surface border-b border-border overflow-x-auto no-scrollbar">
+          <div className="max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 flex items-center gap-1.5 sm:gap-2 py-1.5 sm:py-2">
             {categories.map(cat => (
               <Link
                 key={cat.id}
                 to={cat.id === 'all' && location.pathname === '/' ? '/' : `/${cat.id}`}
-                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                className={`whitespace-nowrap shrink-0 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
                   activeCategory === cat.id 
                     ? 'bg-accent text-white' 
-                    : 'bg-bg-secondary text-text-secondary hover:bg-border'
+                    : 'bg-bg-secondary text-text-secondary hover:bg-border hover:text-text-primary'
                 }`}
               >
                 {cat.name}
@@ -204,28 +230,28 @@ export default function Layout() {
 
       {/* Footer */}
       {!isFocusMode && (
-        <footer className="bg-surface border-t border-border mt-20">
-          <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-              <div>
-                <Link to="/" className="flex items-center mb-6 group" onClick={() => setSearchQuery('')}>
+        <footer className="bg-surface border-t border-border mt-8 sm:mt-16">
+          <div className="max-w-[1380px] mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-12">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-5 sm:gap-8">
+              <div className="col-span-2 md:col-span-1">
+                <Link to="/" className="flex items-center mb-3 sm:mb-6 group" onClick={() => setSearchQuery('')}>
                   <div className="relative flex items-center">
-                    <div className="relative flex items-center justify-center -mr-1">
-                      <Heart className="w-14 h-14 sm:w-16 sm:h-16 fill-accent text-accent transition-transform group-hover:scale-105" />
-                      <Wrench className="w-7 h-7 sm:w-8 sm:h-8 absolute text-white" strokeWidth={2.5} />
+                    <div className="relative flex items-center justify-center -mr-0.5 sm:-mr-1">
+                      <Heart className="w-8 h-8 sm:w-14 sm:h-14 fill-accent text-accent transition-transform group-hover:scale-105" />
+                      <Wrench className="w-4 h-4 sm:w-7 sm:h-7 absolute text-white" strokeWidth={2.5} />
                     </div>
-                    <span className="font-black text-3xl sm:text-4xl tracking-tighter text-accent">
+                    <span className="font-black text-xl sm:text-3xl tracking-tighter text-accent">
                       LoveYou<span className="text-text-primary">Tools</span>
                     </span>
                   </div>
                 </Link>
-                <p className="text-text-muted text-sm mb-4">
+                <p className="text-text-muted text-xs sm:text-sm mb-2 sm:mb-4">
                   Professional Multi-Tools Hub to Simplify Your Digital Tasks – Fast, Smart & Reliable. No signup required.
                 </p>
               </div>
               <div>
-                <h3 className="font-bold text-text-primary mb-4">Popular Tools</h3>
-                <ul className="space-y-2 text-sm text-text-secondary">
+                <h3 className="font-bold text-text-primary text-xs sm:text-base mb-2.5 sm:mb-4">Popular Tools</h3>
+                <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm text-text-secondary">
                   <li><Link to="/background-remover" className="hover:text-accent">AI Background Remover</Link></li>
                   <li><Link to="/passport-photo-maker" className="hover:text-accent">Passport Photo Maker</Link></li>
                   <li><Link to="/image-compressor" className="hover:text-accent">Image Compressor</Link></li>
@@ -234,8 +260,19 @@ export default function Layout() {
                 </ul>
               </div>
               <div>
-                <h3 className="font-bold text-text-primary mb-4">Categories</h3>
-                <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-text-secondary">
+                <h3 className="font-bold text-text-primary text-xs sm:text-base mb-2.5 sm:mb-4">Company</h3>
+                <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm text-text-secondary">
+                  <li><Link to="/about" className="hover:text-accent transition-colors">About Us</Link></li>
+                  <li><Link to="/contact" className="hover:text-accent transition-colors">Contact</Link></li>
+                  <li><Link to="/blog" className="hover:text-accent transition-colors">Blog</Link></li>
+                  <li><Link to="/privacy" className="hover:text-accent transition-colors">Privacy Policy</Link></li>
+                  <li><Link to="/terms" className="hover:text-accent transition-colors">Terms of Service</Link></li>
+                  <li><Link to="/disclaimer" className="hover:text-accent transition-colors">Disclaimer</Link></li>
+                </ul>
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <h3 className="font-bold text-text-primary text-xs sm:text-base mb-2.5 sm:mb-4">Categories</h3>
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:gap-y-2 text-xs sm:text-sm text-text-secondary">
                   {categories.filter(c => c.id !== 'all').map(cat => (
                     <li key={cat.id}>
                       <Link 
@@ -248,21 +285,10 @@ export default function Layout() {
                   ))}
                 </ul>
               </div>
-              <div>
-                <h3 className="font-bold text-text-primary mb-4">Company</h3>
-                <ul className="space-y-2 text-sm text-text-secondary">
-                  <li><Link to="/about" className="hover:text-accent transition-colors">About Us</Link></li>
-                  <li><Link to="/contact" className="hover:text-accent transition-colors">Contact</Link></li>
-                  <li><Link to="/blog" className="hover:text-accent transition-colors">Blog</Link></li>
-                  <li><Link to="/privacy" className="hover:text-accent transition-colors">Privacy Policy</Link></li>
-                  <li><Link to="/terms" className="hover:text-accent transition-colors">Terms of Service</Link></li>
-                  <li><Link to="/disclaimer" className="hover:text-accent transition-colors">Disclaimer</Link></li>
-                </ul>
-              </div>
             </div>
-            <div className="border-t border-border mt-12 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-text-muted">
+            <div className="border-t border-border mt-6 sm:mt-12 pt-4 sm:pt-8 flex flex-col sm:flex-row items-center justify-between text-xs sm:text-sm text-text-muted">
               <p>&copy; {new Date().getFullYear()} LoveYouTools. All rights reserved.</p>
-              <div className="flex gap-4 mt-4 md:mt-0">
+              <div className="flex gap-4 mt-2 sm:mt-0">
                 <span>Made with love for the web</span>
               </div>
             </div>

@@ -92,13 +92,13 @@ export default function ToolLayout({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="max-w-4xl mx-auto px-4 py-8 w-full"
+            className="max-w-4xl mx-auto px-2.5 sm:px-4 py-3 sm:py-8 w-full"
           >
-            <div className="text-center mb-8">
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-text-primary mb-3">
+            <div className="text-center mb-4 sm:mb-8">
+              <h1 className="text-xl sm:text-4xl font-black tracking-tight text-text-primary mb-1.5 sm:mb-3">
                 {title}
               </h1>
-              <p className="text-lg text-text-muted max-w-2xl mx-auto">
+              <p className="text-xs sm:text-lg text-text-muted max-w-2xl mx-auto leading-snug sm:leading-normal">
                 {description}
               </p>
             </div>
@@ -142,38 +142,38 @@ export default function ToolLayout({
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="max-w-4xl mx-auto px-4 py-8 w-full text-center"
+            className="max-w-4xl mx-auto px-2.5 sm:px-4 py-4 sm:py-8 w-full text-center"
           >
             {renderAfter ? <RenderPropWrapper render={renderAfter} onDownload={onDownload} downloadUrl={downloadUrl} downloadFileName={downloadFileName} onReset={handleReset} /> : (
-              <div className="bg-surface border border-border rounded-3xl p-12 shadow-2xl mb-12">
-                <div className="w-20 h-20 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto mb-6">
-                  <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="bg-surface border border-border rounded-2xl sm:rounded-3xl p-5 sm:p-12 shadow-xl sm:shadow-2xl mb-6 sm:mb-12">
+                <div className="w-12 h-12 sm:w-20 sm:h-20 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-6">
+                  <svg className="w-6 h-6 sm:w-10 sm:h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <h2 className="text-3xl font-black text-text-primary mb-4">Processing Complete!</h2>
-                <p className="text-text-muted mb-8">Your file is ready for download.</p>
+                <h2 className="text-xl sm:text-3xl font-black text-text-primary mb-2 sm:mb-4">Processing Complete!</h2>
+                <p className="text-xs sm:text-base text-text-muted mb-5 sm:mb-8">Your file is ready for download.</p>
                 
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4">
                   {downloadUrl ? (
                     <a 
                       href={downloadUrl}
                       download={downloadFileName || 'download'}
-                      className="btn bp px-12 py-4 rounded-2xl text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto inline-flex items-center justify-center"
+                      className="btn bp px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto inline-flex items-center justify-center"
                     >
                       Download File
                     </a>
                   ) : (
                     <button 
                       onClick={onDownload}
-                      className="btn bp px-12 py-4 rounded-2xl text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto"
+                      className="btn bp px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto"
                     >
                       Download File
                     </button>
                   )}
                   <button 
                     onClick={handleReset}
-                    className="btn bs px-12 py-4 rounded-2xl text-lg font-bold w-full sm:w-auto"
+                    className="btn bs px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold w-full sm:w-auto"
                   >
                     Edit Another
                   </button>
