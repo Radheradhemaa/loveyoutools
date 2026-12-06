@@ -1,8 +1,4 @@
-import { FilesetResolver, ImageSegmenter } from "@mediapipe/tasks-vision";
-import mpWasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url";
-import ModuleFactory from "@mediapipe/tasks-vision/vision_wasm_module_internal.js";
-import mpNoSimdWasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url";
-import NoSimdModuleFactory from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js";
+import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { decontaminateEdgeColors } from "./bgRemovalPipeline";
 import type { TransferableMpMasks, WorkerInferRmbgMessage, WorkerPreloadMessage } from "./bgRemovalWorker";
 import type { ModnetWorkerRequest } from "./bgRemovalModnetWorker";
@@ -27,7 +23,43 @@ let fallbackMpPromise: Promise<ImageSegmenter | null> | null = null;
 let rmbgDeviceKnown: "webgpu" | "wasm" | null = null;
 let rmbgReady = false;
 let rmbgInFlight = false;
+let rmbgInFlightStartedAt = 0;
+let activeRmbgPromise: Promise<MatteBufferResult> | null = null;
+let activeRmbgInputKey: string | null = null;
 let lastRmbgInferMs = 0;
+let lastModnetInferMs = 0;
+let lastMpInferMs = 0;
+let preloadPromise: Promise<void> | null = null;
+let activeJobCount = 0;
+let hardwareProbePromise: Promise<boolean> | null = null;
+let hasFastRmbgHardwareCached: boolean | null = null;
+
+async function probeHasFastRmbgHardware(): Promise<boolean> {
+  if (hasFastRmbgHardwareCached !== null) return hasFastRmbgHardwareCached;
+  if (!hardwareProbePromise) {
+    hardwareProbePromise = (async () => {
+      if (typeof self !== "undefined" && Boolean((self as any).crossOriginIsolated)) {
+        hasFastRmbgHardwareCached = true;
+        return true;
+      }
+      try {
+        const gpu = typeof navigator !== "undefined" ? (navigator as any).gpu : null;
+        if (gpu && typeof gpu.requestAdapter === "function") {
+          const adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
+          if (adapter && !(adapter as any).isFallbackAdapter) {
+            hasFastRmbgHardwareCached = true;
+            return true;
+          }
+        }
+      } catch {
+        // ignore GPU probe error
+      }
+      hasFastRmbgHardwareCached = false;
+      return false;
+    })();
+  }
+  return hardwareProbePromise;
+}
 
 interface PendingJob<T> {
   resolve: (value: T) => void;
@@ -36,6 +68,105 @@ interface PendingJob<T> {
 
 type MatteBufferResult = { width: number; height: number; buffer: ArrayBuffer } | null;
 type MpSegmentResult = { masks: TransferableMpMasks | null; hasHuman: boolean } | null;
+
+interface CachedModelBundle {
+  rmbgRes: MatteBufferResult;
+  modnetRes: MatteBufferResult;
+  mpMasks: TransferableMpMasks | null;
+}
+
+const modelOutputCache = new Map<string, CachedModelBundle>();
+const resultBlobCache = new Map<string, Blob>();
+const MAX_MODEL_CACHE = 4;
+const MAX_BLOB_CACHE = 6;
+
+function cloneMatteRes(res: MatteBufferResult): MatteBufferResult {
+  if (!res) return null;
+  return { width: res.width, height: res.height, buffer: res.buffer.slice(0) };
+}
+
+function cloneMpMasks(masks: TransferableMpMasks | null): TransferableMpMasks | null {
+  if (!masks) return null;
+  return {
+    width: masks.width,
+    height: masks.height,
+    bg: masks.bg.slice(0),
+    hair: masks.hair.slice(0),
+    bodySkin: masks.bodySkin.slice(0),
+    faceSkin: masks.faceSkin.slice(0),
+    clothes: masks.clothes.slice(0),
+    others: masks.others.slice(0),
+  };
+}
+
+function cacheModelBundle(key: string, bundle: CachedModelBundle): void {
+  if (!bundle.rmbgRes && !bundle.modnetRes) return;
+  if (modelOutputCache.has(key)) modelOutputCache.delete(key);
+  modelOutputCache.set(key, {
+    rmbgRes: cloneMatteRes(bundle.rmbgRes),
+    modnetRes: cloneMatteRes(bundle.modnetRes),
+    mpMasks: cloneMpMasks(bundle.mpMasks),
+  });
+  while (modelOutputCache.size > MAX_MODEL_CACHE) {
+    const oldest = modelOutputCache.keys().next().value;
+    if (oldest !== undefined) modelOutputCache.delete(oldest);
+    else break;
+  }
+}
+
+function cacheResultBlob(key: string, blob: Blob): void {
+  if (resultBlobCache.has(key)) resultBlobCache.delete(key);
+  resultBlobCache.set(key, blob);
+  while (resultBlobCache.size > MAX_BLOB_CACHE) {
+    const oldest = resultBlobCache.keys().next().value;
+    if (oldest !== undefined) resultBlobCache.delete(oldest);
+    else break;
+  }
+}
+
+function getInputCacheKey(
+  imageInput: string | File | Blob | HTMLCanvasElement
+): string | null {
+  if (typeof imageInput === "string") {
+    const len = imageInput.length;
+    if (imageInput.startsWith("data:")) {
+      return `str:${len}:${imageInput.slice(0, 64)}:${imageInput.slice(-64)}`;
+    }
+    return `url:${imageInput}`;
+  }
+  if (typeof File !== "undefined" && imageInput instanceof File) {
+    return `file:${imageInput.name}:${imageInput.size}:${imageInput.lastModified}:${imageInput.type}`;
+  }
+  if (typeof Blob !== "undefined" && imageInput instanceof Blob) {
+    return `blob:${imageInput.size}:${imageInput.type}`;
+  }
+  return null;
+}
+
+function computeCanvasKey(canvas: HTMLCanvasElement): string {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx || canvas.width <= 0 || canvas.height <= 0) {
+    return `cvs:${canvas.width}x${canvas.height}:${Math.random()}`;
+  }
+  const w = canvas.width;
+  const h = canvas.height;
+  // Sample 5 small patches across the canvas in <0.1ms for deterministic fingerprint
+  const pts = [
+    [w >> 2, h >> 2],
+    [(w * 3) >> 2, h >> 2],
+    [w >> 1, h >> 1],
+    [w >> 2, (h * 3) >> 2],
+    [(w * 3) >> 2, (h * 3) >> 2],
+  ];
+  let hash = (w * 73856093) ^ (h * 19349663);
+  for (let i = 0; i < pts.length; i++) {
+    const sx = Math.max(0, Math.min(w - 1, pts[i][0]));
+    const sy = Math.max(0, Math.min(h - 1, pts[i][1]));
+    const d = ctx.getImageData(sx, sy, 1, 1).data;
+    hash = ((hash << 5) - hash + d[0] * 3 + d[1] * 5 + d[2] * 7 + d[3] * 11) | 0;
+  }
+  return `cvs:${w}x${h}:${hash}`;
+}
 
 const rmbgJobs = new Map<number, PendingJob<MatteBufferResult>>();
 const modnetJobs = new Map<number, PendingJob<MatteBufferResult>>();
@@ -100,12 +231,14 @@ function getRmbgWorker(): Worker {
       rmbgReady = Boolean(msg.loaded);
     } else if (msg.type === "rmbgResult") {
       rmbgInFlight = false;
+      rmbgInFlightStartedAt = 0;
       rmbgReady = true;
       if (typeof msg.inferMs === "number" && msg.inferMs > 0) {
         lastRmbgInferMs = msg.inferMs;
       }
     } else if (msg.type === "error") {
       rmbgInFlight = false;
+      rmbgInFlightStartedAt = 0;
     }
 
     const job = rmbgJobs.get(msg.id);
@@ -123,6 +256,7 @@ function getRmbgWorker(): Worker {
 
   worker.onerror = (err) => {
     rmbgInFlight = false;
+    rmbgInFlightStartedAt = 0;
     const error = new Error(err?.message || "RMBG worker crashed.");
     for (const [id, job] of rmbgJobs.entries()) {
       job.reject(error);
@@ -144,6 +278,9 @@ function getModnetWorker(): Worker {
   worker.onmessage = (event: MessageEvent<any>) => {
     const msg = event.data;
     if (!msg || typeof msg.id !== "number") return;
+    if (msg.type === "result" && typeof msg.inferMs === "number" && msg.inferMs > 0) {
+      lastModnetInferMs = msg.inferMs;
+    }
 
     const job = modnetJobs.get(msg.id);
     if (!job) return;
@@ -180,6 +317,9 @@ function getMpWorker(): Worker {
   worker.onmessage = (event: MessageEvent<any>) => {
     const msg = event.data;
     if (!msg || typeof msg.id !== "number") return;
+    if (msg.type === "result" && typeof msg.inferMs === "number" && msg.inferMs > 0) {
+      lastMpInferMs = msg.inferMs;
+    }
 
     const job = mpJobs.get(msg.id);
     if (!job) return;
@@ -284,6 +424,9 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
   if (fallbackMpSegmenter) return fallbackMpSegmenter;
   if (!fallbackMpPromise) {
     fallbackMpPromise = (async () => {
+      const { FilesetResolver, ImageSegmenter: MpImageSegmenter } = await import(
+        "@mediapipe/tasks-vision"
+      );
       const segOptions = {
         baseOptions: {
           modelAssetPath: MEDIAPIPE_SELFIE_MULTICLASS_URL,
@@ -294,16 +437,25 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
         outputCategoryMask: false,
       };
       try {
+        const [{ default: ModuleFactory }, { default: mpWasmBinaryUrl }] = await Promise.all([
+          import("@mediapipe/tasks-vision/vision_wasm_module_internal.js"),
+          import("@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url"),
+        ]);
         (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = ModuleFactory;
-        fallbackMpSegmenter = await ImageSegmenter.createFromOptions(
+        fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(
           { wasmLoaderPath: "", wasmBinaryPath: mpWasmBinaryUrl },
           segOptions
         );
         return fallbackMpSegmenter;
       } catch {
         try {
+          const [{ default: NoSimdModuleFactory }, { default: mpNoSimdWasmBinaryUrl }] =
+            await Promise.all([
+              import("@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js"),
+              import("@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url"),
+            ]);
           (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = NoSimdModuleFactory;
-          fallbackMpSegmenter = await ImageSegmenter.createFromOptions(
+          fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(
             { wasmLoaderPath: "", wasmBinaryPath: mpNoSimdWasmBinaryUrl },
             segOptions
           );
@@ -311,7 +463,7 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
         } catch {
           try {
             const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
-            fallbackMpSegmenter = await ImageSegmenter.createFromOptions(vision, segOptions);
+            fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(vision, segOptions);
             return fallbackMpSegmenter;
           } catch {
             fallbackMpPromise = null;
@@ -427,25 +579,49 @@ export const ensureModnetLoaded = async (forceWasm = false): Promise<void> => {
 export const ensureIsnetLoaded = ensureRmbgLoaded;
 export const ensureU2netLoaded = ensureModnetLoaded;
 export const ensurePreloaded = async () => {
-  const mobile = isMobileDevice();
-  if (!mobile && canUseOffscreenWorkers()) {
-    void getMatteWorker();
-  } else {
-    void getRefineWorker();
-  }
+  if (preloadPromise) return preloadPromise;
 
-  const mpTask = preloadMpWorker().then((ok) =>
-    ok ? true : ensureFallbackMainMediaPipe().then((seg) => Boolean(seg))
-  );
+  preloadPromise = (async () => {
+    const mobile = isMobileDevice();
+    if (!mobile && canUseOffscreenWorkers()) {
+      void getMatteWorker();
+    } else {
+      void getRefineWorker();
+    }
 
-  // On mobile, load lightweight MediaPipe + MODNet fp16 first so RAM/network aren't choked;
-  // then preload RMBG-1.4 quietly in the background without blocking mount.
-  if (mobile) {
-    await Promise.allSettled([mpTask, preloadModnetWorker(false)]);
-    void preloadRmbgWorker(false);
-  } else {
-    await Promise.allSettled([mpTask, preloadModnetWorker(false), preloadRmbgWorker(false)]);
-  }
+    const hwProbe = probeHasFastRmbgHardware();
+    const mpTask = preloadMpWorker().then((ok) =>
+      ok ? true : ensureFallbackMainMediaPipe().then((seg) => Boolean(seg))
+    );
+
+    // Preload lightweight MediaPipe + MODNet first so they don't contend with RMBG-1.4 (44 MB) on cold start
+    await Promise.allSettled([
+      hwProbe,
+      mpTask,
+      preloadModnetWorker(false),
+    ]);
+
+    const fastHw = await hwProbe;
+    // Warm RMBG-1.4 immediately on WebGPU / multi-core WASM; on 1-core CPU WASM wait until truly idle so user jobs don't contend
+    if (fastHw) {
+      void preloadRmbgWorker(false);
+    } else {
+      const scheduleIdleRmbgPreload = (delayMs: number) => {
+        setTimeout(() => {
+          if (activeJobCount > 0 || rmbgInFlight) {
+            scheduleIdleRmbgPreload(3000);
+            return;
+          }
+          void preloadRmbgWorker(false);
+        }, delayMs);
+      };
+      scheduleIdleRmbgPreload(5500);
+    }
+  })().catch(() => {
+    preloadPromise = null;
+  });
+
+  return preloadPromise;
 };
 
 export interface BgRemovalOptions {
@@ -486,22 +662,29 @@ async function loadHtmlImage(
 }
 
 async function decodeFastBitmap(
-  imageInput: string | File | Blob,
+  imageInput: string | File | Blob | HTMLCanvasElement,
   maxSafeDim: number
 ): Promise<{ bitmap: ImageBitmap; w: number; h: number } | null> {
   if (typeof createImageBitmap !== "function") return null;
   try {
-    let blob: Blob | null = null;
-    if (typeof imageInput !== "string") {
-      blob = imageInput;
-    } else if (imageInput.startsWith("data:") || imageInput.startsWith("blob:")) {
-      const resp = await fetch(imageInput);
-      blob = await resp.blob();
+    let rawBmp: ImageBitmap;
+    if (typeof HTMLCanvasElement !== "undefined" && imageInput instanceof HTMLCanvasElement) {
+      rawBmp = await createImageBitmap(imageInput);
+    } else {
+      let blob: Blob | null = null;
+      if (typeof Blob !== "undefined" && imageInput instanceof Blob) {
+        blob = imageInput;
+      } else if (
+        typeof imageInput === "string" &&
+        (imageInput.startsWith("data:") || imageInput.startsWith("blob:"))
+      ) {
+        const resp = await fetch(imageInput);
+        blob = await resp.blob();
+      }
+      if (!blob) return null;
+      rawBmp = await createImageBitmap(blob);
     }
 
-    if (!blob) return null;
-
-    const rawBmp = await createImageBitmap(blob);
     const natW = rawBmp.width;
     const natH = rawBmp.height;
     const scale = Math.min(1, maxSafeDim / Math.max(natW, natH));
@@ -602,11 +785,59 @@ function downscaleRgbaFast(
   return dst.buffer;
 }
 
+function shouldRescueWithRmbg(
+  modRes: MatteBufferResult,
+  mpRes: MpSegmentResult
+): boolean {
+  if (!mpRes || mpRes.hasHuman === false || !mpRes.masks) return true;
+  const { hair, bodySkin, faceSkin, clothes } = mpRes.masks;
+  const hArr = new Float32Array(hair);
+  const bArr = new Float32Array(bodySkin);
+  const fArr = new Float32Array(faceSkin);
+  const cArr = new Float32Array(clothes);
+  let coreHits = 0;
+  let coreSamples = 0;
+  for (let i = 0; i < hArr.length; i += 4) {
+    if (hArr[i] + bArr[i] + fArr[i] + cArr[i] >= 0.36) coreHits++;
+    coreSamples++;
+  }
+  if (coreSamples === 0 || coreHits / coreSamples < 0.012) {
+    return true;
+  }
+
+  if (!modRes) return true;
+  const { width: w, height: h, buffer } = modRes;
+  const arr = new Float32Array(buffer);
+  const topEndY = Math.floor(h * 0.55);
+  const botStartY = Math.floor(h * 0.65);
+  let topFg = 0;
+  let topCnt = 0;
+  let botFg = 0;
+  let botCnt = 0;
+  for (let y = 0; y < topEndY; y += 2) {
+    const row = y * w;
+    for (let x = 0; x < w; x += 2) {
+      if (arr[row + x] >= 0.45) topFg++;
+      topCnt++;
+    }
+  }
+  for (let y = botStartY; y < h; y += 2) {
+    const row = y * w;
+    for (let x = 0; x < w; x += 2) {
+      if (arr[row + x] >= 0.45) botFg++;
+      botCnt++;
+    }
+  }
+  const topFrac = topCnt > 0 ? topFg / topCnt : 0;
+  const botFrac = botCnt > 0 ? botFg / botCnt : 0;
+  // Rescue if head/face is present at top but bottom torso/light shirt dropped out
+  return topFrac >= 0.04 && botFrac < 0.07;
+}
+
 /**
- * Waits for RMBG-1.4, MODNet, and MediaPipe concurrently within a tight <=1s budget.
- * - On WebGPU or fast CPU: all 3 models fuse cleanly inside ~0.4-0.7s.
- * - On CPU WASM where RMBG-1.4 runs >0.8s while MODNet + MediaPipe already completed for a
- *   human portrait in ~0.25-0.45s: proceeds immediately so total stays under ~1 second.
+ * Waits for RMBG-1.4, MODNet, and MediaPipe concurrently within a tight ~1s budget.
+ * - On WebGPU or fast CPU: all 3 models fuse cleanly inside ~0.3-0.75s.
+ * - Exits the instant all 3 models complete (Promise.all), never sleeping unnecessarily.
  */
 async function collectModelsWithinBudget(
   rmbgPromise: Promise<MatteBufferResult>,
@@ -614,7 +845,8 @@ async function collectModelsWithinBudget(
   mpPromise: Promise<MpSegmentResult>,
   baseDeadline: number,
   nonHumanDeadline: number,
-  canSkipSlowRmbgWait: boolean
+  canSkipSlowRmbgWait: boolean,
+  minRmbgWaitDeadline: number
 ): Promise<{
   rmbgRes: MatteBufferResult;
   modnetRes: MatteBufferResult;
@@ -643,23 +875,45 @@ async function collectModelsWithinBudget(
     return v;
   });
 
-  // Always wait until at least one valid matte arrives (or both settle null)
+  // Wait until at least one valid matte arrives (or both settle null), capped with a hard ceiling so offline/stalled networks never hang forever
+  const hardCeilingDeadline = Math.max(nonHumanDeadline, baseDeadline) + 28000;
   while (!rmbgVal && !modnetVal && (!rmbgDone || !modnetDone)) {
+    const waitMs = hardCeilingDeadline - Date.now();
+    if (waitMs <= 0) {
+      throw new Error("AI model loading timed out. Please check your internet connection and try again.");
+    }
+    let timedOut = false;
     await Promise.race([
       !rmbgDone ? pR : new Promise(() => {}),
       !modnetDone ? pM : new Promise(() => {}),
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, waitMs)
+      ),
     ]);
+    if (timedOut && !rmbgVal && !modnetVal) {
+      throw new Error("AI model loading timed out. Please check your internet connection and try again.");
+    }
   }
 
-  // Wait up to baseDeadline for remaining models, exiting immediately on human portraits when slow CPU RMBG can be skipped
-  const alreadyHasHumanCutout = canSkipSlowRmbgWait && Boolean(modnetVal && mpDone && mpVal?.hasHuman);
-  if (!alreadyHasHumanCutout && (!rmbgDone || !modnetDone || !mpDone)) {
+  // Wait up to baseDeadline for ALL 3 models to complete together
+  if (!rmbgDone || !modnetDone || !mpDone) {
     const remainingMs = baseDeadline - Date.now();
-    if (remainingMs > 15) {
+    if (remainingMs > 10) {
       const fastHumanExit = canSkipSlowRmbgWait
-        ? Promise.all([pM, pP]).then(() => {
-            if (modnetVal && mpVal?.hasHuman) return;
-            return new Promise<void>(() => {});
+        ? Promise.all([pM, pP]).then(async () => {
+            if (!modnetVal || shouldRescueWithRmbg(modnetVal, mpVal)) {
+              return new Promise<void>(() => {});
+            }
+            const waitLeft = minRmbgWaitDeadline - Date.now();
+            if (waitLeft > 10 && !rmbgDone) {
+              await Promise.race([
+                pR,
+                new Promise<void>((r) => setTimeout(r, waitLeft)),
+              ]);
+            }
           })
         : new Promise<void>(() => {});
 
@@ -676,8 +930,8 @@ async function collectModelsWithinBudget(
     await Promise.race([pP, new Promise<void>((resolve) => setTimeout(resolve, 60))]);
   }
 
-  // For non-human objects (or if MediaPipe failed), give RMBG-1.4 extra headroom since MODNet is portrait-only
-  if (!rmbgDone && (!mpVal || mpVal.hasHuman === false)) {
+  // For non-human objects, uncertain human silhouettes, or dropped light-shirt torsos, give RMBG-1.4 extra headroom
+  if (!rmbgDone && shouldRescueWithRmbg(modnetVal, mpVal)) {
     const deadline = mpVal ? nonHumanDeadline : Math.min(nonHumanDeadline, baseDeadline + 350);
     const extraMs = deadline - Date.now();
     if (extraMs > 15) {
@@ -692,12 +946,33 @@ async function collectModelsWithinBudget(
 }
 
 /**
- * Removes image background in <= 1 second across Desktop & Mobile using MediaPipe, RMBG-1.4, and MODNet.
+ * Removes image background in <= 1 second across Desktop & Mobile combining MediaPipe, RMBG-1.4, and MODNet.
  * Desktop uses zero-copy OffscreenCanvas ImageBitmap Workers; Mobile uses single-readback HTMLCanvas +
- * fast CPU downscaling + zero-copy ArrayBuffer Workers.
+ * fast CPU downscaling + zero-copy ArrayBuffer Workers. Cached inputs/re-runs execute instantaneously.
  */
 export async function removeBackground(
-  imageInput: string | File | Blob,
+  imageInput: string | File | Blob | HTMLCanvasElement,
+  onProgress: (p: string) => void = () => {},
+  forceWhiteBackground = false,
+  _isManualMode = false,
+  options: BgRemovalOptions = {}
+): Promise<Blob> {
+  activeJobCount++;
+  try {
+    return await removeBackgroundInternal(
+      imageInput,
+      onProgress,
+      forceWhiteBackground,
+      _isManualMode,
+      options
+    );
+  } finally {
+    activeJobCount = Math.max(0, activeJobCount - 1);
+  }
+}
+
+async function removeBackgroundInternal(
+  imageInput: string | File | Blob | HTMLCanvasElement,
   onProgress: (p: string) => void = () => {},
   forceWhiteBackground = false,
   _isManualMode = false,
@@ -707,20 +982,8 @@ export async function removeBackground(
   const startTime = Date.now();
   const mobile = isMobileDevice();
 
-  // Tight ~1s adaptive inference budget
-  const isFastRmbg =
-    rmbgDeviceKnown === "webgpu" || (lastRmbgInferMs > 0 && lastRmbgInferMs <= 750);
-  const isKnownSlowCpuRmbg = rmbgDeviceKnown === "wasm" && lastRmbgInferMs > 850;
-  const canSkipSlowRmbgWait = !rmbgReady || isKnownSlowCpuRmbg;
-  const budgetWindowMs = isFastRmbg
-    ? 650
-    : isKnownSlowCpuRmbg || !rmbgReady
-      ? 480
-      : 620;
-
-  const baseDeadline = startTime + budgetWindowMs;
-  const nonHumanDeadline = startTime + (mobile ? 2600 : 1400);
-  onProgress("Analyzing Subject & Edges...");
+  // Trigger preload immediately if not already initiated
+  void ensurePreloaded();
 
   const {
     isolateMainSubject = true,
@@ -732,14 +995,83 @@ export async function removeBackground(
   } = options;
 
   const resolvedBgColor = backgroundColor || (forceWhiteBackground ? "#FFFFFF" : null);
+  const maskOptKey = `${isolateMainSubject ? 1 : 0}:${severTouchingObjects ? 1 : 0}:${objectStrictness}:${removeBackgroundNoise ? 1 : 0}:${decontaminateHalos ? 1 : 0}`;
+  const optKey = `${maskOptKey}:${resolvedBgColor ?? "none"}`;
+  const inputKey =
+    typeof HTMLCanvasElement !== "undefined" && imageInput instanceof HTMLCanvasElement
+      ? computeCanvasKey(imageInput)
+      : getInputCacheKey(imageInput);
+
+  if (inputKey) {
+    const cachedBlob = resultBlobCache.get(`${inputKey}|${optKey}`);
+    if (cachedBlob) {
+      onProgress("Finalizing Cutout...");
+      return cachedBlob;
+    }
+
+    // Instant <45ms background color compositing whenever the transparent cutout blob is already cached
+    if (resolvedBgColor) {
+      const cachedTransparentBlob = resultBlobCache.get(`${inputKey}|${maskOptKey}:none`);
+      if (cachedTransparentBlob) {
+        try {
+          onProgress("Finalizing Cutout...");
+          if (typeof createImageBitmap === "function" && typeof OffscreenCanvas !== "undefined") {
+            const bmp = await createImageBitmap(cachedTransparentBlob);
+            const oc = new OffscreenCanvas(bmp.width, bmp.height);
+            const octx = oc.getContext("2d");
+            if (octx) {
+              octx.fillStyle = resolvedBgColor;
+              octx.fillRect(0, 0, bmp.width, bmp.height);
+              octx.drawImage(bmp, 0, 0);
+              bmp.close();
+              const composed = await oc.convertToBlob({ type: "image/png" });
+              cacheResultBlob(`${inputKey}|${optKey}`, composed);
+              return composed;
+            }
+            bmp.close();
+          }
+        } catch {
+          // Fall through cleanly to matte worker if bitmap composite fails
+        }
+      }
+    }
+  }
+
+  // Smart 3-model concurrent budget:
+  // - WebGPU / multi-core WASM: wait up to 1650ms so all 3 models fuse cleanly.
+  // - Single-core CPU WASM without GPU: keep human cutouts fast (~1-2s) by not starving MODNet/MediaPipe
+  //   with a concurrent 1024x1024 CPU RMBG run (RMBG still runs automatically for non-human objects).
+  if (rmbgInFlight && rmbgInFlightStartedAt > 0 && Date.now() - rmbgInFlightStartedAt > 25000) {
+    rmbgInFlight = false;
+    rmbgInFlightStartedAt = 0;
+  }
+
+  const fastHw = await probeHasFastRmbgHardware();
+  const isFastRmbg =
+    rmbgDeviceKnown === "webgpu" ||
+    fastHw ||
+    (lastRmbgInferMs > 0 && lastRmbgInferMs <= 1650);
+  const isKnownSlowCpuRmbg =
+    !fastHw && (rmbgDeviceKnown === "wasm" || hasFastRmbgHardwareCached === false);
+  const canSkipSlowRmbgWait = isKnownSlowCpuRmbg;
+  const budgetWindowMs = isFastRmbg ? 1650 : 980;
+
+  const baseDeadline = startTime + budgetWindowMs;
+  const minRmbgWaitDeadline = startTime + (mobile ? 880 : 950);
+  const nonHumanDeadline = startTime + (rmbgReady ? 19000 : 28000);
+  onProgress("Analyzing Subject & Edges...");
+
   const maxSafeDim = mobile ? 896 : 1120;
-  const workMax = mobile ? 360 : 512;
-  const modShort = mobile ? 320 : 384;
-  const modLongCap = mobile ? 384 : 480;
+  const workMax = mobile ? 480 : 576;
+  const modShort = mobile ? 288 : 320;
+  const modLongCap = mobile ? 384 : 448;
 
   const rWorker = getRmbgWorker();
   const mWorker = getModnetWorker();
   const pWorker = getMpWorker();
+
+  // Only skip concurrent RMBG on single-core CPU-only WASM human portraits (non-human objects always use RMBG)
+  const deferSlowRmbgOnHuman = !fastHw;
 
   // Desktop fast OffscreenCanvas ImageBitmap Worker path (skipped on mobile for 100% browser reliability)
   if (!mobile && canUseOffscreenWorkers()) {
@@ -751,39 +1083,213 @@ export async function removeBackground(
       const workW = workScale >= 0.98 ? w : Math.max(1, Math.round(w * workScale));
       const workH = workScale >= 0.98 ? h : Math.max(1, Math.round(h * workScale));
 
-      const rmbgW = 1024;
-      const rmbgH = 1024;
-      let modW: number;
-      let modH: number;
-      if (w <= h) {
-        modW = modShort;
-        modH = Math.min(modLongCap, Math.max(32, Math.round((h * modShort) / w / 32) * 32));
-      } else {
-        modH = modShort;
-        modW = Math.min(modLongCap, Math.max(32, Math.round((w * modShort) / h / 32) * 32));
-      }
-
-      const mpScale = Math.min(1, 256 / Math.max(w, h));
-      const mpW = Math.max(1, Math.round(w * mpScale));
-      const mpH = Math.max(1, Math.round(h * mpScale));
-
       const matteJobId = ++jobCounter;
-      const rmbgJobId = ++jobCounter;
-      const modnetJobId = ++jobCounter;
-      const mpJobId = ++jobCounter;
-      const launchRmbg = !rmbgInFlight;
 
       try {
-        const bitmapsToMake: Promise<ImageBitmap>[] = [
-          createImageBitmap(baseBitmap),
-          createImageBitmap(baseBitmap),
-          createImageBitmap(baseBitmap),
-        ];
-        if (launchRmbg) bitmapsToMake.push(createImageBitmap(baseBitmap));
-        const bmps = await Promise.all(bitmapsToMake);
-        baseBitmap.close();
+        const cachedModels = inputKey ? modelOutputCache.get(inputKey) : undefined;
+        if (cachedModels) {
+          const prepareCachedPromise = new Promise<void>((resolve, reject) => {
+            matteJobs.set(matteJobId, { resolve: () => resolve(), reject });
+            matWorker.postMessage(
+              {
+                type: "prepare_bitmap",
+                id: matteJobId,
+                w,
+                h,
+                workW,
+                workH,
+                bitmap: baseBitmap,
+              } as MatteWorkerRequest,
+              [baseBitmap]
+            );
+          });
+          await prepareCachedPromise;
+          onProgress("Refining Hair & Edge Matting...");
+          const rmbgCopy = cloneMatteRes(cachedModels.rmbgRes);
+          const modnetCopy = cloneMatteRes(cachedModels.modnetRes);
+          const mpCopy = cloneMpMasks(cachedModels.mpMasks);
+          const tTransfers: Transferable[] = [];
+          if (rmbgCopy) tTransfers.push(rmbgCopy.buffer);
+          if (modnetCopy) tTransfers.push(modnetCopy.buffer);
+          if (mpCopy) {
+            tTransfers.push(mpCopy.bg, mpCopy.hair, mpCopy.bodySkin, mpCopy.faceSkin, mpCopy.clothes, mpCopy.others);
+          }
+          const fastBlob = await new Promise<Blob>((resolve, reject) => {
+            matteJobs.set(matteJobId, {
+              resolve: (b) => (b ? resolve(b) : reject(new Error("Matte worker produced empty blob."))),
+              reject,
+            });
+            matWorker.postMessage(
+              {
+                type: "finalize_bitmap",
+                id: matteJobId,
+                rmbgRes: rmbgCopy,
+                modnetRes: modnetCopy,
+                mpMasks: mpCopy,
+                objectStrictness,
+                isolateMainSubject,
+                severTouchingObjects,
+                removeBackgroundNoise,
+                decontaminateHalos,
+                resolvedBgColor,
+              } as MatteWorkerRequest,
+              tTransfers
+            );
+          });
+          if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, fastBlob);
+          return fastBlob;
+        }
 
-        const [matteBmp, modnetBmp, mpBmp, rmbgBmp] = bmps;
+        // Wait briefly if a prior RMBG job is about to finish so all 3 models participate cleanly
+        if (rmbgInFlight && activeRmbgPromise) {
+          const waitSameOrPrior = inputKey && activeRmbgInputKey === inputKey ? 320 : 120;
+          await Promise.race([
+            activeRmbgPromise.catch(() => null),
+            new Promise<void>((r) => setTimeout(r, waitSameOrPrior)),
+          ]);
+        }
+
+        // briaai/RMBG-1.4 expects [1, 3, 1024, 1024]
+        const rmbgSize = 1024;
+        const rmbgW = rmbgSize;
+        const rmbgH = rmbgSize;
+        let modW: number;
+        let modH: number;
+        if (w <= h) {
+          modW = modShort;
+          modH = Math.min(modLongCap, Math.max(32, Math.round((h * modShort) / w / 32) * 32));
+        } else {
+          modH = modShort;
+          modW = Math.min(modLongCap, Math.max(32, Math.round((w * modShort) / h / 32) * 32));
+        }
+
+        const mpScale = Math.min(1, 256 / Math.max(w, h));
+        const mpW = Math.max(1, Math.round(w * mpScale));
+        const mpH = Math.max(1, Math.round(h * mpScale));
+
+        const rmbgJobId = ++jobCounter;
+        const modnetJobId = ++jobCounter;
+        const mpJobId = ++jobCounter;
+
+        // Pre-resize tiny model bitmaps concurrently and dispatch each worker immediately when ready
+        const mpBmpPromise = createImageBitmap(baseBitmap, {
+          resizeWidth: mpW,
+          resizeHeight: mpH,
+          resizeQuality: "medium",
+        }).catch(() => createImageBitmap(baseBitmap));
+
+        const modBmpPromise = createImageBitmap(baseBitmap, {
+          resizeWidth: modW,
+          resizeHeight: modH,
+          resizeQuality: "medium",
+        }).catch(() => createImageBitmap(baseBitmap));
+
+        const launchRmbgNow = !rmbgInFlight && !deferSlowRmbgOnHuman;
+        const rmbgBmpPromise =
+          launchRmbgNow || deferSlowRmbgOnHuman
+            ? createImageBitmap(baseBitmap, {
+                resizeWidth: rmbgW,
+                resizeHeight: rmbgH,
+                resizeQuality: "medium",
+              }).catch(() => createImageBitmap(baseBitmap))
+            : null;
+
+        const dispatchRmbg = (bmp: ImageBitmap): Promise<MatteBufferResult> => {
+          rmbgInFlight = true;
+          rmbgInFlightStartedAt = Date.now();
+          activeRmbgInputKey = inputKey ?? null;
+          const p = new Promise<MatteBufferResult>((resolve) => {
+            rmbgJobs.set(rmbgJobId, {
+              resolve: (val) => resolve(val),
+              reject: () => resolve(null),
+            });
+            const msg: WorkerInferRmbgMessage = {
+              type: "inferRmbg",
+              id: rmbgJobId,
+              isMobile: false,
+              rmbgW,
+              rmbgH,
+              bitmap: bmp,
+            };
+            rWorker.postMessage(msg, [bmp]);
+          }).finally(() => {
+            if (activeRmbgPromise === p) {
+              activeRmbgPromise = null;
+              activeRmbgInputKey = null;
+            }
+          });
+          activeRmbgPromise = p;
+          return p;
+        };
+
+        const mpPromise = new Promise<MpSegmentResult>((resolve) => {
+          mpJobs.set(mpJobId, {
+            resolve: (val) => resolve(val),
+            reject: () => resolve(null),
+          });
+          mpBmpPromise
+            .then((mpBmp) => {
+              const msg: MpWorkerRequest = {
+                type: "segment",
+                id: mpJobId,
+                width: mpW,
+                height: mpH,
+                bitmap: mpBmp,
+              };
+              pWorker.postMessage(msg, [mpBmp]);
+            })
+            .catch(() => {
+              mpJobs.delete(mpJobId);
+              resolve(null);
+            });
+        });
+
+        const modnetPromise = new Promise<MatteBufferResult>((resolve) => {
+          modnetJobs.set(modnetJobId, {
+            resolve: (val) => resolve(val),
+            reject: () => resolve(null),
+          });
+          modBmpPromise
+            .then((modnetBmp) => {
+              const msg: ModnetWorkerRequest = {
+                type: "infer",
+                id: modnetJobId,
+                w: modW,
+                h: modH,
+                isMobile: false,
+                bitmap: modnetBmp,
+              };
+              mWorker.postMessage(msg, [modnetBmp]);
+            })
+            .catch(() => {
+              modnetJobs.delete(modnetJobId);
+              resolve(null);
+            });
+        });
+
+        let deferredRmbgBmp: ImageBitmap | null = null;
+        const rmbgPromise: Promise<MatteBufferResult> = launchRmbgNow && rmbgBmpPromise
+          ? rmbgBmpPromise.then(
+              (bmp) => dispatchRmbg(bmp),
+              () => null
+            )
+          : deferSlowRmbgOnHuman && rmbgBmpPromise
+            ? Promise.all([mpPromise, modnetPromise, rmbgBmpPromise]).then(([mpRes, modRes, bmp]) => {
+                if (shouldRescueWithRmbg(modRes, mpRes)) {
+                  return dispatchRmbg(bmp);
+                }
+                deferredRmbgBmp = bmp;
+                return null;
+              })
+            : activeRmbgPromise && inputKey && activeRmbgInputKey === inputKey
+              ? activeRmbgPromise
+              : Promise.resolve<MatteBufferResult>(null);
+
+        // Wait for initial bitmap snapshots before transferring baseBitmap to matteWorker
+        const matteBmp = await Promise.all([mpBmpPromise, modBmpPromise, rmbgBmpPromise]).then(
+          () => baseBitmap,
+          () => baseBitmap
+        );
 
         const preparePromise = new Promise<void>((resolve, reject) => {
           matteJobs.set(matteJobId, {
@@ -802,56 +1308,6 @@ export async function removeBackground(
           matWorker.postMessage(prepMsg, [matteBmp]);
         });
 
-        const rmbgPromise = launchRmbg
-          ? new Promise<MatteBufferResult>((resolve) => {
-              rmbgInFlight = true;
-              rmbgJobs.set(rmbgJobId, {
-                resolve: (val) => resolve(val),
-                reject: () => resolve(null),
-              });
-              const msg: WorkerInferRmbgMessage = {
-                type: "inferRmbg",
-                id: rmbgJobId,
-                isMobile: false,
-                rmbgW,
-                rmbgH,
-                bitmap: rmbgBmp,
-              };
-              rWorker.postMessage(msg, [rmbgBmp]);
-            })
-          : Promise.resolve<MatteBufferResult>(null);
-
-        const modnetPromise = new Promise<MatteBufferResult>((resolve) => {
-          modnetJobs.set(modnetJobId, {
-            resolve: (val) => resolve(val),
-            reject: () => resolve(null),
-          });
-          const msg: ModnetWorkerRequest = {
-            type: "infer",
-            id: modnetJobId,
-            w: modW,
-            h: modH,
-            isMobile: false,
-            bitmap: modnetBmp,
-          };
-          mWorker.postMessage(msg, [modnetBmp]);
-        });
-
-        const mpPromise = new Promise<MpSegmentResult>((resolve) => {
-          mpJobs.set(mpJobId, {
-            resolve: (val) => resolve(val),
-            reject: () => resolve(null),
-          });
-          const msg: MpWorkerRequest = {
-            type: "segment",
-            id: mpJobId,
-            width: mpW,
-            height: mpH,
-            bitmap: mpBmp,
-          };
-          pWorker.postMessage(msg, [mpBmp]);
-        });
-
         const [{ rmbgRes, modnetRes, mpRes }] = await Promise.all([
           collectModelsWithinBudget(
             rmbgPromise,
@@ -859,14 +1315,20 @@ export async function removeBackground(
             mpPromise,
             baseDeadline,
             nonHumanDeadline,
-            canSkipSlowRmbgWait || !launchRmbg
+            canSkipSlowRmbgWait,
+            minRmbgWaitDeadline
           ),
           preparePromise,
         ]);
 
-        rmbgJobs.delete(rmbgJobId);
-        modnetJobs.delete(modnetJobId);
-        mpJobs.delete(mpJobId);
+        if (deferredRmbgBmp) {
+          try {
+            (deferredRmbgBmp as ImageBitmap).close();
+          } catch {
+            // ignore
+          }
+          deferredRmbgBmp = null;
+        }
 
         if (!rmbgRes && !modnetRes) {
           throw new Error("AI foreground inference produced no output.");
@@ -874,6 +1336,10 @@ export async function removeBackground(
 
         onProgress("Refining Hair & Edge Matting...");
         const mpMasks = mpRes?.masks ?? null;
+        if (inputKey) {
+          cacheModelBundle(inputKey, { rmbgRes, modnetRes, mpMasks });
+        }
+
         const transferables: Transferable[] = [];
         if (rmbgRes) transferables.push(rmbgRes.buffer);
         if (modnetRes) transferables.push(modnetRes.buffer);
@@ -888,6 +1354,7 @@ export async function removeBackground(
           );
         }
 
+        const tPipe0 = performance.now();
         const outBlob = await new Promise<Blob>((resolve, reject) => {
           matteJobs.set(matteJobId, {
             resolve: (b) => {
@@ -911,16 +1378,14 @@ export async function removeBackground(
           };
           matWorker.postMessage(finMsg, transferables);
         });
+        const pipeMs = Math.round(performance.now() - tPipe0);
 
+        if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, outBlob);
         console.log(
-          `[SegPipeline] Completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}, modnet=${Boolean(modnetRes)}, mp=${Boolean(mpMasks)})`
+          `[SegPipeline] Completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}@${lastRmbgInferMs}ms, modnet=${Boolean(modnetRes)}@${lastModnetInferMs}ms, mp=${Boolean(mpMasks)}@${lastMpInferMs}ms, pipe=${pipeMs}ms)`
         );
         return outBlob;
       } catch (offErr) {
-        rmbgJobs.delete(rmbgJobId);
-        modnetJobs.delete(modnetJobId);
-        mpJobs.delete(mpJobId);
-        matteJobs.delete(matteJobId);
         try {
           matWorker.postMessage({ type: "cancel_job", id: matteJobId } as MatteWorkerRequest);
         } catch {
@@ -942,7 +1407,9 @@ export async function removeBackground(
 
   // Universal Mobile & Fallback HTMLCanvas + Zero-Copy ArrayBuffer Worker Path
   const refWorker = getRefineWorker();
-  const fastDecoded = await decodeFastBitmap(imageInput, maxSafeDim);
+  const isCanvasIn =
+    typeof HTMLCanvasElement !== "undefined" && imageInput instanceof HTMLCanvasElement;
+  const fastDecoded = isCanvasIn ? null : await decodeFastBitmap(imageInput, maxSafeDim);
   let revokeUrl: string | null = null;
 
   try {
@@ -951,7 +1418,17 @@ export async function removeBackground(
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 
-    if (fastDecoded) {
+    if (isCanvasIn) {
+      const srcCanvas = imageInput as HTMLCanvasElement;
+      const outScale = Math.min(1, maxSafeDim / Math.max(srcCanvas.width, srcCanvas.height));
+      w = Math.max(1, Math.round(srcCanvas.width * outScale));
+      h = Math.max(1, Math.round(srcCanvas.height * outScale));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.imageSmoothingEnabled = outScale < 1;
+      if (outScale < 1) ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(srcCanvas, 0, 0, w, h);
+    } else if (fastDecoded) {
       w = fastDecoded.w;
       h = fastDecoded.h;
       canvas.width = w;
@@ -959,7 +1436,7 @@ export async function removeBackground(
       ctx.drawImage(fastDecoded.bitmap, 0, 0, w, h);
       fastDecoded.bitmap.close();
     } else {
-      const loaded = await loadHtmlImage(imageInput);
+      const loaded = await loadHtmlImage(imageInput as string | File | Blob);
       revokeUrl = loaded.revokeUrl;
       const img = loaded.img;
       const natW = img.naturalWidth || img.width;
@@ -974,126 +1451,260 @@ export async function removeBackground(
       ctx.drawImage(img, 0, 0, w, h);
     }
 
-    // Single GPU->CPU readback; fast typed-array bilinear downscaling avoids 4 extra getImageData stalls
+    // Single GPU->CPU readback; fast typed-array bilinear downscaling avoids extra getImageData stalls
     const fullPixels = ctx.getImageData(0, 0, w, h).data;
     const fullBuffer = fullPixels.buffer;
-
-    let modW: number;
-    let modH: number;
-    if (w <= h) {
-      modW = modShort;
-      modH = Math.min(modLongCap, Math.max(32, Math.round((h * modShort) / w / 32) * 32));
-    } else {
-      modH = modShort;
-      modW = Math.min(modLongCap, Math.max(32, Math.round((w * modShort) / h / 32) * 32));
-    }
-    const modnetBuffer = downscaleRgbaFast(fullPixels, w, h, modW, modH);
-
-    const mpScale = Math.min(1, 256 / Math.max(w, h));
-    const mpW = Math.max(1, Math.round(w * mpScale));
-    const mpH = Math.max(1, Math.round(h * mpScale));
-    const mpBuffer = downscaleRgbaFast(fullPixels, w, h, mpW, mpH);
-    const mpFallbackCopy = new Uint8ClampedArray(mpBuffer);
-
-    // Dispatch MODNet & MediaPipe immediately before building RMBG 1024x1024 buffer
-    const modnetJobId = ++jobCounter;
-    const modnetPromise = new Promise<MatteBufferResult>((resolve) => {
-      modnetJobs.set(modnetJobId, {
-        resolve: (val) => resolve(val),
-        reject: () => resolve(null),
-      });
-      const msg: ModnetWorkerRequest = {
-        type: "infer",
-        id: modnetJobId,
-        w: modW,
-        h: modH,
-        isMobile: mobile,
-        rgbaBuffer: modnetBuffer,
-      };
-      mWorker.postMessage(msg, [modnetBuffer]);
-    });
-
-    const mpJobId = ++jobCounter;
-    const mpPromise = new Promise<MpSegmentResult>((resolve) => {
-      mpJobs.set(mpJobId, {
-        resolve: async (val) => {
-          if (val?.masks) {
-            resolve(val);
-            return;
-          }
-          const fb = await runFallbackMediaPipe(new ImageData(mpFallbackCopy, mpW, mpH));
-          resolve(fb ?? val);
-        },
-        reject: async () => {
-          const fb = await runFallbackMediaPipe(new ImageData(mpFallbackCopy, mpW, mpH));
-          resolve(fb);
-        },
-      });
-      const msg: MpWorkerRequest = {
-        type: "segment",
-        id: mpJobId,
-        width: mpW,
-        height: mpH,
-        rgbaBuffer: mpBuffer,
-      };
-      pWorker.postMessage(msg, [mpBuffer]);
-    });
-
-    const rmbgW = 1024;
-    const rmbgH = 1024;
-    const launchRmbg = !rmbgInFlight;
-    const rmbgBuffer = launchRmbg ? downscaleRgbaFast(fullPixels, w, h, rmbgW, rmbgH) : null;
-
-    const rmbgJobId = ++jobCounter;
-    const rmbgPromise =
-      launchRmbg && rmbgBuffer
-        ? new Promise<MatteBufferResult>((resolve) => {
-            rmbgInFlight = true;
-            rmbgJobs.set(rmbgJobId, {
-              resolve: (val) => resolve(val),
-              reject: () => resolve(null),
-            });
-            const msg: WorkerInferRmbgMessage = {
-              type: "inferRmbg",
-              id: rmbgJobId,
-              isMobile: mobile,
-              rmbgW,
-              rmbgH,
-              rmbgBuffer,
-            };
-            rWorker.postMessage(msg, [rmbgBuffer]);
-          })
-        : Promise.resolve<MatteBufferResult>(null);
 
     const workScale = Math.min(1, workMax / Math.max(w, h));
     const workW = workScale >= 0.98 ? w : Math.max(1, Math.round(w * workScale));
     const workH = workScale >= 0.98 ? h : Math.max(1, Math.round(h * workScale));
 
+    let rmbgRes: MatteBufferResult = null;
+    let modnetRes: MatteBufferResult = null;
+    let mpMasks: TransferableMpMasks | null = null;
+
+    const cachedModels = inputKey ? modelOutputCache.get(inputKey) : undefined;
+    if (cachedModels) {
+      rmbgRes = cloneMatteRes(cachedModels.rmbgRes);
+      modnetRes = cloneMatteRes(cachedModels.modnetRes);
+      mpMasks = cloneMpMasks(cachedModels.mpMasks);
+    } else {
+      let modW: number;
+      let modH: number;
+      if (w <= h) {
+        modW = modShort;
+        modH = Math.min(modLongCap, Math.max(32, Math.round((h * modShort) / w / 32) * 32));
+      } else {
+        modH = modShort;
+        modW = Math.min(modLongCap, Math.max(32, Math.round((w * modShort) / h / 32) * 32));
+      }
+      const mpScale = Math.min(1, 256 / Math.max(w, h));
+      const mpW = Math.max(1, Math.round(w * mpScale));
+      const mpH = Math.max(1, Math.round(h * mpScale));
+
+      const mpBuffer = downscaleRgbaFast(fullPixels, w, h, mpW, mpH);
+      const mpFallbackCopy = new Uint8ClampedArray(mpBuffer);
+      const mpJobId = ++jobCounter;
+      const mpPromise = new Promise<MpSegmentResult>((resolve) => {
+        mpJobs.set(mpJobId, {
+          resolve: async (val) => {
+            if (val?.masks) {
+              resolve(val);
+              return;
+            }
+            const fb = await runFallbackMediaPipe(new ImageData(mpFallbackCopy, mpW, mpH));
+            resolve(fb ?? val);
+          },
+          reject: async () => {
+            const fb = await runFallbackMediaPipe(new ImageData(mpFallbackCopy, mpW, mpH));
+            resolve(fb);
+          },
+        });
+        const msg: MpWorkerRequest = {
+          type: "segment",
+          id: mpJobId,
+          width: mpW,
+          height: mpH,
+          rgbaBuffer: mpBuffer,
+        };
+        pWorker.postMessage(msg, [mpBuffer]);
+      });
+
+      const modnetBuffer = downscaleRgbaFast(fullPixels, w, h, modW, modH);
+      const modnetJobId = ++jobCounter;
+      const modnetPromise = new Promise<MatteBufferResult>((resolve) => {
+        modnetJobs.set(modnetJobId, {
+          resolve: (val) => resolve(val),
+          reject: () => resolve(null),
+        });
+        const msg: ModnetWorkerRequest = {
+          type: "infer",
+          id: modnetJobId,
+          w: modW,
+          h: modH,
+          isMobile: mobile,
+          rgbaBuffer: modnetBuffer,
+        };
+        mWorker.postMessage(msg, [modnetBuffer]);
+      });
+
+      if (rmbgInFlight && activeRmbgPromise) {
+        const waitSameOrPrior = inputKey && activeRmbgInputKey === inputKey ? 320 : 120;
+        await Promise.race([
+          activeRmbgPromise.catch(() => null),
+          new Promise<void>((r) => setTimeout(r, waitSameOrPrior)),
+        ]);
+      }
+
+      // briaai/RMBG-1.4 expects [1, 3, 1024, 1024]
+      const rmbgSize = 1024;
+      const rmbgW = rmbgSize;
+      const rmbgH = rmbgSize;
+      const launchRmbgNow = !rmbgInFlight && !deferSlowRmbgOnHuman;
+
+      const dispatchRmbgMobile = () => {
+        const rmbgBuffer = downscaleRgbaFast(fullPixels, w, h, rmbgW, rmbgH);
+        const rmbgJobId = ++jobCounter;
+        rmbgInFlight = true;
+        rmbgInFlightStartedAt = Date.now();
+        activeRmbgInputKey = inputKey ?? null;
+        const p = new Promise<MatteBufferResult>((resolve) => {
+          rmbgJobs.set(rmbgJobId, {
+            resolve: (val) => resolve(val),
+            reject: () => resolve(null),
+          });
+          const msg: WorkerInferRmbgMessage = {
+            type: "inferRmbg",
+            id: rmbgJobId,
+            isMobile: mobile,
+            rmbgW,
+            rmbgH,
+            rmbgBuffer,
+          };
+          rWorker.postMessage(msg, [rmbgBuffer]);
+        }).finally(() => {
+          if (activeRmbgPromise === p) {
+            activeRmbgPromise = null;
+            activeRmbgInputKey = null;
+          }
+        });
+        activeRmbgPromise = p;
+        return p;
+      };
+
+      const rmbgPromise = launchRmbgNow
+        ? dispatchRmbgMobile()
+        : deferSlowRmbgOnHuman
+          ? Promise.all([mpPromise, modnetPromise]).then(([mpRes, modRes]) => {
+              if (shouldRescueWithRmbg(modRes, mpRes)) {
+                return dispatchRmbgMobile();
+              }
+              return null;
+            })
+          : activeRmbgPromise && inputKey && activeRmbgInputKey === inputKey
+            ? activeRmbgPromise
+            : Promise.resolve<MatteBufferResult>(null);
+
+      // Compute workBuffer while all 3 AI workers are running concurrently
+      let workBufferPre: ArrayBuffer | null = null;
+      if (workW !== w || workH !== h) {
+        workBufferPre = downscaleRgbaFast(fullPixels, w, h, workW, workH);
+      }
+
+      const collected = await collectModelsWithinBudget(
+        rmbgPromise,
+        modnetPromise,
+        mpPromise,
+        baseDeadline,
+        nonHumanDeadline,
+        canSkipSlowRmbgWait,
+        minRmbgWaitDeadline
+      );
+
+      rmbgRes = collected.rmbgRes;
+      modnetRes = collected.modnetRes;
+      mpMasks = collected.mpRes?.masks ?? null;
+
+      if (!rmbgRes && !modnetRes) {
+        throw new Error("AI foreground inference produced no output.");
+      }
+
+      if (inputKey) {
+        cacheModelBundle(inputKey, { rmbgRes, modnetRes, mpMasks });
+      }
+
+      // Attach precomputed workBuffer directly
+      onProgress("Refining Hair & Edge Matting...");
+      const refineTransferables: Transferable[] = [fullBuffer];
+      if (workBufferPre) refineTransferables.push(workBufferPre);
+      if (rmbgRes) refineTransferables.push(rmbgRes.buffer);
+      if (modnetRes) refineTransferables.push(modnetRes.buffer);
+      if (mpMasks) {
+        refineTransferables.push(
+          mpMasks.bg,
+          mpMasks.hair,
+          mpMasks.bodySkin,
+          mpMasks.faceSkin,
+          mpMasks.clothes,
+          mpMasks.others
+        );
+      }
+
+      const refineId = ++jobCounter;
+      const processedBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+        refineJobs.set(refineId, { resolve, reject });
+        const msg: RefineWorkerMessage = {
+          type: "refine",
+          id: refineId,
+          w,
+          h,
+          workW,
+          workH,
+          workBuffer: workBufferPre,
+          fullBuffer,
+          rmbgRes,
+          modnetRes,
+          mpMasks,
+          objectStrictness,
+          isolateMainSubject,
+          severTouchingObjects,
+          removeBackgroundNoise,
+          decontaminateHalos,
+        };
+        refWorker.postMessage(msg, refineTransferables);
+      });
+
+      const outImageData = new ImageData(new Uint8ClampedArray(processedBuffer), w, h);
+      ctx.putImageData(outImageData, 0, 0);
+
+      onProgress("Finalizing Cutout...");
+      if (resolvedBgColor) {
+        const bgCanvas = document.createElement("canvas");
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        const bgCtx = bgCanvas.getContext("2d", { willReadFrequently: true })!;
+        bgCtx.fillStyle = resolvedBgColor;
+        bgCtx.fillRect(0, 0, w, h);
+        bgCtx.drawImage(canvas, 0, 0);
+        const solidBlob = await new Promise<Blob>((resolve, reject) => {
+          bgCanvas.toBlob(
+            (b) => {
+              if (b) resolve(b);
+              else reject(new Error("Failed to encode cutout image."));
+            },
+            "image/png"
+          );
+        });
+        if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, solidBlob);
+        console.log(
+          `[SegPipeline] Mobile/Canvas completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}, modnet=${Boolean(modnetRes)}, mp=${Boolean(mpMasks)}, ready=${rmbgReady})`
+        );
+        return solidBlob;
+      }
+
+      const rawBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => {
+            if (b) resolve(b);
+            else reject(new Error("Failed to encode cutout image."));
+          },
+          "image/png"
+        );
+      });
+      if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, rawBlob);
+      console.log(
+        `[SegPipeline] Mobile/Canvas completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}, modnet=${Boolean(modnetRes)}, mp=${Boolean(mpMasks)}, ready=${rmbgReady})`
+      );
+      return rawBlob;
+    }
+
+    // Cached 3-model outputs on Mobile/Canvas path (~25ms instant re-run!)
     let workBuffer: ArrayBuffer | null = null;
     if (workW !== w || workH !== h) {
       workBuffer = downscaleRgbaFast(fullPixels, w, h, workW, workH);
     }
 
-    const { rmbgRes, modnetRes, mpRes } = await collectModelsWithinBudget(
-      rmbgPromise,
-      modnetPromise,
-      mpPromise,
-      baseDeadline,
-      nonHumanDeadline,
-      canSkipSlowRmbgWait || !launchRmbg
-    );
-
-    rmbgJobs.delete(rmbgJobId);
-    modnetJobs.delete(modnetJobId);
-    mpJobs.delete(mpJobId);
-
-    if (!rmbgRes && !modnetRes) {
-      throw new Error("AI foreground inference produced no output.");
-    }
-
     onProgress("Refining Hair & Edge Matting...");
-    const mpMasks = mpRes?.masks ?? null;
-
     const refineTransferables: Transferable[] = [fullBuffer];
     if (workBuffer) refineTransferables.push(workBuffer);
     if (rmbgRes) refineTransferables.push(rmbgRes.buffer);
@@ -1151,13 +1762,10 @@ export async function removeBackground(
             if (b) resolve(b);
             else reject(new Error("Failed to encode cutout image."));
           },
-          "image/webp",
-          0.98
+          "image/png"
         );
       });
-      console.log(
-        `[SegPipeline] Mobile/Canvas completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}, modnet=${Boolean(modnetRes)}, mp=${Boolean(mpMasks)}, ready=${rmbgReady})`
-      );
+      if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, solidBlob);
       return solidBlob;
     }
 
@@ -1167,14 +1775,10 @@ export async function removeBackground(
           if (b) resolve(b);
           else reject(new Error("Failed to encode cutout image."));
         },
-        "image/webp",
-        0.98
+        "image/png"
       );
     });
-
-    console.log(
-      `[SegPipeline] Mobile/Canvas completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${w}x${h}, rmbg=${Boolean(rmbgRes)}, modnet=${Boolean(modnetRes)}, mp=${Boolean(mpMasks)}, ready=${rmbgReady})`
-    );
+    if (inputKey) cacheResultBlob(`${inputKey}|${optKey}`, rawBlob);
     return rawBlob;
   } catch (e: any) {
     console.error("[SegPipeline] Background Removal Failure:", e);

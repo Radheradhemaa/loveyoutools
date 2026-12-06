@@ -48,6 +48,7 @@ let rmbgLoadPromise: Promise<void> | null = null;
 let gpuDisabled = false;
 let webGpuSupportsF16 = false;
 let rmbgWarmed = false;
+let rmbgRequires1024 = true;
 let reusableRmbgInput: Float32Array | null = null;
 
 let offscreen: OffscreenCanvas | null = null;
@@ -204,15 +205,70 @@ function extractRgbaFromBitmap(bitmap: ImageBitmap, w: number, h: number): Uint8
   return offCtx.getImageData(0, 0, w, h).data;
 }
 
+function resizeRgbaBilinear(
+  src: Uint8ClampedArray,
+  sw: number,
+  sh: number,
+  dw: number,
+  dh: number
+): Uint8ClampedArray {
+  if (sw === dw && sh === dh) return src;
+  const dst = new Uint8ClampedArray(dw * dh * 4);
+  const scaleX = sw / dw;
+  const scaleY = sh / dh;
+  const x0Arr = new Int32Array(dw);
+  const x1Arr = new Int32Array(dw);
+  const fxArr = new Int32Array(dw);
+  for (let x = 0; x < dw; x++) {
+    const sx = Math.max(0, Math.min(sw - 1.0001, (x + 0.5) * scaleX - 0.5));
+    const ix = sx | 0;
+    x0Arr[x] = ix * 4;
+    x1Arr[x] = (ix + 1 < sw ? ix + 1 : ix) * 4;
+    fxArr[x] = Math.round((sx - ix) * 256);
+  }
+  const sw4 = sw * 4;
+  for (let y = 0; y < dh; y++) {
+    const sy = Math.max(0, Math.min(sh - 1.0001, (y + 0.5) * scaleY - 0.5));
+    const iy = sy | 0;
+    const fy = Math.round((sy - iy) * 256);
+    const fy1 = 256 - fy;
+    const r0 = iy * sw4;
+    const r1 = (iy + 1 < sh ? iy + 1 : iy) * sw4;
+    const dstRow = y * dw * 4;
+    for (let x = 0; x < dw; x++) {
+      const fx = fxArr[x];
+      const fx1 = 256 - fx;
+      const w00 = fx1 * fy1;
+      const w01 = fx * fy1;
+      const w10 = fx1 * fy;
+      const w11 = fx * fy;
+      const p00 = r0 + x0Arr[x];
+      const p01 = r0 + x1Arr[x];
+      const p10 = r1 + x0Arr[x];
+      const p11 = r1 + x1Arr[x];
+      const dp = dstRow + x * 4;
+      dst[dp] = (src[p00] * w00 + src[p01] * w01 + src[p10] * w10 + src[p11] * w11 + 32768) >> 16;
+      dst[dp + 1] = (src[p00 + 1] * w00 + src[p01 + 1] * w01 + src[p10 + 1] * w10 + src[p11 + 1] * w11 + 32768) >> 16;
+      dst[dp + 2] = (src[p00 + 2] * w00 + src[p01 + 2] * w01 + src[p10 + 2] * w10 + src[p11 + 2] * w11 + 32768) >> 16;
+      dst[dp + 3] = (src[p00 + 3] * w00 + src[p01 + 3] * w01 + src[p10 + 3] * w10 + src[p11 + 3] * w11 + 32768) >> 16;
+    }
+  }
+  return dst;
+}
+
 async function runRmbgDirect(
   rgba: Uint8ClampedArray,
   mw: number,
   mh: number,
   isMobile: boolean
 ): Promise<{ width: number; height: number; data: Float32Array }> {
-  const tensorInput = rgbaToRmbgTensor(rgba, mw, mh);
+  let targetW = rmbgRequires1024 ? 1024 : mw;
+  let targetH = rmbgRequires1024 ? 1024 : mh;
+  let targetRgba =
+    targetW === mw && targetH === mh ? rgba : resizeRgbaBilinear(rgba, mw, mh, targetW, targetH);
 
-  const runOnce = async () => {
+  const runWithTensor = async (buf: Uint8ClampedArray, tw: number, th: number) => {
+    const tensorInput = rgbaToRmbgTensor(buf, tw, th);
     const inputName = rmbgModel.sessions?.model?.inputNames?.[0] || "input";
     const output = await rmbgModel({ [inputName]: tensorInput });
     const outKey = rmbgModel.sessions?.model?.outputNames?.[0] || Object.keys(output)[0];
@@ -221,6 +277,21 @@ async function runRmbgDirect(
     const oh = dims[dims.length - 2];
     const ow = dims[dims.length - 1];
     return { width: ow, height: oh, data: tensor.data as Float32Array };
+  };
+
+  const runOnce = async () => {
+    try {
+      return await runWithTensor(targetRgba, targetW, targetH);
+    } catch (shapeErr) {
+      if (targetW !== 1024 || targetH !== 1024) {
+        rmbgRequires1024 = true;
+        targetW = 1024;
+        targetH = 1024;
+        targetRgba = resizeRgbaBilinear(rgba, mw, mh, 1024, 1024);
+        return await runWithTensor(targetRgba, 1024, 1024);
+      }
+      throw shapeErr;
+    }
   };
 
   const gpuTimeout = isMobile ? 1500 : 2400;

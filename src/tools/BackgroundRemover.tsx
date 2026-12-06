@@ -8,6 +8,20 @@ import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPo
 import { reconstructLeftShoulder } from '../lib/shoulderReconstruction';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
 
+function ToolFileSync({
+  file,
+  onFileChange,
+}: {
+  file: File | File[] | null;
+  onFileChange: (f: File | null) => void;
+}) {
+  useEffect(() => {
+    const singleFile = Array.isArray(file) ? file[0] ?? null : file;
+    onFileChange(singleFile);
+  }, [file, onFileChange]);
+  return null;
+}
+
 export default function BackgroundRemover() {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [originalUploadedSrc, setOriginalUploadedSrc] = useState<string | null>(null);
@@ -15,10 +29,14 @@ export default function BackgroundRemover() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingError, setProcessingError] = useState<string | null>(null);
   const [statusText, setStatusText] = useState('');
+  const activeObjectUrlRef = useRef<string | null>(null);
   
-  // Preload AI assets quietly in the background after mount
+  // Preload lightweight AI assets quietly in the background after mount
   useEffect(() => {
-    ensurePreloaded().catch(console.error);
+    const timer = setTimeout(() => {
+      ensurePreloaded().catch(console.error);
+    }, 250);
+    return () => clearTimeout(timer);
   }, []);
   const [bgColor, setBgColor] = useState('transparent');
   const [customColor, setCustomColor] = useState('#ffffff');
@@ -433,7 +451,7 @@ export default function BackgroundRemover() {
     
     try {
       const options: BgRemovalOptions = {
-        engine: 'modnet',
+        engine: 'strict_subject',
         isolateMainSubject: true,
         severTouchingObjects: true,
         objectStrictness,
@@ -1034,6 +1052,62 @@ export default function BackgroundRemover() {
     }, 'image/png');
   };
 
+  const handleSelectedFile = useCallback((selectedFile: File | null) => {
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+
+    if (selectedFile) {
+      const src = URL.createObjectURL(selectedFile);
+      activeObjectUrlRef.current = src;
+      setImageSrc(src);
+      setOriginalUploadedSrc(src);
+      setResultImage(null);
+      setBgColor('transparent');
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
+      setProcessingError(null);
+      setHistory([]);
+      setHistoryIndex(-1);
+      setIsManualMode(false);
+      setIsCropping(false);
+      setHasCropped(false);
+      setZoom(1);
+
+      void removeBackground(selectedFile);
+
+      const img = new Image();
+      img.onload = () => {
+        originalImgRef.current = img;
+        setImageDims({ width: img.width, height: img.height });
+      };
+      img.src = src;
+    } else {
+      setImageSrc(null);
+      setResultImage(null);
+      setBgColor('transparent');
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
+      setProcessingError(null);
+      setHistory([]);
+      setHistoryIndex(-1);
+      setIsManualMode(false);
+      setIsCropping(false);
+      setHasCropped(false);
+      setImageDims(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
+    };
+  }, []);
+
   return (
     <ToolLayout
       title="AI Background Remover"
@@ -1042,56 +1116,10 @@ export default function BackgroundRemover() {
       acceptedFileTypes={['image/*']}
       onDownload={downloadImage}
     >
-      {({ file, onReset }) => {
-        // Sync with ToolLayout file
-        useEffect(() => {
-          if (file && !Array.isArray(file)) {
-            const src = URL.createObjectURL(file);
-            setImageSrc(src);
-            setOriginalUploadedSrc(src);
-            // Reset all states for new image (pure transparent background first)
-            setResultImage(null);
-            setBgColor('transparent');
-            setCustomBgImage(null);
-            customBgImgRef.current = null;
-            setProcessingError(null);
-            setHistory([]);
-            setHistoryIndex(-1);
-            setIsManualMode(false);
-            setIsCropping(false);
-            setHasCropped(false);
-            setZoom(1); // Default to 100% fitted on new upload
-
-            // AUTO-TRIGGER removal immediately in parallel with preview load
-            void removeBackground(file);
-
-            const img = new Image();
-            img.onload = () => {
-              originalImgRef.current = img;
-              setImageDims({ width: img.width, height: img.height });
-            };
-            img.src = src;
-            return () => URL.revokeObjectURL(src);
-          } else if (!file) {
-            // Reset everything when file is null
-            setImageSrc(null);
-            setResultImage(null);
-            setBgColor('transparent');
-            setCustomBgImage(null);
-            customBgImgRef.current = null;
-            setProcessingError(null);
-            setHistory([]);
-            setHistoryIndex(-1);
-            setIsManualMode(false);
-            setIsCropping(false);
-            setHasCropped(false);
-            setImageDims(null);
-          }
-        }, [file]);
-
-        if (!imageSrc) return null;
-
-        return (
+      {({ file, onReset }) => (
+        <>
+          <ToolFileSync file={file} onFileChange={handleSelectedFile} />
+          {imageSrc && (
           <div className="tool-layout-container">
             {/* --- SIDEBAR (CONTROLS) --- */}
             <aside className="tool-sidebar">
@@ -2063,8 +2091,9 @@ export default function BackgroundRemover() {
               </div>
             </main>
           </div>
-        );
-      }}
+          )}
+        </>
+      )}
     </ToolLayout>
   );
 }

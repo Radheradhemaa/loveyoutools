@@ -164,6 +164,7 @@ workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
         return;
       }
 
+      const t0 = performance.now();
       const result = seg.segment(imgData);
       try {
         const masks = result?.confidenceMasks;
@@ -198,8 +199,9 @@ workerScope.onmessage = async (event: MessageEvent<MpWorkerRequest>) => {
           clothes: copyBuf(4),
           others: masks.length > 5 ? copyBuf(5) : new Float32Array(mw * mh).buffer,
         };
+        const inferMs = Math.round(performance.now() - t0);
 
-        workerScope.postMessage({ type: "result", id: msg.id, masks: payload, hasHuman }, [
+        workerScope.postMessage({ type: "result", id: msg.id, masks: payload, hasHuman, inferMs }, [
           payload.bg,
           payload.hair,
           payload.bodySkin,

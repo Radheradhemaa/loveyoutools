@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
@@ -55,17 +55,38 @@ type Step = 'crop' | 'edit' | 'print';
 
 
 
+function ToolFileSync({
+  file,
+  onFileChange,
+}: {
+  file: File | File[] | null;
+  onFileChange: (f: File | null) => void;
+}) {
+  useEffect(() => {
+    const singleFile = Array.isArray(file) ? file[0] ?? null : file;
+    onFileChange(singleFile);
+  }, [file, onFileChange]);
+  return null;
+}
+
 export default function PassportPhotoMaker() {
   const [step, setStep] = useState<Step>('crop');
   const [activeEditTool, setActiveEditTool] = useState<'background' | 'touchup' | 'clothes' | 'adjust' | null>(null);
   
-  // Preload AI on mount to make background removal instant later
+  // Preload lightweight AI assets quietly after mount without blocking initial interaction
   useEffect(() => {
-    ensurePreloaded().catch(console.error);
+    const timer = setTimeout(() => {
+      ensurePreloaded().catch(console.error);
+    }, 250);
+    return () => clearTimeout(timer);
   }, []);
   
   // Image States
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [isPreparingImage, setIsPreparingImage] = useState(false);
+  const [imageLoadError, setImageLoadError] = useState<string | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
+  const uploadSessionRef = useRef(0);
   const initialFilesProcessed = useRef(false);
   const [croppedImageSrc, setCroppedImageSrc] = useState<string | null>(null);
   const [bgRemovedImageSrc, setBgRemovedImageSrc] = useState<string | null>(null);
@@ -185,6 +206,10 @@ export default function PassportPhotoMaker() {
   // History for Undo/Redo (Photo Cutout & Suit Touchup Mask)
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const historyRef = useRef<string[]>([]);
+  const historyIndexRef = useRef<number>(-1);
+  historyRef.current = history;
+  historyIndexRef.current = historyIndex;
   const [touchupTarget, setTouchupTarget] = useState<'photo' | 'suit'>('photo');
   const [showSuitInTouchup, setShowSuitInTouchup] = useState(true);
   const [suitMaskHistory, setSuitMaskHistory] = useState<string[]>(['']);
@@ -195,9 +220,11 @@ export default function PassportPhotoMaker() {
   const touchupSuitFrontRef = useRef<HTMLCanvasElement | null>(null);
 
   const addToHistory = (src: string) => {
-    const newHistory = history.slice(0, historyIndex + 1);
+    const newHistory = historyRef.current.slice(0, historyIndexRef.current + 1);
     newHistory.push(src);
     if (newHistory.length > 20) newHistory.shift(); // Limit history size
+    historyRef.current = newHistory;
+    historyIndexRef.current = newHistory.length - 1;
     setHistory(newHistory);
     setHistoryIndex(newHistory.length - 1);
   };
@@ -1556,7 +1583,14 @@ export default function PassportPhotoMaker() {
 
   // --- 1. Load Image & Initialize Crop ---
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const { width, height } = e.currentTarget;
+    const el = e.currentTarget;
+    const width = el.width || el.naturalWidth || 400;
+    const height = el.height || el.naturalHeight || 400;
+    if (!el.naturalWidth || !el.naturalHeight) {
+      setImageLoadError('Could not read image dimensions. Please choose another JPG, PNG, or WebP photo.');
+      return;
+    }
+    setImageLoadError(null);
     setImgDimensions({ width, height });
     const aspect = selectedPreset.id !== 'free' ? selectedPreset.width / selectedPreset.height : undefined;
     
@@ -1682,31 +1716,44 @@ export default function PassportPhotoMaker() {
       );
     }
 
-    // Use toBlob for better performance
+    setCanvasDims({ width: targetWidth, height: targetHeight });
+    setBgRemovedImageSrc(null);
+    setFinalImageSrc(null);
+    historyRef.current = [];
+    historyIndexRef.current = -1;
+    setHistory([]);
+    setHistoryIndex(-1);
+    clearSuitEraseMask();
+    setTouchupTarget('photo');
+    setActiveEditTool(null);
+    setStep('edit');
+    setZoom(1);
+
+    // Kick off 3-model AI removal IMMEDIATELY from the in-memory canvas (0ms PNG-encode wait)
+    void removeBackgroundFromSrc(canvas);
+
     canvas.toBlob((blob) => {
       if (!blob) return;
       const croppedUrl = URL.createObjectURL(blob);
-      setCanvasDims({ width: targetWidth, height: targetHeight });
       setCroppedImageSrc(croppedUrl);
-      setBgRemovedImageSrc(null);
-      setFinalImageSrc(null);
-      setHistory([croppedUrl]);
-      setHistoryIndex(0);
-      clearSuitEraseMask();
-      setTouchupTarget('photo');
-      setActiveEditTool(null);
-      setStep('edit');
-      setZoom(1);
-      
-      // Auto-trigger background removal for "instant" feel
-      // Trigger as fast as possible, no 300ms waiting
-      setTimeout(() => {
-        removeBackgroundFromSrc(croppedUrl);
-      }, 0);
+      if (historyRef.current.length === 0) {
+        historyRef.current = [croppedUrl];
+        historyIndexRef.current = 0;
+        setHistory([croppedUrl]);
+        setHistoryIndex(0);
+      } else {
+        const next = [croppedUrl, ...historyRef.current];
+        const nextIdx = historyIndexRef.current + 1;
+        historyRef.current = next;
+        historyIndexRef.current = nextIdx;
+        setHistory(next);
+        setHistoryIndex(nextIdx);
+      }
     }, 'image/png');
   };
 
-  const removeBackgroundFromSrc = async (src: string) => {
+  const removeBackgroundFromSrc = async (src: string | HTMLCanvasElement) => {
+    const sessionToken = uploadSessionRef.current;
     // Pure transparent removal first: do not pre-apply or carry over any background color
     setBgColor('transparent');
     setCustomBgImage(null);
@@ -1720,7 +1767,9 @@ export default function PassportPhotoMaker() {
       const rawBlob = await runBgRemoval(
         src,
         (status) => {
-          setStatusText(status);
+          if (uploadSessionRef.current === sessionToken) {
+            setStatusText(status);
+          }
         },
         false, // forceWhiteBackground
         false, // highPrecisionBoundary
@@ -1736,24 +1785,28 @@ export default function PassportPhotoMaker() {
         }
       );
 
+      if (uploadSessionRef.current !== sessionToken) return;
       const url = URL.createObjectURL(rawBlob);
       setBgRemovedImageSrc(url);
       addToHistory(url);
 
     } catch (error) {
+      if (uploadSessionRef.current !== sessionToken) return;
       console.error("BG Removal Error:", error);
       let errorMessage = error instanceof Error ? error.message : "AI background removal failed.";
       if (errorMessage.includes('Failed to fetch')) {
-        errorMessage = "Network Error: Failed to download AI models. Please check your internet connection and try again. If the issue persists, try clearing your browser cache and refreshing the page.";
+        errorMessage = "Network Error: Failed to download AI models. Please check your internet connection and try again.";
       } else if (errorMessage.includes('Resource') && errorMessage.includes('not found')) {
-        errorMessage = "AI Model Error: Could not load background removal models. Please try refreshing the page or clearing your browser cache. If the issue persists, try a different browser or force-refresh (Ctrl+F5).";
+        errorMessage = "AI Model Error: Could not load background removal models. Please refresh and try again.";
       } else if (errorMessage.includes('processing failed')) {
-        errorMessage = "AI Processing Error: The background removal process failed. Please try refreshing the page or clearing your browser cache.";
+        errorMessage = "AI Processing Error: Background removal failed. Please try again.";
       }
       setProcessingError(errorMessage);
     } finally {
-      setIsProcessing(false);
-      setStatusText(''); // Clear status text on completion or error
+      if (uploadSessionRef.current === sessionToken) {
+        setIsProcessing(false);
+        setStatusText(''); // Clear status text on completion or error
+      }
     }
   };
 
@@ -2165,8 +2218,9 @@ export default function PassportPhotoMaker() {
                 }
               }
 
-              // 2. High-precision Laplacian Sharpening
-              if (finalSharpness > 0) {
+              // 2. High-precision Laplacian Sharpening (tapered off on boundary pixels to keep cutout edges smooth)
+              const edgeTaper = alpha <= 165 ? 0 : alpha >= 245 ? 1 : (alpha - 165) / 80;
+              if (finalSharpness > 0 && edgeTaper > 0) {
                 const iUp = i - sw;
                 const iDown = i + sw;
                 const iLeft = i - 1;
@@ -2189,7 +2243,7 @@ export default function PassportPhotoMaker() {
                 const fG = g_sharp < 0 ? 0 : g_sharp > 255 ? 255 : (g_sharp | 0);
                 const fB = b_sharp < 0 ? 0 : b_sharp > 255 ? 255 : (b_sharp | 0);
 
-                const skinWeight = isSkin ? 0.15 : 1.0;
+                const skinWeight = (isSkin ? 0.15 : 1.0) * edgeTaper;
                 finalR = (finalR * (1 - skinWeight) + fR * skinWeight) | 0;
                 finalG = (finalG * (1 - skinWeight) + fG * skinWeight) | 0;
                 finalB = (finalB * (1 - skinWeight) + fB * skinWeight) | 0;
@@ -3439,78 +3493,134 @@ export default function PassportPhotoMaker() {
     );
   };
 
+  const handleSelectedFile = useCallback((selectedFile: File | null) => {
+    uploadSessionRef.current += 1;
+    const sessionToken = uploadSessionRef.current;
+
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+
+    // Reset all states immediately for new upload or reset
+    setImageSrc(null);
+    setImageLoadError(null);
+    setCroppedImageSrc(null);
+    setBgRemovedImageSrc(null);
+    setFinalImageSrc(null);
+    setIsProcessing(false);
+    setProcessingError(null);
+    setStatusText('');
+    setCrop(undefined);
+    setCompletedCrop(undefined);
+    setCompletedPercentCrop(undefined);
+    setImgDimensions(null);
+    setCanvasDims(null);
+    setBgColor('transparent');
+    setCustomBgImage(null);
+    customBgImgRef.current = null;
+    setSelectedSuitId(null);
+    setProcessedSuit(null);
+    setSuitTransform(DEFAULT_SUIT_TRANSFORM);
+    hasAutoFittedSuitRef.current = false;
+    refinedSubjectCanvasRef.current = null;
+    clearSuitEraseMask();
+    setTouchupTarget('photo');
+    setTouchupTool('erase');
+    setBrushMode('erase');
+    setShowTouchupChecker(false);
+    setShowSuitInTouchup(true);
+    setIsManualMode(false);
+    setSubjectVersion(0);
+    setHistory([]);
+    setHistoryIndex(-1);
+    setActiveEditTool(null);
+    setStep('crop');
+    setZoom(0.8);
+
+    if (!selectedFile) {
+      setIsPreparingImage(false);
+      return;
+    }
+
+    setIsPreparingImage(true);
+
+    const prepare = async () => {
+      const MAX_UPLOAD_DIM = 2000;
+      let nextUrl: string | null = null;
+
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bmp = await createImageBitmap(selectedFile);
+          if (uploadSessionRef.current !== sessionToken) {
+            bmp.close();
+            return;
+          }
+          const maxSide = Math.max(bmp.width, bmp.height);
+          if (maxSide > MAX_UPLOAD_DIM) {
+            const scale = MAX_UPLOAD_DIM / maxSide;
+            const targetW = Math.max(1, Math.round(bmp.width * scale));
+            const targetH = Math.max(1, Math.round(bmp.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(bmp, 0, 0, targetW, targetH);
+              bmp.close();
+              const outMime = selectedFile.type === 'image/png' ? 'image/png' : 'image/jpeg';
+              const resizedBlob = await new Promise<Blob | null>((resolve) =>
+                canvas.toBlob(resolve, outMime, 0.94)
+              );
+              if (uploadSessionRef.current !== sessionToken) return;
+              if (resizedBlob) {
+                nextUrl = URL.createObjectURL(resizedBlob);
+              }
+            } else {
+              bmp.close();
+            }
+          } else {
+            bmp.close();
+          }
+        } catch {
+          // Fallback cleanly to direct object URL; <img> onError handles truly invalid/unsupported files
+        }
+      }
+
+      if (uploadSessionRef.current !== sessionToken) return;
+      if (!nextUrl) {
+        nextUrl = URL.createObjectURL(selectedFile);
+      }
+      activeObjectUrlRef.current = nextUrl;
+      setImageSrc(nextUrl);
+      setIsPreparingImage(false);
+    };
+
+    void prepare();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
+    };
+  }, []);
+
   return (
     <ToolLayout
       title="Passport Size Photo Maker"
       description="Create professional passport, visa, and ID photos instantly. Step-by-step process with background removal, custom sizes, and A4 print layouts."
       toolId="passport-photo-maker"
-      acceptedFileTypes={['image/jpeg', 'image/png', 'image/webp']}
+      acceptedFileTypes={['image/*']}
       onDownload={handleDownload}
     >
-      {({ file, onComplete, onReset }) => {
-        
-  // Handle initial file load
-  useEffect(() => {
-    if (file) {
-      const url = URL.createObjectURL(file as File);
-      setImageSrc(url);
-      // Reset all states for new image
-      setCroppedImageSrc(null);
-      setBgRemovedImageSrc(null);
-      setFinalImageSrc(null);
-      setBgColor('transparent');
-      setCustomBgImage(null);
-      customBgImgRef.current = null;
-      setSelectedSuitId(null);
-      setProcessedSuit(null);
-      setSuitTransform(DEFAULT_SUIT_TRANSFORM);
-      hasAutoFittedSuitRef.current = false;
-      refinedSubjectCanvasRef.current = null;
-      clearSuitEraseMask();
-      setTouchupTarget('photo');
-      setTouchupTool('erase');
-      setBrushMode('erase');
-      setShowTouchupChecker(false);
-      setShowSuitInTouchup(true);
-      setIsManualMode(false);
-      setSubjectVersion(0);
-      setHistory([]);
-      setHistoryIndex(-1);
-      setActiveEditTool(null);
-      setStep('crop');
-      setZoom(0.8);
-      return () => URL.revokeObjectURL(url);
-    } else {
-      // Reset everything when file is null
-      setImageSrc(null);
-      setCroppedImageSrc(null);
-      setBgRemovedImageSrc(null);
-      setFinalImageSrc(null);
-      setBgColor('transparent');
-      setCustomBgImage(null);
-      customBgImgRef.current = null;
-      setSelectedSuitId(null);
-      setProcessedSuit(null);
-      setSuitTransform(DEFAULT_SUIT_TRANSFORM);
-      hasAutoFittedSuitRef.current = false;
-      refinedSubjectCanvasRef.current = null;
-      clearSuitEraseMask();
-      setTouchupTarget('photo');
-      setTouchupTool('erase');
-      setBrushMode('erase');
-      setShowTouchupChecker(false);
-      setShowSuitInTouchup(true);
-      setIsManualMode(false);
-      setSubjectVersion(0);
-      setHistory([]);
-      setHistoryIndex(-1);
-      setActiveEditTool(null);
-      setStep('crop');
-      setZoom(0.8);
-    }
-  }, [file]);
-
-        return (
+      {({ file, onComplete, onReset }) => (
+          <>
+          <ToolFileSync file={file} onFileChange={handleSelectedFile} />
           <div className="flex flex-col lg:flex-row-reverse w-full h-full bg-gray-50 overflow-hidden">
             
             {/* --- SIDEBAR (STEPS & CONTROLS) --- */}
@@ -5195,7 +5305,31 @@ export default function PassportPhotoMaker() {
               <div ref={printPreviewAreaRef} className="flex-1 w-full overflow-auto py-2 px-2 sm:p-8 min-h-0 bg-gray-200/50 overscroll-contain">
                 <div className="min-h-full flex items-center justify-center m-auto w-max min-w-full">
                   
-                  {step === 'crop' && imageSrc && (() => {
+                  {step === 'crop' && isPreparingImage && (
+                    <div className="flex flex-col items-center justify-center p-6 text-center text-gray-600 gap-3">
+                      <Loader2 className="w-8 h-8 animate-spin text-[#e8501a]" />
+                      <span className="text-xs sm:text-sm font-bold">Preparing image...</span>
+                    </div>
+                  )}
+
+                  {step === 'crop' && !isPreparingImage && imageLoadError && (
+                    <div className="bg-white border border-red-200 rounded-2xl p-5 sm:p-6 max-w-sm text-center shadow-lg space-y-3">
+                      <div className="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto">
+                        <X className="w-5 h-5" />
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-gray-900">Unable to Open Image</h3>
+                      <p className="text-xs text-gray-600">{imageLoadError}</p>
+                      <button
+                        type="button"
+                        onClick={onReset}
+                        className="px-4 py-2 bg-[#e8501a] text-white rounded-xl text-xs font-bold hover:bg-[#d04313] transition-colors"
+                      >
+                        Choose Another Photo
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 'crop' && !isPreparingImage && !imageLoadError && imageSrc && (() => {
                     const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
                     const baseCropH = typeof window !== 'undefined'
                       ? (isNarrow ? Math.round(Math.min(260, Math.max(170, window.innerHeight * 0.30))) : Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58))))
@@ -5215,7 +5349,11 @@ export default function PassportPhotoMaker() {
                           ref={imgRef}
                           src={imageSrc} 
                           alt="Upload" 
+                          decoding="async"
                           onLoad={onImageLoad}
+                          onError={() => {
+                            setImageLoadError('This image format could not be decoded by your browser. Please select a standard JPG, PNG, or WebP photo.');
+                          }}
                           style={{ 
                             height: `${Math.round(baseCropH * zoom)}px`,
                             width: 'auto',
@@ -5413,19 +5551,32 @@ export default function PassportPhotoMaker() {
                           )}
 
                       {processingError && (
-                        <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center z-50 text-white p-6 transition-all duration-300 backdrop-blur-sm">
-                          <div className="bg-gray-900/95 backdrop-blur-md px-8 py-8 rounded-2xl shadow-2xl flex flex-col items-center text-center border border-red-500/30 max-w-sm">
-                            <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
-                              <X className="w-6 h-6 text-red-500" />
+                        <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center z-50 text-white p-2 sm:p-4 backdrop-blur-sm">
+                          <div className="bg-gray-900/95 px-3 py-3 sm:px-6 sm:py-5 rounded-xl sm:rounded-2xl shadow-2xl flex flex-col items-center text-center border border-red-500/30 w-full max-w-[260px] sm:max-w-sm">
+                            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-red-500/15 flex items-center justify-center mb-2">
+                              <X className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
                             </div>
-                            <h3 className="text-lg font-bold mb-2">Processing Failed</h3>
-                            <p className="text-sm text-gray-400 mb-6">{processingError}</p>
-                            <button 
-                              onClick={() => croppedImageSrc && removeBackgroundFromSrc(croppedImageSrc)}
-                              className="w-full py-3 bg-[#e8501a] text-white rounded-xl font-bold text-sm hover:bg-[#d04313] transition-colors flex items-center justify-center gap-2"
-                            >
-                              <RefreshCw className="w-4 h-4" /> Try Again
-                            </button>
+                            <h3 className="text-xs sm:text-base font-bold mb-1">Processing Failed</h3>
+                            <p className="text-[11px] sm:text-xs text-gray-300 mb-3 leading-snug">{processingError}</p>
+                            <div className="flex flex-col gap-1.5 w-full">
+                              <button 
+                                type="button"
+                                onClick={() => croppedImageSrc && removeBackgroundFromSrc(croppedImageSrc)}
+                                className="w-full py-2 bg-[#e8501a] text-white rounded-lg sm:rounded-xl font-bold text-xs hover:bg-[#d04313] transition-colors flex items-center justify-center gap-1.5"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" /> Try Again
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProcessingError(null);
+                                  setStep('crop');
+                                }}
+                                className="w-full py-1.5 bg-white/10 text-gray-200 rounded-lg font-bold text-[11px] hover:bg-white/20 transition-colors"
+                              >
+                                Back to Crop
+                              </button>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -5497,8 +5648,8 @@ export default function PassportPhotoMaker() {
             </main>
 
           </div>
-        );
-      }}
+          </>
+      )}
     </ToolLayout>
   );
 }

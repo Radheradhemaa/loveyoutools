@@ -213,9 +213,7 @@ workerScope.onmessage = async (event: MessageEvent<MatteWorkerRequest>) => {
         targetCanvas = bgCanvas;
       }
 
-      const blob = await targetCanvas
-        .convertToBlob({ type: "image/webp", quality: 0.98 })
-        .catch(() => targetCanvas.convertToBlob({ type: "image/png" }));
+      const blob = await targetCanvas.convertToBlob({ type: "image/png" });
       workerScope.postMessage({ type: "result_blob", id: msg.id, blob });
     } catch (err: any) {
       workerScope.postMessage({

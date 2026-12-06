@@ -21,20 +21,27 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
     // Basic validation
     if (acceptedTypes && acceptedTypes.length > 0) {
       const invalidFiles = selectedFiles.filter(file => {
-        const extension = `.${file.name.split('.').pop()?.toLowerCase()}`;
-        return !acceptedTypes.some(type => {
+        const dotIdx = file.name.lastIndexOf('.');
+        const extension = dotIdx >= 0 ? `.${file.name.slice(dotIdx + 1).toLowerCase()}` : '';
+        const mime = (file.type || '').toLowerCase();
+        return !acceptedTypes.some(rawType => {
+          const type = rawType.toLowerCase();
           if (type === extension) return true;
-          if (type === file.type) return true;
-          
+          if (type === mime) return true;
+          if (type === 'image/jpeg' && (mime === 'image/jpg' || extension === '.jpg' || extension === '.jpeg' || extension === '.jfif')) return true;
+          if (type === 'image/png' && extension === '.png') return true;
+          if (type === 'image/webp' && extension === '.webp') return true;
+          if (type === 'image/gif' && extension === '.gif') return true;
+
           // Fallback for empty file.type
           if (type === 'application/pdf' && extension === '.pdf') return true;
-          
+
           if (type.endsWith('/*')) {
             const baseType = type.split('/')[0];
-            if (file.type.startsWith(`${baseType}/`)) return true;
-            
+            if (mime.startsWith(`${baseType}/`)) return true;
+
             // Fallback for empty file.type
-            if (baseType === 'image' && /^\.(jpg|jpeg|png|webp|gif|bmp|svg)$/i.test(extension)) return true;
+            if (baseType === 'image' && /^\.(jpg|jpeg|jfif|png|webp|gif|bmp|svg|avif|heic|heif)$/i.test(extension)) return true;
             if (baseType === 'video' && /^\.(mp4|webm|ogg|mov)$/i.test(extension)) return true;
             if (baseType === 'audio' && /^\.(mp3|wav|ogg|m4a)$/i.test(extension)) return true;
           }

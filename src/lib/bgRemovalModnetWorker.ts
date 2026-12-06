@@ -36,7 +36,7 @@ export type ModnetWorkerRequest =
     };
 
 async function detectHardwareWebGpu(isMobile = false): Promise<"webgpu" | "wasm"> {
-  if (isMobile || gpuDisabled) return "wasm";
+  if (gpuDisabled) return "wasm";
   try {
     const gpu = (self as any).navigator?.gpu;
     if (!gpu || typeof gpu.requestAdapter !== "function") return "wasm";
@@ -61,7 +61,7 @@ async function ensureModnetLoaded(forceWasm = false, isMobile = false): Promise<
   if (!modnetLoadPromise) {
     modnetLoadPromise = (async () => {
       const targetDevice = forceWasm ? "wasm" : await detectHardwareWebGpu(isMobile);
-      // fp16 is 12.9MB (2x smaller download + faster CPU/WebGPU load) with fp32 fallback
+      // fp16 is 12.9MB (2x smaller download) with fp32 fallback; avoid q8 because MODNet int8 loses face/shoulder fidelity
       const primaryDtype =
         targetDevice === "webgpu" ? (webGpuSupportsF16 ? "fp16" : "fp32") : "fp16";
       const sessionOptions = {
@@ -125,9 +125,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label = "timeout"): Pro
 
 async function warmupModnetSession(isMobile = false): Promise<void> {
   if (!modnetModel || modnetWarmed) return;
-  const dim = isMobile ? 320 : 384;
+  // Warm standard 3:4 portrait tensor shape so ONNX graph planner is compiled before user uploads
+  const warmW = isMobile ? 288 : 320;
+  const warmH = isMobile ? 384 : 416;
   try {
-    const plane = dim * dim;
+    const plane = warmW * warmH;
     if (!reusableModnetInput || reusableModnetInput.length < 3 * plane) {
       reusableModnetInput = new Float32Array(3 * plane);
     }
@@ -135,9 +137,10 @@ async function warmupModnetSession(isMobile = false): Promise<void> {
     const dummyTensor = new Tensor(
       "float32",
       reusableModnetInput.subarray(0, 3 * plane),
-      [1, 3, dim, dim]
+      [1, 3, warmH, warmW]
     );
-    await withTimeout(modnetModel({ [inputName]: dummyTensor }), 2200, "MODNet warmup timeout");
+    const warmTimeout = modnetDevice === "webgpu" ? 2600 : 12000;
+    await withTimeout(modnetModel({ [inputName]: dummyTensor }), warmTimeout, "MODNet warmup timeout");
     modnetWarmed = true;
   } catch {
     if (modnetDevice === "webgpu") {

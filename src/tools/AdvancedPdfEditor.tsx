@@ -54,7 +54,6 @@ import {
   MoreVertical,
   Eye,
   EyeOff,
-  CloudUpload,
   Scissors,
   Copy,
   PlusCircle,

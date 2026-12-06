@@ -22,17 +22,26 @@ export default function Layout() {
   const showCategoryNav = !isFocusMode && !isStaticPage;
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('lyt-dk');
-    if (savedTheme === 'true' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-      setIsDark(true);
-      document.documentElement.classList.add('dark');
+    try {
+      const savedTheme = localStorage.getItem('lyt-dk');
+      if (savedTheme === 'true' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        setIsDark(true);
+        document.documentElement.classList.add('dark');
+      }
+    } catch {
+      // Ignore storage access errors in restricted iframes
     }
   }, []);
 
   const toggleTheme = () => {
-    setIsDark(!isDark);
+    const nextDark = !isDark;
+    setIsDark(nextDark);
     document.documentElement.classList.toggle('dark');
-    localStorage.setItem('lyt-dk', (!isDark).toString());
+    try {
+      localStorage.setItem('lyt-dk', nextDark.toString());
+    } catch {
+      // Ignore storage access errors
+    }
   };
 
   const filteredTools = tools.filter(t => 
