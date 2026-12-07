@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2, Eraser, Paintbrush, Sliders, Sparkles, RefreshCw, Undo, Redo, Maximize2, Crop as CropIcon, RotateCcw, ZoomIn, ZoomOut, Target, MousePointerClick } from 'lucide-react';
+import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2, Eraser, Paintbrush, Sliders, Sparkles, RefreshCw, Undo, Redo, Maximize2, Crop as CropIcon, RotateCcw, RotateCw, ZoomIn, ZoomOut, Target, MousePointerClick } from 'lucide-react';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPoint, BgRemovalOptions } from '../lib/bgRemoval';
+import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
 import { reconstructLeftShoulder } from '../lib/shoulderReconstruction';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
 
@@ -115,17 +116,131 @@ export default function BackgroundRemover() {
   const [beautyFace, setBeautyFace] = useState(0);
   const [isUltraHD, setIsUltraHD] = useState(false);
 
-  // Crop State
+  // Crop & Auto Align State
   const [crop, setCrop] = useState<Crop>();
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
+  const [completedPercentCrop, setCompletedPercentCrop] = useState<Crop>();
   const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [isCropping, setIsCropping] = useState(false);
   const [hasCropped, setHasCropped] = useState(false);
+  const [cropPreviewSrc, setCropPreviewSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const rawCropImgRef = useRef<HTMLImageElement | null>(null);
+  const alignedCropUrlRef = useRef<string | null>(null);
+  const pendingAutoCropRef = useRef<Crop | null>(null);
+  const [rotation, setRotation] = useState(0);
+  const [tiltAngle, setTiltAngle] = useState(0);
+  const [isAutoAligning, setIsAutoAligning] = useState(false);
+  const [alignStatus, setAlignStatus] = useState<string | null>(null);
+
+  const renderCropTransform = useCallback(async (nextRot90: number, nextTilt: number, customCrop?: Crop) => {
+    const rawImg = rawCropImgRef.current || originalImgRef.current || imgRef.current;
+    const baseSrc = originalUploadedSrc || imageSrc;
+    if (!rawImg || !baseSrc) return;
+
+    const normRot = ((nextRot90 % 360) + 360) % 360;
+    const clampedTilt = Math.max(-20, Math.min(20, Math.round(nextTilt * 2) / 2));
+
+    if (normRot === 0 && Math.abs(clampedTilt) < 0.25) {
+      if (alignedCropUrlRef.current) {
+        const staleUrl = alignedCropUrlRef.current;
+        alignedCropUrlRef.current = null;
+        setTimeout(() => URL.revokeObjectURL(staleUrl), 1500);
+      }
+      pendingAutoCropRef.current = customCrop ?? null;
+      setCropPreviewSrc(baseSrc);
+      if (customCrop && imgRef.current && cropPreviewSrc === baseSrc) {
+        const { width, height } = imgRef.current;
+        setCrop(customCrop);
+        setCompletedPercentCrop(customCrop);
+        setCompletedCrop({
+          unit: 'px',
+          x: (customCrop.x * width) / 100,
+          y: (customCrop.y * height) / 100,
+          width: (customCrop.width * width) / 100,
+          height: (customCrop.height * height) / 100,
+        });
+      }
+      return;
+    }
+
+    // Apply 90° rotation cleanly first (with proper dimension swap), then seamless fine tilt
+    const natW = rawImg.naturalWidth || rawImg.width;
+    const natH = rawImg.naturalHeight || rawImg.height;
+    const step90Canvas = document.createElement('canvas');
+    if (normRot === 90 || normRot === 270) {
+      step90Canvas.width = natH;
+      step90Canvas.height = natW;
+    } else {
+      step90Canvas.width = natW;
+      step90Canvas.height = natH;
+    }
+    const sCtx = step90Canvas.getContext('2d', { alpha: true });
+    if (!sCtx) return;
+    sCtx.save();
+    sCtx.translate(step90Canvas.width / 2, step90Canvas.height / 2);
+    sCtx.rotate((normRot * Math.PI) / 180);
+    sCtx.drawImage(rawImg, -natW / 2, -natH / 2, natW, natH);
+    sCtx.restore();
+
+    const finalCanvas = Math.abs(clampedTilt) >= 0.25
+      ? renderAlignedCanvas(step90Canvas, clampedTilt, 2000)
+      : step90Canvas;
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      finalCanvas.toBlob(resolve, 'image/jpeg', 0.94)
+    );
+    if (!blob) return;
+
+    const nextUrl = URL.createObjectURL(blob);
+    if (alignedCropUrlRef.current) {
+      const staleUrl = alignedCropUrlRef.current;
+      setTimeout(() => URL.revokeObjectURL(staleUrl), 1500);
+    }
+    alignedCropUrlRef.current = nextUrl;
+    pendingAutoCropRef.current = customCrop ?? null;
+    setCropPreviewSrc(nextUrl);
+  }, [cropPreviewSrc, imageSrc, originalUploadedSrc]);
+
+  const handleAutoAlignAndCrop = useCallback(async () => {
+    const rawImg = rawCropImgRef.current || originalImgRef.current || imgRef.current;
+    if (!rawImg || !(rawImg.naturalWidth || rawImg.width)) return;
+
+    setIsAutoAligning(true);
+    try {
+      const result = await detectAutoAlignAndCrop(rawImg, aspect);
+      setRotation(0);
+      setTiltAngle(result.angleDeg);
+      setAlignStatus(result.label);
+      await renderCropTransform(0, result.angleDeg, result.cropPercent);
+    } catch (err) {
+      console.error('Auto align failed:', err);
+    } finally {
+      setIsAutoAligning(false);
+    }
+  }, [aspect, renderCropTransform]);
 
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const { width, height } = e.currentTarget;
-    const initialCrop = aspect 
+    const el = e.currentTarget;
+    const { width, height } = el;
+    if (!rawCropImgRef.current) {
+      rawCropImgRef.current = el;
+    }
+    if (pendingAutoCropRef.current) {
+      const pending = pendingAutoCropRef.current;
+      pendingAutoCropRef.current = null;
+      setCrop(pending);
+      setCompletedPercentCrop(pending);
+      setCompletedCrop({
+        unit: 'px',
+        x: (pending.x * width) / 100,
+        y: (pending.y * height) / 100,
+        width: (pending.width * width) / 100,
+        height: (pending.height * height) / 100,
+      });
+      return;
+    }
+    const initialCrop = aspect
       ? centerCrop(
           makeAspectCrop(
             {
@@ -147,68 +262,85 @@ export default function BackgroundRemover() {
           height: 90,
         };
     setCrop(initialCrop);
+    setCompletedPercentCrop(initialCrop);
+    setCompletedCrop({
+      unit: 'px',
+      x: (initialCrop.x * width) / 100,
+      y: (initialCrop.y * height) / 100,
+      width: (initialCrop.width * width) / 100,
+      height: (initialCrop.height * height) / 100,
+    });
   };
 
-  const [rotation, setRotation] = useState(0);
-
-  const getCroppedImg = async (imageSrc: string, pixelCrop: PixelCrop, rotation = 0): Promise<string> => {
+  const getCroppedImg = async (srcToCrop: string, percentCrop: Crop | undefined, pixelCrop: PixelCrop | undefined): Promise<string> => {
     const image = new Image();
-    image.src = imageSrc;
-    await new Promise(resolve => image.onload = resolve);
+    image.src = srcToCrop;
+    await new Promise((resolve) => { image.onload = resolve; });
+
+    const natW = image.naturalWidth || image.width;
+    const natH = image.naturalHeight || image.height;
+    let sx = 0;
+    let sy = 0;
+    let sw = natW;
+    let sh = natH;
+
+    if (percentCrop && percentCrop.width > 0 && percentCrop.height > 0) {
+      sx = (percentCrop.x * natW) / 100;
+      sy = (percentCrop.y * natH) / 100;
+      sw = (percentCrop.width * natW) / 100;
+      sh = (percentCrop.height * natH) / 100;
+    } else if (pixelCrop && pixelCrop.width > 0 && pixelCrop.height > 0) {
+      const renderedWidth = imgRef.current?.width || natW;
+      const renderedHeight = imgRef.current?.height || natH;
+      const scaleX = natW / renderedWidth;
+      const scaleY = natH / renderedHeight;
+      sx = pixelCrop.x * scaleX;
+      sy = pixelCrop.y * scaleY;
+      sw = pixelCrop.width * scaleX;
+      sh = pixelCrop.height * scaleY;
+    }
 
     const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(sw));
+    canvas.height = Math.max(1, Math.round(sh));
     const ctx = canvas.getContext('2d');
-    if (!ctx) return imageSrc;
+    if (!ctx) return srcToCrop;
 
-    // We need to use the rendered dimensions of the image in the cropper to calculate scales
-    // Since we are in an async function, we'll assume the imgRef is still valid or use natural dimensions if not
-    const renderedWidth = imgRef.current?.width || image.naturalWidth;
-    const renderedHeight = imgRef.current?.height || image.naturalHeight;
-
-    const scaleX = image.naturalWidth / renderedWidth;
-    const scaleY = image.naturalHeight / renderedHeight;
-
-    // Calculate canvas size based on rotation
-    const rotRad = (rotation * Math.PI) / 180;
-    const { width: cropWidth, height: cropHeight } = pixelCrop;
-    
-    // For simplicity in this tool, we'll handle rotation before cropping or as part of it
-    // But react-image-crop doesn't handle rotation in the crop object easily.
-    // Let's just implement high-quality cropping first.
-
-    canvas.width = cropWidth * scaleX;
-    canvas.height = cropHeight * scaleY;
-
-    ctx.save();
-    ctx.drawImage(
-      image,
-      pixelCrop.x * scaleX,
-      pixelCrop.y * scaleY,
-      pixelCrop.width * scaleX,
-      pixelCrop.height * scaleY,
-      0,
-      0,
-      canvas.width,
-      canvas.height
-    );
-    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
     return canvas.toDataURL('image/png');
   };
 
   const applyCrop = async () => {
-    if (!imageSrc || !completedCrop) return;
+    const srcToUse = cropPreviewSrc || imageSrc;
+    if (!srcToUse) return;
     try {
-      const cropped = await getCroppedImg(imageSrc, completedCrop, rotation);
+      const cropped = await getCroppedImg(srcToUse, completedPercentCrop || crop, completedCrop);
       setImageSrc(cropped);
       setOriginalUploadedSrc(cropped);
       setIsCropping(false);
       setHasCropped(true);
-      setRotation(0); // Reset rotation after apply
-      
+      setRotation(0);
+      setTiltAngle(0);
+      setAlignStatus(null);
+      setCropPreviewSrc(null);
+      rawCropImgRef.current = null;
+      if (alignedCropUrlRef.current) {
+        const staleUrl = alignedCropUrlRef.current;
+        alignedCropUrlRef.current = null;
+        setTimeout(() => URL.revokeObjectURL(staleUrl), 1500);
+      }
+
       const img = new Image();
-      img.onload = () => { originalImgRef.current = img; };
+      img.onload = () => {
+        originalImgRef.current = img;
+        setImageDims({ width: img.width, height: img.height });
+      };
       img.src = cropped;
+
+      void removeBackground(cropped);
     } catch (e) {
       console.error(e);
     }
@@ -1057,6 +1189,17 @@ export default function BackgroundRemover() {
       URL.revokeObjectURL(activeObjectUrlRef.current);
       activeObjectUrlRef.current = null;
     }
+    if (alignedCropUrlRef.current) {
+      URL.revokeObjectURL(alignedCropUrlRef.current);
+      alignedCropUrlRef.current = null;
+    }
+    rawCropImgRef.current = null;
+    pendingAutoCropRef.current = null;
+    setCropPreviewSrc(null);
+    setRotation(0);
+    setTiltAngle(0);
+    setIsAutoAligning(false);
+    setAlignStatus(null);
 
     if (selectedFile) {
       const src = URL.createObjectURL(selectedFile);
@@ -1080,6 +1223,7 @@ export default function BackgroundRemover() {
       const img = new Image();
       img.onload = () => {
         originalImgRef.current = img;
+        rawCropImgRef.current = img;
         setImageDims({ width: img.width, height: img.height });
       };
       img.src = src;
@@ -1105,6 +1249,10 @@ export default function BackgroundRemover() {
         URL.revokeObjectURL(activeObjectUrlRef.current);
         activeObjectUrlRef.current = null;
       }
+      if (alignedCropUrlRef.current) {
+        URL.revokeObjectURL(alignedCropUrlRef.current);
+        alignedCropUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -1128,11 +1276,81 @@ export default function BackgroundRemover() {
                   {isCropping ? (
                     <div className="space-y-4 animate-in fade-in slide-in-from-left-4">
                       <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
-                        <CropIcon className="w-5 h-5 text-accent" /> Crop Image
+                        <CropIcon className="w-5 h-5 text-accent" /> Auto Align & Crop
                       </h3>
                       <p className="text-xs text-text-muted">
-                        Drag the corners to select the area you want to keep.
+                        Straighten tilted portraits automatically or drag corners to adjust framing.
                       </p>
+
+                      {/* Auto Align & Crop Card */}
+                      <div className="p-3 bg-accent/5 border border-accent/20 rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-text-primary flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-accent" /> Smart Face Align
+                          </span>
+                          {alignStatus && (
+                            <span className="text-[10px] font-bold text-accent bg-surface px-2 py-0.5 rounded-md border border-accent/20 truncate max-w-[130px]">
+                              {alignStatus}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isAutoAligning}
+                          onClick={() => void handleAutoAlignAndCrop()}
+                          className="w-full py-2 px-3 bg-accent hover:bg-accent/90 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                        >
+                          {isAutoAligning ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Aligning & Framing...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5" /> Auto Align & Crop
+                            </>
+                          )}
+                        </button>
+                        <div className="space-y-1 pt-0.5">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-text-muted">
+                            <span className="flex items-center gap-1">
+                              <RotateCw className="w-3 h-3" /> Straighten Tilt
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-accent tabular-nums">
+                                {tiltAngle > 0 ? `+${tiltAngle.toFixed(1)}°` : `${tiltAngle.toFixed(1)}°`}
+                              </span>
+                              {Math.abs(tiltAngle) >= 0.25 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTiltAngle(0);
+                                    setAlignStatus(null);
+                                    void renderCropTransform(rotation, 0);
+                                  }}
+                                  className="underline hover:text-accent"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min="-20"
+                            max="20"
+                            step="0.5"
+                            value={tiltAngle}
+                            onChange={(e) => {
+                              const nextTilt = parseFloat(e.target.value);
+                              setTiltAngle(nextTilt);
+                              setAlignStatus(Math.abs(nextTilt) >= 0.25 ? `Tilt ${nextTilt > 0 ? '+' : ''}${nextTilt.toFixed(1)}°` : null);
+                              void renderCropTransform(rotation, nextTilt);
+                            }}
+                            className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
+                            aria-label="Straighten Tilt Angle"
+                          />
+                        </div>
+                      </div>
                       
                       <div className="space-y-3">
                         <label className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Aspect Ratio</label>
@@ -1155,6 +1373,7 @@ export default function BackgroundRemover() {
                                     ? centerCrop(makeAspectCrop({ unit: '%', width: 90 }, ratio.value, width, height), width, height)
                                     : { unit: '%' as const, x: 5, y: 5, width: 90, height: 90 };
                                   setCrop(newCrop);
+                                  setCompletedPercentCrop(newCrop);
                                 }
                               }}
                               className={`py-2 text-[10px] font-bold rounded-lg border transition-all ${aspect === ratio.value ? 'bg-accent border-accent text-white' : 'bg-surface border-border text-text-muted hover:border-accent'}`}
@@ -1169,13 +1388,21 @@ export default function BackgroundRemover() {
                         <label className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Rotation</label>
                         <div className="flex gap-2">
                           <button 
-                            onClick={() => setRotation((prev) => (prev - 90) % 360)}
+                            onClick={() => {
+                              const nextRot = (rotation - 90) % 360;
+                              setRotation(nextRot);
+                              void renderCropTransform(nextRot, tiltAngle);
+                            }}
                             className="flex-1 py-2 bg-surface border border-border rounded-lg text-text-primary hover:border-accent transition-all flex items-center justify-center gap-2 text-[10px] font-bold"
                           >
                             <RotateCcw className="w-3 h-3" /> Rotate Left
                           </button>
                           <button 
-                            onClick={() => setRotation((prev) => (prev + 90) % 360)}
+                            onClick={() => {
+                              const nextRot = (rotation + 90) % 360;
+                              setRotation(nextRot);
+                              void renderCropTransform(nextRot, tiltAngle);
+                            }}
                             className="flex-1 py-2 bg-surface border border-border rounded-lg text-text-primary hover:border-accent transition-all flex items-center justify-center gap-2 text-[10px] font-bold"
                           >
                             <RotateCcw className="w-3 h-3 scale-x-[-1]" /> Rotate Right
@@ -1184,10 +1411,10 @@ export default function BackgroundRemover() {
                         <button 
                           onClick={() => {
                             setRotation(0);
+                            setTiltAngle(0);
+                            setAlignStatus(null);
                             setAspect(undefined);
-                            if (imgRef.current) {
-                              setCrop({ unit: '%' as const, x: 5, y: 5, width: 90, height: 90 });
-                            }
+                            void renderCropTransform(0, 0, { unit: '%' as const, x: 5, y: 5, width: 90, height: 90 });
                           }}
                           className="w-full py-2 bg-surface border border-border rounded-lg text-text-muted hover:text-accent transition-all text-[10px] font-bold mt-2"
                         >
@@ -1200,7 +1427,7 @@ export default function BackgroundRemover() {
                           onClick={applyCrop}
                           className="w-full btn bp py-4 rounded-2xl gap-2 text-lg shadow-lg shadow-accent/20"
                         >
-                          <Sparkles className="w-5 h-5" /> Remove Background
+                          <Sparkles className="w-5 h-5" /> Crop & Remove BG
                         </button>
                         <button 
                           onClick={() => {
@@ -1840,6 +2067,16 @@ export default function BackgroundRemover() {
                         <button onClick={downloadImage} className="w-full btn bp py-3 rounded-xl gap-2 font-bold shadow-lg shadow-accent/20">
                           <Download className="w-5 h-5" /> Download Image
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCropPreviewSrc(originalUploadedSrc || imageSrc);
+                            setIsCropping(true);
+                          }}
+                          className="w-full py-2 bg-surface border border-border hover:border-accent rounded-xl text-xs font-bold text-text-primary flex items-center justify-center gap-1.5 transition-all"
+                        >
+                          <CropIcon className="w-4 h-4 text-accent" /> Auto Align & Crop
+                        </button>
                         <button onClick={onReset} className="w-full text-xs font-bold text-text-muted hover:text-red-500 transition-colors py-2">
                           Start Over
                         </button>
@@ -1904,8 +2141,11 @@ export default function BackgroundRemover() {
                       <div className="w-full h-full flex items-center justify-center p-4 overflow-auto bg-black/20 rounded-3xl">
                         <ReactCrop
                           crop={crop}
-                          onChange={(c) => setCrop(c)}
-                          onComplete={(c) => setCompletedCrop(c)}
+                          onChange={(_, percentCrop) => setCrop(percentCrop)}
+                          onComplete={(c, pc) => {
+                            setCompletedCrop(c);
+                            setCompletedPercentCrop(pc);
+                          }}
                           aspect={aspect}
                           className="shadow-2xl rounded-sm bg-white border border-gray-300"
                           ruleOfThirds
@@ -1913,7 +2153,7 @@ export default function BackgroundRemover() {
                         >
                           <img 
                             ref={imgRef}
-                            src={imageSrc} 
+                            src={cropPreviewSrc || imageSrc} 
                             onLoad={onImageLoad}
                             alt="To crop" 
                             style={{ 
@@ -1921,7 +2161,6 @@ export default function BackgroundRemover() {
                               maxHeight: '400px',
                               width: 'auto',
                               height: 'auto',
-                              transform: `rotate(${rotation}deg)`,
                               touchAction: 'none'
                             }}
                           />

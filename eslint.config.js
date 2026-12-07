@@ -22,5 +22,11 @@ export default tseslint.config(
       "no-control-regex": "off",
       "preserve-caught-error": "off"
     },
+  },
+  {
+    files: ["server.ts", "server/**/*.ts"],
+    languageOptions: {
+      globals: globals.node,
+    },
   }
 );

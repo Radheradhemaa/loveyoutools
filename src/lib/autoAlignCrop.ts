@@ -1,0 +1,571 @@
+import type { FaceDetector } from "@mediapipe/tasks-vision";
+import type { Crop as CropType } from "react-image-crop";
+import { segmentHumanPartsForAlign } from "./bgRemoval";
+import { installMediaPipeLogGuard, wrapMediaPipeModuleFactory } from "./mediapipeLogGuard";
+
+const MEDIAPIPE_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
+const BLAZEFACE_MODEL_URL =
+  "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
+
+let faceDetectorInstance: FaceDetector | null = null;
+let faceDetectorPromise: Promise<FaceDetector | null> | null = null;
+
+async function ensureFaceDetector(): Promise<FaceDetector | null> {
+  if (faceDetectorInstance) return faceDetectorInstance;
+  if (!faceDetectorPromise) {
+    faceDetectorPromise = (async () => {
+      try {
+        const { FilesetResolver, FaceDetector: MpFaceDetector } = await import(
+          "@mediapipe/tasks-vision"
+        );
+        const opts = {
+          baseOptions: {
+            modelAssetPath: BLAZEFACE_MODEL_URL,
+            delegate: "CPU" as const,
+          },
+          runningMode: "IMAGE" as const,
+          minDetectionConfidence: 0.42,
+        };
+        try {
+          const [{ default: ModuleFactory }, { default: mpWasmBinaryUrl }] = await Promise.all([
+            import("@mediapipe/tasks-vision/vision_wasm_module_internal.js"),
+            import("@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url"),
+          ]);
+          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory =
+            wrapMediaPipeModuleFactory(ModuleFactory);
+          faceDetectorInstance = await MpFaceDetector.createFromOptions(
+            { wasmLoaderPath: "", wasmBinaryPath: mpWasmBinaryUrl },
+            opts
+          );
+          return faceDetectorInstance;
+        } catch {
+          installMediaPipeLogGuard();
+          const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+          faceDetectorInstance = await MpFaceDetector.createFromOptions(vision, opts);
+          return faceDetectorInstance;
+        }
+      } catch {
+        faceDetectorPromise = null;
+        return null;
+      }
+    })();
+  }
+  return faceDetectorPromise;
+}
+
+export function preloadAutoAlignDetector(): Promise<FaceDetector | null> {
+  return ensureFaceDetector();
+}
+
+export interface AutoAlignCropResult {
+  angleDeg: number; // Rotation to apply around center to make eyes horizontally level (-20..20)
+  cropPercent: CropType; // Percentage crop { unit: '%', x, y, width, height } on the aligned image
+  eyesDetected: boolean;
+  confidence: number;
+  label: string;
+}
+
+/**
+ * Renders an image rotated around its center by `angleDeg` with seamless edge-clamped border padding
+ * so straightened photos never exhibit dark/black corner triangles.
+ */
+export function renderAlignedCanvas(
+  source: HTMLImageElement | HTMLCanvasElement,
+  angleDeg: number,
+  maxDim = 2000
+): HTMLCanvasElement {
+  const natW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const natH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  const scale = Math.min(1, maxDim / Math.max(1, natW, natH));
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { alpha: true });
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  if (Math.abs(angleDeg) < 0.25) {
+    ctx.drawImage(source, 0, 0, w, h);
+    return canvas;
+  }
+
+  const rad = (angleDeg * Math.PI) / 180;
+  const padX = Math.max(8, Math.round(w * 0.35));
+  const padY = Math.max(8, Math.round(h * 0.35));
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(rad);
+
+  // Draw mirrored edge strips around the photo so tiny corner rotations never reveal black voids
+  // Top strip
+  ctx.save();
+  ctx.scale(1, -1);
+  ctx.drawImage(source, 0, 0, natW, Math.max(1, Math.round(natH * 0.25)), -w / 2, h / 2, w, padY);
+  ctx.restore();
+  // Bottom strip
+  ctx.save();
+  ctx.scale(1, -1);
+  ctx.drawImage(
+    source,
+    0,
+    Math.max(0, Math.round(natH * 0.75)),
+    natW,
+    Math.max(1, Math.round(natH * 0.25)),
+    -w / 2,
+    -h / 2 - padY,
+    w,
+    padY
+  );
+  ctx.restore();
+  // Left strip
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(source, 0, 0, Math.max(1, Math.round(natW * 0.25)), natH, w / 2, -h / 2, padX, h);
+  ctx.restore();
+  // Right strip
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(
+    source,
+    Math.max(0, Math.round(natW * 0.75)),
+    0,
+    Math.max(1, Math.round(natW * 0.25)),
+    natH,
+    -w / 2 - padX,
+    -h / 2,
+    padX,
+    h
+  );
+  ctx.restore();
+
+  // Sharp primary photo
+  ctx.drawImage(source, -w / 2, -h / 2, w, h);
+  ctx.restore();
+
+  return canvas;
+}
+
+function estimateFallbackYCbCrFace(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number
+): { minX: number; maxX: number; topY: number; botY: number; angleDeg: number } | null {
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let minX = w;
+  let maxX = -1;
+  let topY = h;
+  let botY = -1;
+  let count = 0;
+  let sumX = 0;
+  let sumY = 0;
+  const xs: number[] = [];
+  const ys: number[] = [];
+
+  for (let y = Math.floor(h * 0.04); y < Math.floor(h * 0.80); y++) {
+    const row = y * w * 4;
+    for (let x = Math.floor(w * 0.08); x < Math.floor(w * 0.92); x++) {
+      const p = row + x * 4;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      if (r > 60 && g > 40 && b > 20 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > b) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < topY) topY = y;
+        if (y > botY) botY = y;
+        sumX += x;
+        sumY += y;
+        xs.push(x);
+        ys.push(y);
+        count++;
+      }
+    }
+  }
+
+  if (count < Math.max(40, w * h * 0.015) || maxX <= minX || botY <= topY) {
+    return null;
+  }
+
+  const cx = sumX / count;
+  const cy = sumY / count;
+  let mu20 = 0;
+  let mu02 = 0;
+  let mu11 = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const dx = xs[i] - cx;
+    const dy = ys[i] - cy;
+    mu20 += dx * dx;
+    mu02 += dy * dy;
+    mu11 += dx * dy;
+  }
+  const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
+  const rawDeg = (rad * 180) / Math.PI;
+  const angleDeg = Math.abs(rawDeg) >= 2.0 && Math.abs(rawDeg) <= 18 ? Math.round(rawDeg * 2) / 2 : 0;
+
+  return { minX, maxX, topY, botY, angleDeg };
+}
+
+function clampAspectCropPx(
+  desiredCx: number,
+  desiredTop: number,
+  desiredW: number,
+  desiredH: number,
+  imgW: number,
+  imgH: number,
+  targetAspect?: number
+): { x: number; y: number; width: number; height: number } {
+  let w = Math.max(imgW * 0.22, desiredW);
+  let h = Math.max(imgH * 0.22, desiredH);
+
+  if (targetAspect && targetAspect > 0) {
+    w = h * targetAspect;
+    if (w > imgW) {
+      w = imgW;
+      h = w / targetAspect;
+    }
+    if (h > imgH) {
+      h = imgH;
+      w = h * targetAspect;
+    }
+  } else {
+    w = Math.min(imgW, w);
+    h = Math.min(imgH, h);
+  }
+
+  const x = Math.max(0, Math.min(imgW - w, desiredCx - w * 0.5));
+  const y = Math.max(0, Math.min(imgH - h, desiredTop));
+  return { x, y, width: w, height: h };
+}
+
+/**
+ * 100% client-side Auto Align & Crop for passport & portrait photos.
+ * Uses MediaPipe FaceDetector eye keypoints + existing MediaPipe Selfie Multiclass masks
+ * (with YCbCr skin/moment fallback) to compute exact horizontal eye-level tilt angle and passport framing.
+ */
+export async function detectAutoAlignAndCrop(
+  source: HTMLImageElement | HTMLCanvasElement,
+  targetAspect?: number
+): Promise<AutoAlignCropResult> {
+  const natW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const natH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+
+  const fallbackResult = (): AutoAlignCropResult => {
+    const aspect = targetAspect && targetAspect > 0 ? targetAspect : 35 / 45;
+    let w = natW * 0.84;
+    let h = w / aspect;
+    if (h > natH * 0.88) {
+      h = natH * 0.88;
+      w = h * aspect;
+    }
+    const px = clampAspectCropPx(natW * 0.5, natH * 0.06, w, h, natW, natH, aspect);
+    return {
+      angleDeg: 0,
+      cropPercent: {
+        unit: "%",
+        x: (px.x / natW) * 100,
+        y: (px.y / natH) * 100,
+        width: (px.width / natW) * 100,
+        height: (px.height / natH) * 100,
+      },
+      eyesDetected: false,
+      confidence: 0.3,
+      label: "Centered Frame",
+    };
+  };
+
+  if (natW < 16 || natH < 16) return fallbackResult();
+
+  const detScale = Math.min(1, 384 / Math.max(natW, natH));
+  const dw = Math.max(16, Math.round(natW * detScale));
+  const dh = Math.max(16, Math.round(natH * detScale));
+  const detCanvas = document.createElement("canvas");
+  detCanvas.width = dw;
+  detCanvas.height = dh;
+  const dCtx = detCanvas.getContext("2d", { willReadFrequently: true });
+  if (!dCtx) return fallbackResult();
+  dCtx.drawImage(source, 0, 0, dw, dh);
+
+  const mpPromise = segmentHumanPartsForAlign(detCanvas);
+  const fdPromise = (async () => {
+    const detector = await Promise.race([
+      ensureFaceDetector(),
+      new Promise<null>((r) => setTimeout(() => r(null), 4500)),
+    ]);
+    if (!detector) return null;
+    try {
+      return detector.detect(detCanvas);
+    } catch {
+      return null;
+    }
+  })();
+
+  const [mpMasks, fdResult] = await Promise.all([mpPromise, fdPromise]);
+
+  let angleDeg = 0;
+  let eyesDetected = false;
+  let eyeMidNorm: { x: number; y: number } | null = null;
+  let fdBoxNorm: { minX: number; maxX: number; topY: number; botY: number } | null = null;
+
+  // 1. Sub-degree eye-line alignment from BlazeFace keypoints
+  if (fdResult?.detections && fdResult.detections.length > 0) {
+    // Pick largest face detection
+    let bestDet = fdResult.detections[0];
+    let bestArea = 0;
+    for (const det of fdResult.detections) {
+      const bb = det.boundingBox;
+      if (bb) {
+        const area = bb.width * bb.height;
+        if (area > bestArea) {
+          bestArea = area;
+          bestDet = det;
+        }
+      }
+    }
+
+    if (bestDet.boundingBox) {
+      const bb = bestDet.boundingBox;
+      fdBoxNorm = {
+        minX: bb.originX / dw,
+        maxX: (bb.originX + bb.width) / dw,
+        topY: bb.originY / dh,
+        botY: (bb.originY + bb.height) / dh,
+      };
+    }
+
+    const kps = bestDet.keypoints;
+    if (kps && kps.length >= 2) {
+      const k0 = kps[0];
+      const k1 = kps[1];
+      const leftK = k0.x <= k1.x ? k0 : k1;
+      const rightK = k0.x <= k1.x ? k1 : k0;
+      const dxPx = (rightK.x - leftK.x) * natW;
+      const dyPx = (rightK.y - leftK.y) * natH;
+      if (dxPx >= natW * 0.03) {
+        eyesDetected = true;
+        eyeMidNorm = {
+          x: (leftK.x + rightK.x) * 0.5,
+          y: (leftK.y + rightK.y) * 0.5,
+        };
+        const rawTilt = (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
+        const fixDeg = -rawTilt;
+        if (Math.abs(fixDeg) >= 0.5 && Math.abs(fixDeg) <= 22) {
+          angleDeg = Math.round(fixDeg * 2) / 2;
+        }
+      }
+    }
+  }
+
+  // 2. Semantic face/hair/shoulder bounds from MediaPipe Selfie Multiclass
+  let hairTopNorm: number | null = null;
+  let faceCenterXNorm: number | null = null;
+  let faceTopNorm: number | null = null;
+  let faceBotNorm: number | null = null;
+  let faceLeftNorm: number | null = null;
+  let faceRightNorm: number | null = null;
+  let shLeftNorm: number | null = null;
+  let shRightNorm: number | null = null;
+  let mpFaceAngleDeg = 0;
+
+  if (mpMasks) {
+    const mw = mpMasks.width;
+    const mh = mpMasks.height;
+    const fArr = new Float32Array(mpMasks.faceSkin);
+    const hArr = new Float32Array(mpMasks.hair);
+    const cArr = new Float32Array(mpMasks.clothes);
+    const bArr = new Float32Array(mpMasks.bodySkin);
+
+    let fMinX = mw, fMaxX = -1, fTop = mh, fBot = -1, fCnt = 0;
+    let sumX = 0, sumY = 0;
+    const fXs: number[] = [];
+    const fYs: number[] = [];
+
+    for (let y = 0; y < mh; y++) {
+      const row = y * mw;
+      for (let x = 0; x < mw; x++) {
+        if (fArr[row + x] >= 0.30) {
+          if (x < fMinX) fMinX = x;
+          if (x > fMaxX) fMaxX = x;
+          if (y < fTop) fTop = y;
+          if (y > fBot) fBot = y;
+          sumX += x;
+          sumY += y;
+          fXs.push(x);
+          fYs.push(y);
+          fCnt++;
+        }
+      }
+    }
+
+    if (fCnt >= Math.max(10, mw * mh * 0.0025) && fMaxX > fMinX && fBot > fTop) {
+      faceLeftNorm = fMinX / mw;
+      faceRightNorm = (fMaxX + 1) / mw;
+      faceTopNorm = fTop / mh;
+      faceBotNorm = (fBot + 1) / mh;
+      faceCenterXNorm = sumX / fCnt / mw;
+
+      const cx = sumX / fCnt;
+      const cy = sumY / fCnt;
+      let mu20 = 0, mu02 = 0, mu11 = 0;
+      for (let i = 0; i < fXs.length; i++) {
+        const dx = fXs[i] - cx;
+        const dy = fYs[i] - cy;
+        mu20 += dx * dx;
+        mu02 += dy * dy;
+        mu11 += dx * dy;
+      }
+      const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
+      const rawDeg = (rad * 180) / Math.PI;
+      if (Math.abs(rawDeg) >= 1.8 && Math.abs(rawDeg) <= 18) {
+        mpFaceAngleDeg = Math.round(rawDeg * 2) / 2;
+      }
+
+      // Hair crown top: scan upward from faceTop stopping if there's a vertical gap with no hair
+      // so dark background objects near y=0 never artificially expand head height.
+      const hScanL = Math.max(0, Math.floor(fMinX - (fMaxX - fMinX) * 0.30));
+      const hScanR = Math.min(mw - 1, Math.ceil(fMaxX + (fMaxX - fMinX) * 0.30));
+      let hTop = fTop;
+      let gapRows = 0;
+      const maxGapRows = Math.max(3, Math.round(mh * 0.025));
+      for (let y = Math.min(mh - 1, fTop + Math.round((fBot - fTop) * 0.15)); y >= 0; y--) {
+        const row = y * mw;
+        let hasHairRow = false;
+        for (let x = hScanL; x <= hScanR; x++) {
+          if (hArr[row + x] >= 0.30) {
+            hasHairRow = true;
+            break;
+          }
+        }
+        if (hasHairRow) {
+          hTop = y;
+          gapRows = 0;
+        } else if (y < fTop) {
+          gapRows++;
+          if (gapRows >= maxGapRows) break;
+        }
+      }
+      if (hTop < fBot) {
+        hairTopNorm = hTop / mh;
+      }
+
+      // Shoulder width envelope just below chin
+      const shTop = Math.min(mh - 1, fBot);
+      const shBot = Math.min(mh - 1, fBot + Math.round((fBot - fTop) * 0.75));
+      let sMinX = mw, sMaxX = -1;
+      for (let y = shTop; y <= shBot; y++) {
+        const row = y * mw;
+        for (let x = 0; x < mw; x++) {
+          if (cArr[row + x] >= 0.42 || bArr[row + x] >= 0.48) {
+            if (x < sMinX) sMinX = x;
+            if (x > sMaxX) sMaxX = x;
+          }
+        }
+      }
+      if (sMaxX > sMinX) {
+        shLeftNorm = sMinX / mw;
+        shRightNorm = (sMaxX + 1) / mw;
+      }
+    }
+  }
+
+  // 3. YCbCr skin fallback if neither MediaPipe model returned face bounds
+  if (faceCenterXNorm === null && !fdBoxNorm) {
+    const fb = estimateFallbackYCbCrFace(dCtx, dw, dh);
+    if (!fb) return fallbackResult();
+    faceLeftNorm = fb.minX / dw;
+    faceRightNorm = (fb.maxX + 1) / dw;
+    faceTopNorm = fb.topY / dh;
+    faceBotNorm = (fb.botY + 1) / dh;
+    faceCenterXNorm = (faceLeftNorm + faceRightNorm) * 0.5;
+    if (angleDeg === 0) angleDeg = fb.angleDeg;
+  } else if (!eyesDetected && angleDeg === 0 && mpFaceAngleDeg !== 0) {
+    angleDeg = mpFaceAngleDeg;
+  }
+
+  const useLeft = faceLeftNorm ?? fdBoxNorm?.minX ?? 0.3;
+  const useRight = faceRightNorm ?? fdBoxNorm?.maxX ?? 0.7;
+  const useTop = faceTopNorm ?? fdBoxNorm?.topY ?? 0.2;
+  const useBot = faceBotNorm ?? fdBoxNorm?.botY ?? 0.6;
+  const rawFaceH = Math.max(0.08, useBot - useTop);
+  const rawHeadTop = hairTopNorm !== null ? Math.min(hairTopNorm, useTop) : Math.max(0, useTop - rawFaceH * 0.28);
+  const rawChinBot = fdBoxNorm ? Math.max(useBot, fdBoxNorm.botY) : useBot;
+  const rawCenterX =
+    eyeMidNorm && faceCenterXNorm !== null
+      ? eyeMidNorm.x * 0.65 + faceCenterXNorm * 0.35
+      : eyeMidNorm
+        ? eyeMidNorm.x
+        : faceCenterXNorm ?? (useLeft + useRight) * 0.5;
+  const rawEyeY = eyeMidNorm ? eyeMidNorm.y : useTop + rawFaceH * 0.36;
+
+  // Map landmark points into the aligned (rotated by angleDeg around center) coordinate frame
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const mapPt = (nx: number, ny: number) => {
+    const dx = nx * natW - natW * 0.5;
+    const dy = ny * natH - natH * 0.5;
+    return {
+      x: natW * 0.5 + dx * cos - dy * sin,
+      y: natH * 0.5 + dx * sin + dy * cos,
+    };
+  };
+
+  const pHeadTop = mapPt(rawCenterX, rawHeadTop);
+  const pChin = mapPt(rawCenterX, rawChinBot);
+  const pCenter = mapPt(rawCenterX, rawEyeY);
+
+  const headHeightPx = Math.max(
+    natH * 0.14,
+    Math.hypot(pChin.x - pHeadTop.x, pChin.y - pHeadTop.y),
+    (pChin.y - pCenter.y) * 1.85
+  );
+
+  // Passport standard framing: head occupies ~55% of frame height with ~10.5% headroom above hair crown
+  let desiredH = headHeightPx / 0.55;
+  const aspect = targetAspect && targetAspect > 0 ? targetAspect : natW / natH;
+  let desiredW = desiredH * aspect;
+
+  // Ensure both shoulders fit comfortably when shoulder width is visible without over-zooming out
+  if (shLeftNorm !== null && shRightNorm !== null) {
+    const shWidthPx = (shRightNorm - shLeftNorm) * natW;
+    if (shWidthPx > desiredW * 0.90 && shWidthPx <= natW * 0.95) {
+      const expandedW = Math.min(natW, desiredW * 1.28, shWidthPx * 1.06);
+      const expandedH = expandedW / aspect;
+      if (expandedH <= natH) {
+        desiredW = expandedW;
+        desiredH = expandedH;
+      }
+    }
+  }
+
+  const desiredTop = pHeadTop.y - desiredH * 0.105;
+  const pxCrop = clampAspectCropPx(pCenter.x, desiredTop, desiredW, desiredH, natW, natH, aspect);
+
+  const cropPercent: CropType = {
+    unit: "%",
+    x: Math.max(0, Math.min(99, (pxCrop.x / natW) * 100)),
+    y: Math.max(0, Math.min(99, (pxCrop.y / natH) * 100)),
+    width: Math.max(1, Math.min(100, (pxCrop.width / natW) * 100)),
+    height: Math.max(1, Math.min(100, (pxCrop.height / natH) * 100)),
+  };
+
+  const label =
+    Math.abs(angleDeg) >= 0.5
+      ? `Aligned ${angleDeg > 0 ? "+" : ""}${angleDeg.toFixed(1)}° & Framed`
+      : "Face Centered & Framed";
+
+  return {
+    angleDeg,
+    cropPercent,
+    eyesDetected,
+    confidence: eyesDetected ? 0.96 : mpMasks ? 0.85 : 0.65,
+    label,
+  };
+}

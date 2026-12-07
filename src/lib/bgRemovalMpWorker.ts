@@ -4,6 +4,9 @@ import ModuleFactory from "@mediapipe/tasks-vision/vision_wasm_module_internal.j
 import mpNoSimdWasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url";
 import NoSimdModuleFactory from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js";
 import type { TransferableMpMasks } from "./bgRemovalWorker";
+import { installMediaPipeLogGuard, wrapMediaPipeModuleFactory } from "./mediapipeLogGuard";
+
+installMediaPipeLogGuard();
 
 const MEDIAPIPE_SELFIE_MULTICLASS_URL =
   "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite";
@@ -33,7 +36,8 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
     loadPromise = (async () => {
       const workerCanvas = new OffscreenCanvas(1, 1);
       try {
-        (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = ModuleFactory;
+        (self as unknown as { ModuleFactory?: unknown }).ModuleFactory =
+          wrapMediaPipeModuleFactory(ModuleFactory);
         segmenter = await ImageSegmenter.createFromOptions(
           {
             wasmLoaderPath: "",
@@ -53,7 +57,8 @@ async function ensureSegmenterLoaded(): Promise<ImageSegmenter | null> {
         return segmenter;
       } catch (simdErr) {
         try {
-          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = NoSimdModuleFactory;
+          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory =
+            wrapMediaPipeModuleFactory(NoSimdModuleFactory);
           segmenter = await ImageSegmenter.createFromOptions(
             {
               wasmLoaderPath: "",

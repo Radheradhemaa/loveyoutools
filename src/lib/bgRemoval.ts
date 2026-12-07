@@ -1,5 +1,6 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { decontaminateEdgeColors } from "./bgRemovalPipeline";
+import { installMediaPipeLogGuard, wrapMediaPipeModuleFactory } from "./mediapipeLogGuard";
 import type { TransferableMpMasks, WorkerInferRmbgMessage, WorkerPreloadMessage } from "./bgRemovalWorker";
 import type { ModnetWorkerRequest } from "./bgRemovalModnetWorker";
 import type { MpWorkerRequest } from "./bgRemovalMpWorker";
@@ -441,7 +442,8 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
           import("@mediapipe/tasks-vision/vision_wasm_module_internal.js"),
           import("@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url"),
         ]);
-        (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = ModuleFactory;
+        (self as unknown as { ModuleFactory?: unknown }).ModuleFactory =
+          wrapMediaPipeModuleFactory(ModuleFactory);
         fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(
           { wasmLoaderPath: "", wasmBinaryPath: mpWasmBinaryUrl },
           segOptions
@@ -454,7 +456,8 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
               import("@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js"),
               import("@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url"),
             ]);
-          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory = NoSimdModuleFactory;
+          (self as unknown as { ModuleFactory?: unknown }).ModuleFactory =
+            wrapMediaPipeModuleFactory(NoSimdModuleFactory);
           fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(
             { wasmLoaderPath: "", wasmBinaryPath: mpNoSimdWasmBinaryUrl },
             segOptions
@@ -462,6 +465,7 @@ async function ensureFallbackMainMediaPipe(): Promise<ImageSegmenter | null> {
           return fallbackMpSegmenter;
         } catch {
           try {
+            installMediaPipeLogGuard();
             const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
             fallbackMpSegmenter = await MpImageSegmenter.createFromOptions(vision, segOptions);
             return fallbackMpSegmenter;
@@ -567,6 +571,66 @@ async function preloadMpWorker(): Promise<boolean> {
     const msg: MpWorkerRequest = { type: "preload", id };
     worker.postMessage(msg);
   }).catch(() => false);
+}
+
+/**
+ * Runs the existing MediaPipe Selfie Multiclass model at up to 256px for local face/hair/shoulder auto-align & crop.
+ */
+export async function segmentHumanPartsForAlign(
+  source: HTMLImageElement | HTMLCanvasElement
+): Promise<TransferableMpMasks | null> {
+  const srcW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const srcH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  if (srcW <= 0 || srcH <= 0) return null;
+
+  const scale = Math.min(1, 256 / Math.max(srcW, srcH));
+  const mpW = Math.max(1, Math.round(srcW * scale));
+  const mpH = Math.max(1, Math.round(srcH * scale));
+
+  if (typeof Worker !== "undefined" && typeof createImageBitmap === "function") {
+    try {
+      const worker = getMpWorker();
+      const bmp = await createImageBitmap(source, {
+        resizeWidth: mpW,
+        resizeHeight: mpH,
+        resizeQuality: "medium",
+      });
+      const id = ++jobCounter;
+      const res = await Promise.race([
+        new Promise<MpSegmentResult>((resolve) => {
+          mpJobs.set(id, {
+            resolve: (val) => resolve(val),
+            reject: () => resolve(null),
+          });
+          const msg: MpWorkerRequest = {
+            type: "segment",
+            id,
+            width: mpW,
+            height: mpH,
+            bitmap: bmp,
+          };
+          worker.postMessage(msg, [bmp]);
+        }),
+        new Promise<null>((r) => setTimeout(() => r(null), 4000)),
+      ]);
+      if (res?.masks) return res.masks;
+    } catch {
+      // Fall through to canvas/fallback path
+    }
+  }
+
+  try {
+    const c = document.createElement("canvas");
+    c.width = mpW;
+    c.height = mpH;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, mpW, mpH);
+    const res = await runFallbackMediaPipe(c);
+    return res?.masks ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // Backwards-compatible preloading exports

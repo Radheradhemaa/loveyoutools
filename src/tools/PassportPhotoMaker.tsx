@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
+import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
 import AiScannerOverlay from '../components/AiScannerOverlay';
-import { removeBackground as runBgRemoval, ensurePreloaded } from '../lib/bgRemoval';
+import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
+import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
 import {
   SUIT_CATALOG,
@@ -76,7 +77,7 @@ export default function PassportPhotoMaker() {
   // Preload lightweight AI assets quietly after mount without blocking initial interaction
   useEffect(() => {
     const timer = setTimeout(() => {
-      ensurePreloaded().catch(console.error);
+      preloadPassportSegmentation().catch(console.error);
     }, 250);
     return () => clearTimeout(timer);
   }, []);
@@ -98,13 +99,22 @@ export default function PassportPhotoMaker() {
   const directPrintTileImgRef = useRef<HTMLImageElement | null>(null);
   const lastDirectPrintBlobUrlRef = useRef<string | null>(null);
   
-  // Crop States
+  // Crop & Auto Align States
   const [crop, setCrop] = useState<CropType>();
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
   const [completedPercentCrop, setCompletedPercentCrop] = useState<CropType>();
+  const [cropNaturalDims, setCropNaturalDims] = useState<{ width: number; height: number } | null>(null);
   const [imgDimensions, setImgDimensions] = useState<{ width: number; height: number } | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const [zoom, setZoom] = useState(0.8); // Default zoom at 80%
+  const rawCropImageRef = useRef<HTMLImageElement | null>(null);
+  const rawCropUrlRef = useRef<string | null>(null);
+  const alignedBlobUrlRef = useRef<string | null>(null);
+  const pendingAlignedCropRef = useRef<CropType | null>(null);
+  const hasAutoAlignedUploadRef = useRef(false);
+  const [alignAngle, setAlignAngle] = useState(0);
+  const [isAutoAligning, setIsAutoAligning] = useState(false);
+  const [alignStatus, setAlignStatus] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1); // Default 100% Fit to viewport on mobile & desktop
   
   // Settings States
   const [selectedPreset, setSelectedPreset] = useState(PRESETS[1]); // Default 35x45
@@ -405,11 +415,26 @@ export default function PassportPhotoMaker() {
     setZoom(nextZoom);
   };
 
+  const centerPreviewOnCrop = useCallback((cropPct: CropType) => {
+    const xRatio = Math.max(0.05, Math.min(0.95, (cropPct.x + cropPct.width * 0.5) / 100));
+    const yRatio = Math.max(0.05, Math.min(0.95, (cropPct.y + cropPct.height * 0.5) / 100));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = printPreviewAreaRef.current;
+        if (!el) return;
+        const targetX = el.scrollWidth * xRatio - el.clientWidth / 2;
+        const targetY = el.scrollHeight * yRatio - el.clientHeight / 2;
+        el.scrollLeft = Math.max(0, Math.min(Math.max(0, el.scrollWidth - el.clientWidth), targetX));
+        el.scrollTop = Math.max(0, Math.min(Math.max(0, el.scrollHeight - el.clientHeight), targetY));
+      });
+    });
+  }, []);
+
   useLayoutEffect(() => {
+    const el = printPreviewAreaRef.current;
     const p = pendingZoomScrollRef.current;
     if (!p) return;
     pendingZoomScrollRef.current = null;
-    const el = printPreviewAreaRef.current;
     if (!el) return;
     const ratio = p.nextZoom / Math.max(0.01, p.prevZoom);
     const prevCenterX = p.prevScrollW / 2;
@@ -456,6 +481,14 @@ export default function PassportPhotoMaker() {
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
         if (e.cancelable) e.preventDefault();
+        // Cancel any active single-finger crop drag or pointer gesture before pinching
+        if (e.target && typeof PointerEvent !== 'undefined') {
+          try {
+            e.target.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true }));
+          } catch {
+            // ignore
+          }
+        }
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         const dist = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
@@ -488,14 +521,15 @@ export default function PassportPhotoMaker() {
         const midX = (t0.clientX + t1.clientX) / 2;
         const midY = (t0.clientY + t1.clientY) / 2;
 
-        // 2-finger pan
-        el.scrollLeft -= midX - pinchStateRef.current.lastMidX;
-        el.scrollTop -= midY - pinchStateRef.current.lastMidY;
+        const targetZoom = pinchStateRef.current.startZoom * (dist / pinchStateRef.current.startDist);
+        if (Math.abs(targetZoom - zoomRef.current) >= 0.008) {
+          applyZoom(targetZoom, midX, midY);
+        } else {
+          el.scrollLeft -= midX - pinchStateRef.current.lastMidX;
+          el.scrollTop -= midY - pinchStateRef.current.lastMidY;
+        }
         pinchStateRef.current.lastMidX = midX;
         pinchStateRef.current.lastMidY = midY;
-
-        const targetZoom = pinchStateRef.current.startZoom * (dist / pinchStateRef.current.startDist);
-        applyZoom(targetZoom, midX, midY);
       }
     };
 
@@ -544,7 +578,7 @@ export default function PassportPhotoMaker() {
         applyZoom(cur - (cur > 1.5 ? 0.25 : 0.15));
       } else if (e.key === '0' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        applyZoom(step === 'crop' ? 0.8 : 1);
+        applyZoom(1);
       }
     };
 
@@ -616,18 +650,31 @@ export default function PassportPhotoMaker() {
   const isDrawingUpdateRef = useRef(false);
   const [canvasDims, setCanvasDims] = useState<{ width: number; height: number } | null>(null);
 
+  const getFitCropImgDims = useCallback((natW: number, natH: number) => {
+    const isNarrow = previewViewport.width < 640 || (typeof window !== 'undefined' && window.innerWidth < 768);
+    const padX = isNarrow ? 20 : 56;
+    const padY = isNarrow ? 20 : 56;
+    const availW = Math.max(160, (previewViewport.width || 320) - padX);
+    const availH = Math.max(160, (previewViewport.height || 280) - padY);
+    const fitScale = Math.min(availW / Math.max(1, natW), availH / Math.max(1, natH));
+    return {
+      baseW: Math.max(60, Math.round(natW * fitScale)),
+      baseH: Math.max(60, Math.round(natH * fitScale)),
+      availW,
+      availH,
+    };
+  }, [previewViewport.width, previewViewport.height]);
+
   const getManualCanvasCssDims = (dims: { width: number; height: number } | null) => {
-    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
-    const baseEditH = typeof window !== 'undefined'
-      ? isNarrow
-        ? Math.round(Math.min(260, Math.max(170, window.innerHeight * 0.30)))
-        : Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58)))
-      : 440;
+    const isNarrow = previewViewport.width < 640 || (typeof window !== 'undefined' && window.innerWidth < 768);
+    const padX = isNarrow ? 20 : 56;
+    const padY = isNarrow ? 20 : 56;
+    const availW = Math.max(150, (previewViewport.width || (isNarrow ? 320 : 640)) - padX);
+    const availH = Math.max(150, (previewViewport.height || (isNarrow ? 250 : 480)) - padY);
     const presetRatio = selectedPreset.id !== 'free'
       ? selectedPreset.width / selectedPreset.height
       : (dims ? dims.width / dims.height : (completedCrop && completedCrop.height ? completedCrop.width / completedCrop.height : 35 / 45));
-    const maxAvailW = isNarrow && typeof window !== 'undefined' ? Math.max(150, window.innerWidth - 48) : 9999;
-    const clampedBaseH = Math.min(baseEditH, Math.round(maxAvailW / Math.max(0.2, presetRatio)));
+    const clampedBaseH = Math.min(availH, Math.round(availW / Math.max(0.2, presetRatio)));
     const frameH = Math.max(60, Math.round(clampedBaseH * zoom));
     const frameW = Math.max(60, Math.round(frameH * presetRatio));
 
@@ -1581,7 +1628,98 @@ export default function PassportPhotoMaker() {
     }, 450);
   };
 
-  // --- 1. Load Image & Initialize Crop ---
+  // --- 1. Load Image, Auto Align & Initialize Crop ---
+  const applyCropValues = useCallback((nextCrop: CropType, width: number, height: number) => {
+    setCrop(nextCrop);
+    setCompletedPercentCrop(nextCrop);
+    setCompletedCrop({
+      unit: 'px',
+      x: (nextCrop.x * width) / 100,
+      y: (nextCrop.y * height) / 100,
+      width: (nextCrop.width * width) / 100,
+      height: (nextCrop.height * height) / 100,
+    });
+  }, []);
+
+  const applyTiltAngle = useCallback(async (nextAngle: number, customCropPercent?: CropType) => {
+    const clamped = Math.max(-20, Math.min(20, Math.round(nextAngle * 2) / 2));
+    setAlignAngle(clamped);
+
+    const rawImg = rawCropImageRef.current || imgRef.current;
+    const rawUrl = rawCropUrlRef.current;
+    if (!rawImg || !rawUrl) return;
+
+    if (Math.abs(clamped) < 0.25) {
+      if (alignedBlobUrlRef.current) {
+        const staleUrl = alignedBlobUrlRef.current;
+        alignedBlobUrlRef.current = null;
+        setTimeout(() => URL.revokeObjectURL(staleUrl), 1500);
+      }
+      if (imageSrc === rawUrl) {
+        if (customCropPercent && imgRef.current) {
+          applyCropValues(customCropPercent, imgRef.current.width || imgRef.current.naturalWidth, imgRef.current.height || imgRef.current.naturalHeight);
+        }
+        return;
+      }
+      pendingAlignedCropRef.current = customCropPercent ?? completedPercentCrop ?? null;
+      setImageSrc(rawUrl);
+      return;
+    }
+
+    const sessionToken = uploadSessionRef.current;
+    const alignedCanvas = renderAlignedCanvas(rawImg, clamped, 2000);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      alignedCanvas.toBlob(resolve, 'image/jpeg', 0.94)
+    );
+    if (!blob || uploadSessionRef.current !== sessionToken) return;
+
+    const nextUrl = URL.createObjectURL(blob);
+    if (alignedBlobUrlRef.current) {
+      const staleUrl = alignedBlobUrlRef.current;
+      setTimeout(() => URL.revokeObjectURL(staleUrl), 1500);
+    }
+    alignedBlobUrlRef.current = nextUrl;
+    pendingAlignedCropRef.current = customCropPercent ?? completedPercentCrop ?? null;
+    setImageSrc(nextUrl);
+  }, [applyCropValues, completedPercentCrop, imageSrc]);
+
+  const handleAutoAlignAndCrop = useCallback(async (sourceOverride?: HTMLImageElement) => {
+    const sourceImg = rawCropImageRef.current || sourceOverride || imgRef.current;
+    if (!sourceImg || !sourceImg.naturalWidth) return;
+
+    const sessionToken = uploadSessionRef.current;
+    setIsAutoAligning(true);
+    try {
+      const targetAspect = selectedPreset.id !== 'free' ? selectedPreset.width / selectedPreset.height : undefined;
+      const result = await detectAutoAlignAndCrop(sourceImg, targetAspect);
+      if (uploadSessionRef.current !== sessionToken) return;
+
+      setAlignStatus(result.label);
+
+      // Smart zoom so the auto-aligned passport frame fills the mobile & desktop viewport cleanly
+      const natW = sourceImg.naturalWidth || sourceImg.width;
+      const natH = sourceImg.naturalHeight || sourceImg.height;
+      const { baseW, baseH, availW, availH } = getFitCropImgDims(natW, natH);
+      const cropCssW = Math.max(16, (baseW * result.cropPercent.width) / 100);
+      const cropCssH = Math.max(16, (baseH * result.cropPercent.height) / 100);
+      const idealZoom = Math.min((availW * 0.78) / cropCssW, (availH * 0.78) / cropCssH);
+      const targetZoom = Math.max(1, Math.min(2.15, Math.round(idealZoom * 20) / 20));
+      zoomRef.current = targetZoom;
+      setZoom(targetZoom);
+
+      await applyTiltAngle(result.angleDeg, result.cropPercent);
+      if (Math.abs(result.angleDeg) < 0.25) {
+        centerPreviewOnCrop(result.cropPercent);
+      }
+    } catch (err) {
+      console.error('Auto align failed:', err);
+    } finally {
+      if (uploadSessionRef.current === sessionToken) {
+        setIsAutoAligning(false);
+      }
+    }
+  }, [applyTiltAngle, centerPreviewOnCrop, getFitCropImgDims, selectedPreset]);
+
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const el = e.currentTarget;
     const width = el.width || el.naturalWidth || 400;
@@ -1591,10 +1729,29 @@ export default function PassportPhotoMaker() {
       return;
     }
     setImageLoadError(null);
+    setCropNaturalDims({ width: el.naturalWidth, height: el.naturalHeight });
     setImgDimensions({ width, height });
+
+    // Preserve the very first unrotated decoded image for non-destructive tilt adjustments
+    if (!rawCropImageRef.current) {
+      rawCropImageRef.current = el;
+    }
+
+    if (pendingAlignedCropRef.current) {
+      const pending = pendingAlignedCropRef.current;
+      pendingAlignedCropRef.current = null;
+      applyCropValues(pending, width, height);
+      centerPreviewOnCrop(pending);
+      return;
+    }
+
+    if (hasAutoAlignedUploadRef.current && completedPercentCrop && completedPercentCrop.width > 0 && completedPercentCrop.height > 0) {
+      applyCropValues(completedPercentCrop, width, height);
+      return;
+    }
+
     const aspect = selectedPreset.id !== 'free' ? selectedPreset.width / selectedPreset.height : undefined;
-    
-    let initialCrop;
+    let initialCrop: CropType;
     if (aspect) {
       initialCrop = centerCrop(
         makeAspectCrop({ unit: '%', width: 80 }, aspect, width, height),
@@ -1608,22 +1765,25 @@ export default function PassportPhotoMaker() {
         height
       );
     }
-    setCrop(initialCrop);
-    setCompletedPercentCrop(initialCrop);
-    
-    // Set completed crop in pixels for immediate "Next" click
-    setCompletedCrop({
-      unit: 'px',
-      x: (initialCrop.x * width) / 100,
-      y: (initialCrop.y * height) / 100,
-      width: (initialCrop.width * width) / 100,
-      height: (initialCrop.height * height) / 100,
-    });
+    applyCropValues(initialCrop, width, height);
+
+    if (!hasAutoAlignedUploadRef.current) {
+      hasAutoAlignedUploadRef.current = true;
+      void handleAutoAlignAndCrop(el);
+    }
   };
 
-  // Update crop aspect ratio when preset changes
+  // Update crop aspect ratio when preset changes (preserve auto-align framing)
+  const prevPresetIdRef = useRef(selectedPreset.id);
   useEffect(() => {
-    if (imgRef.current && selectedPreset.id !== 'free') {
+    if (prevPresetIdRef.current === selectedPreset.id) return;
+    prevPresetIdRef.current = selectedPreset.id;
+    if (!imgRef.current) return;
+    if (hasAutoAlignedUploadRef.current) {
+      void handleAutoAlignAndCrop();
+      return;
+    }
+    if (selectedPreset.id !== 'free') {
       const { width, height } = imgRef.current;
       const aspect = selectedPreset.width / selectedPreset.height;
       const newCrop = centerCrop(
@@ -1631,19 +1791,25 @@ export default function PassportPhotoMaker() {
         width,
         height
       );
-      setCrop(newCrop);
-      setCompletedPercentCrop(newCrop);
-      
-      // Also update completed crop
+      applyCropValues(newCrop, width, height);
+    }
+  }, [selectedPreset, applyCropValues, handleAutoAlignAndCrop]);
+
+  // Keep pixel completedCrop synchronized whenever zoom or preview dimensions resize the cropper image
+  useEffect(() => {
+    if (step !== 'crop' || !imgRef.current || !completedPercentCrop) return;
+    const w = imgRef.current.width;
+    const h = imgRef.current.height;
+    if (w > 0 && h > 0) {
       setCompletedCrop({
         unit: 'px',
-        x: (newCrop.x * width) / 100,
-        y: (newCrop.y * height) / 100,
-        width: (newCrop.width * width) / 100,
-        height: (newCrop.height * height) / 100,
+        x: (completedPercentCrop.x * w) / 100,
+        y: (completedPercentCrop.y * h) / 100,
+        width: (completedPercentCrop.width * w) / 100,
+        height: (completedPercentCrop.height * h) / 100,
       });
     }
-  }, [selectedPreset]);
+  }, [zoom, previewViewport.width, previewViewport.height, cropNaturalDims, completedPercentCrop, step]);
 
   // --- 2. Handle Crop Completion ---
   const handleCropComplete = () => {
@@ -1659,8 +1825,8 @@ export default function PassportPhotoMaker() {
     const cropWidth = (completedPercentCrop.width * naturalWidth) / 100;
     const cropHeight = (completedPercentCrop.height * naturalHeight) / 100;
 
-    // Preserve high-definition detail (up to 1600px ~ 900 DPI for 35x45mm) while keeping AI bg removal fast
-    const MAX_CROP_DIM = 1600;
+    // Crisp >650 DPI passport output while keeping background removal strictly under 1 second
+    const MAX_CROP_DIM = 1200;
     const rawCropW = Math.max(1, Math.round(cropWidth));
     const rawCropH = Math.max(1, Math.round(cropHeight));
     let targetWidth = rawCropW;
@@ -1764,7 +1930,7 @@ export default function PassportPhotoMaker() {
     setStatusText('Processing...');
     
     try {
-      const rawBlob = await runBgRemoval(
+      const rawBlob = await removePassportBackground(
         src,
         (status) => {
           if (uploadSessionRef.current === sessionToken) {
@@ -1782,6 +1948,14 @@ export default function PassportPhotoMaker() {
           preserveEarsAndShoulders: true,
           extendLeftShoulder: true,
           decontaminateHalos: true,
+        },
+        {
+          onRefinedBlob: (refinedBlob) => {
+            if (uploadSessionRef.current !== sessionToken) return;
+            if (historyRef.current.length > 2) return;
+            const refinedUrl = URL.createObjectURL(refinedBlob);
+            setBgRemovedImageSrc(refinedUrl);
+          },
         }
       );
 
@@ -3501,10 +3675,21 @@ export default function PassportPhotoMaker() {
       URL.revokeObjectURL(activeObjectUrlRef.current);
       activeObjectUrlRef.current = null;
     }
+    if (alignedBlobUrlRef.current) {
+      URL.revokeObjectURL(alignedBlobUrlRef.current);
+      alignedBlobUrlRef.current = null;
+    }
+    rawCropImageRef.current = null;
+    rawCropUrlRef.current = null;
+    pendingAlignedCropRef.current = null;
+    hasAutoAlignedUploadRef.current = false;
 
     // Reset all states immediately for new upload or reset
     setImageSrc(null);
     setImageLoadError(null);
+    setAlignAngle(0);
+    setIsAutoAligning(false);
+    setAlignStatus(null);
     setCroppedImageSrc(null);
     setBgRemovedImageSrc(null);
     setFinalImageSrc(null);
@@ -3514,6 +3699,7 @@ export default function PassportPhotoMaker() {
     setCrop(undefined);
     setCompletedCrop(undefined);
     setCompletedPercentCrop(undefined);
+    setCropNaturalDims(null);
     setImgDimensions(null);
     setCanvasDims(null);
     setBgColor('transparent');
@@ -3536,7 +3722,7 @@ export default function PassportPhotoMaker() {
     setHistoryIndex(-1);
     setActiveEditTool(null);
     setStep('crop');
-    setZoom(0.8);
+    setZoom(1);
 
     if (!selectedFile) {
       setIsPreparingImage(false);
@@ -3594,6 +3780,7 @@ export default function PassportPhotoMaker() {
         nextUrl = URL.createObjectURL(selectedFile);
       }
       activeObjectUrlRef.current = nextUrl;
+      rawCropUrlRef.current = nextUrl;
       setImageSrc(nextUrl);
       setIsPreparingImage(false);
     };
@@ -3606,6 +3793,10 @@ export default function PassportPhotoMaker() {
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
         activeObjectUrlRef.current = null;
+      }
+      if (alignedBlobUrlRef.current) {
+        URL.revokeObjectURL(alignedBlobUrlRef.current);
+        alignedBlobUrlRef.current = null;
       }
     };
   }, []);
@@ -3650,7 +3841,77 @@ export default function PassportPhotoMaker() {
                 
                 {/* STEP 1: CROP */}
                 {step === 'crop' && (
-                  <div className="space-y-5 animate-in fade-in slide-in-from-right-4">
+                  <div className="space-y-4 sm:space-y-5 animate-in fade-in slide-in-from-right-4">
+                    {/* Auto Align & Crop Box */}
+                    <div className="p-3.5 rounded-xl border border-[#e8501a]/25 bg-[#e8501a]/5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-[#e8501a]" /> Auto Align & Crop
+                        </span>
+                        {alignStatus && (
+                          <span className="text-[10px] font-bold text-[#e8501a] bg-white px-2 py-0.5 rounded-md border border-[#e8501a]/20 truncate max-w-[140px]">
+                            {alignStatus}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isAutoAligning || isPreparingImage || !imageSrc}
+                        onClick={() => void handleAutoAlignAndCrop()}
+                        className="w-full py-2.5 px-3 bg-[#e8501a] hover:bg-[#d04313] disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm"
+                      >
+                        {isAutoAligning ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Aligning Face & Eyes...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" /> Auto Align & Frame Face
+                          </>
+                        )}
+                      </button>
+
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-gray-700">
+                          <span className="flex items-center gap-1">
+                            <RotateCw className="w-3 h-3 text-gray-500" /> Straighten Tilt
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="tabular-nums text-[#e8501a]">
+                              {alignAngle > 0 ? `+${alignAngle.toFixed(1)}°` : `${alignAngle.toFixed(1)}°`}
+                            </span>
+                            {Math.abs(alignAngle) >= 0.25 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAlignStatus(null);
+                                  void applyTiltAngle(0);
+                                }}
+                                className="text-[10px] text-gray-500 hover:text-[#e8501a] underline"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min="-20"
+                          max="20"
+                          step="0.5"
+                          value={alignAngle}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value);
+                            setAlignStatus(Math.abs(val) >= 0.25 ? `Tilt ${val > 0 ? '+' : ''}${val.toFixed(1)}°` : null);
+                            void applyTiltAngle(val);
+                          }}
+                          className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                          aria-label="Straighten Tilt Angle"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
                         <Crop className="w-4 h-4" /> Select Size
@@ -3676,7 +3937,7 @@ export default function PassportPhotoMaker() {
                     </div>
                     <div className="bg-blue-50 text-blue-800 p-3 rounded-xl text-xs flex items-start gap-2">
                       <div className="mt-0.5">ℹ️</div>
-                      <p>Adjust the crop box on the image to frame the face properly. The aspect ratio is locked to your selected size.</p>
+                      <p>Auto Align levels tilted faces horizontally and frames your passport crop automatically. You can also fine-tune tilt or drag corners.</p>
                     </div>
                   </div>
                 )}
@@ -5175,7 +5436,7 @@ export default function PassportPhotoMaker() {
             </aside>
 
             {/* --- MAIN PREVIEW AREA --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden max-h-[340px] sm:max-h-[480px] lg:max-h-none order-1 lg:order-1">
+            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-[46vh] min-h-[290px] max-h-[430px] sm:h-[52vh] sm:max-h-[520px] lg:h-full lg:max-h-none overflow-hidden order-1 lg:order-1">
               
               {/* Top Toolbar (Zoom + Suit Quick Actions + Responsive Close Button) */}
               <div className="w-full px-1.5 sm:px-4 pt-1.5 pb-0.5 sm:pt-2 sm:pb-1 flex items-start justify-center gap-1 sm:gap-1.5 shrink-0 z-20 relative">
@@ -5186,7 +5447,7 @@ export default function PassportPhotoMaker() {
                         type="button"
                         onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))} 
                         disabled={zoom <= 0.31}
-                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
+                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
                         title="Zoom Out (-)"
                         aria-label="Zoom Out"
                       >
@@ -5200,7 +5461,7 @@ export default function PassportPhotoMaker() {
                         step="0.05" 
                         value={zoom} 
                         onChange={(e) => applyZoom(parseFloat(e.target.value))}
-                        className="w-20 sm:w-36 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a] touch-manipulation"
+                        className="w-24 sm:w-36 h-6 sm:h-5 bg-transparent rounded-lg appearance-none cursor-pointer accent-[#e8501a] touch-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-lg [&::-webkit-slider-runnable-track]:bg-gray-200 [&::-webkit-slider-thumb]:-mt-1"
                         aria-label="Zoom Level"
                       />
 
@@ -5208,7 +5469,7 @@ export default function PassportPhotoMaker() {
                         type="button"
                         onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))} 
                         disabled={zoom >= 3.99}
-                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
+                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
                         title="Zoom In (+)"
                         aria-label="Zoom In"
                       >
@@ -5219,23 +5480,52 @@ export default function PassportPhotoMaker() {
                       
                       <button
                         type="button"
-                        onClick={() => applyZoom(step === 'crop' ? 0.8 : 1)}
+                        onClick={() => applyZoom(1)}
                         className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded-md hover:bg-gray-100 text-gray-700 tabular-nums transition-colors touch-manipulation"
-                        title="Click to reset zoom (Ctrl+Scroll or 2-finger pinch also works)"
+                        title="Click to reset zoom to 100% Fit (Ctrl+Scroll or 2-finger pinch also works)"
                       >
                         {Math.round(zoom * 100)}%
                       </button>
                       
                       <button 
                         type="button"
-                        onClick={() => applyZoom(step === 'crop' ? 0.8 : 1)} 
-                        className="p-1.5 hover:bg-gray-100 rounded-full text-gray-600 transition-colors touch-manipulation" 
-                        title="Fit Preview"
+                        onClick={() => applyZoom(1)} 
+                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-600 transition-colors touch-manipulation" 
+                        title="Fit Preview (100%)"
                         aria-label="Fit Preview"
                       >
                         <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </button>
                     </div>
+
+                    {step === 'crop' && imageSrc && !isPreparingImage && (
+                      <div className="flex items-center gap-1.5 border-l border-gray-300 pl-2 sm:pl-3">
+                        <button
+                          type="button"
+                          disabled={isAutoAligning}
+                          onClick={() => void handleAutoAlignAndCrop()}
+                          className="px-2.5 py-1 bg-[#e8501a]/10 hover:bg-[#e8501a]/20 disabled:opacity-50 text-[#e8501a] rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+                          title="Auto align eye tilt and frame passport crop"
+                        >
+                          {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                          Auto Align
+                        </button>
+                        {Math.abs(alignAngle) >= 0.25 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAlignStatus(null);
+                              void applyTiltAngle(0);
+                            }}
+                            className="p-1 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
+                            title="Reset tilt to 0°"
+                            aria-label="Reset Tilt"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {step === 'edit' && selectedSuitId && !isManualMode && (
                       <div className="basis-full sm:basis-auto flex items-center justify-center gap-1.5 pt-1 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
@@ -5302,7 +5592,17 @@ export default function PassportPhotoMaker() {
               </div>
 
               {/* Preview Container - Darker background for focus (supports 2-finger pinch/pan & Ctrl+wheel zoom) */}
-              <div ref={printPreviewAreaRef} className="flex-1 w-full overflow-auto py-2 px-2 sm:p-8 min-h-0 bg-gray-200/50 overscroll-contain">
+              <div
+                ref={printPreviewAreaRef}
+                onDoubleClick={(e) => {
+                  if (isManualMode) return;
+                  const target = e.target as HTMLElement | null;
+                  if (target?.closest('.ReactCrop__drag-handle') || target?.closest('[data-suit-handle]')) return;
+                  applyZoom(zoom > 1.35 ? 1 : 2, e.clientX, e.clientY);
+                }}
+                style={{ touchAction: isManualMode ? 'none' : 'pan-x pan-y' }}
+                className="flex-1 w-full overflow-auto py-2 px-2 sm:p-6 min-h-0 bg-gray-200/50 overscroll-contain"
+              >
                 <div className="min-h-full flex items-center justify-center m-auto w-max min-w-full">
                   
                   {step === 'crop' && isPreparingImage && (
@@ -5330,10 +5630,11 @@ export default function PassportPhotoMaker() {
                   )}
 
                   {step === 'crop' && !isPreparingImage && !imageLoadError && imageSrc && (() => {
-                    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
-                    const baseCropH = typeof window !== 'undefined'
-                      ? (isNarrow ? Math.round(Math.min(260, Math.max(170, window.innerHeight * 0.30))) : Math.round(Math.min(540, Math.max(300, window.innerHeight * 0.58))))
-                      : 440;
+                    const natW = cropNaturalDims?.width || imgRef.current?.naturalWidth || 400;
+                    const natH = cropNaturalDims?.height || imgRef.current?.naturalHeight || 500;
+                    const { baseW, baseH } = getFitCropImgDims(natW, natH);
+                    const dispW = Math.max(40, Math.round(baseW * zoom));
+                    const dispH = Math.max(40, Math.round(baseH * zoom));
                     return (
                       <ReactCrop
                         crop={crop}
@@ -5355,8 +5656,8 @@ export default function PassportPhotoMaker() {
                             setImageLoadError('This image format could not be decoded by your browser. Please select a standard JPG, PNG, or WebP photo.');
                           }}
                           style={{ 
-                            height: `${Math.round(baseCropH * zoom)}px`,
-                            width: 'auto',
+                            width: `${dispW}px`,
+                            height: `${dispH}px`,
                             maxWidth: 'none',
                             maxHeight: 'none',
                             display: 'block', 
