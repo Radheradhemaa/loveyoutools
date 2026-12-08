@@ -9,7 +9,6 @@ import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
 import PdfEditorSeo from '../components/seo/PdfEditorSeo';
-import PassportPhotoMakerSeo from '../components/seo/PassportPhotoMakerSeo';
 
 // Lazy load helper with automatic retry & stale-chunk recovery
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -401,6 +400,24 @@ export default function ToolPage() {
     };
   }
 
+  if (tool.id === 'passport-photo-maker') {
+    return (
+      <div className="w-full min-h-screen bg-[#F8FAFC]" ref={toolRef}>
+        <SEO
+          title={pageTitle}
+          description={pageDesc}
+          keywords={pageKeywords}
+          url={toolUrl}
+          type="SoftwareApplication"
+          schema={[softwareSchema, breadcrumbSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
+        />
+        <Suspense fallback={<ToolLoader />}>
+          <PassportPhotoMaker />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className={`${isFocusMode ? 'w-full h-[100dvh] p-0 m-0' : 'max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6'}`} ref={toolRef}>
       <SEO 
@@ -506,8 +523,6 @@ export default function ToolPage() {
             <>
               {tool.id === 'pdf-editor' ? (
                 <PdfEditorSeo tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
-              ) : tool.id === 'passport-photo-maker' ? (
-                <PassportPhotoMakerSeo tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
               ) : (
                 <ToolSeoContent tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
               )}

@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, Image as ImageIcon, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
+import { Download, Layout, Sliders, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
-import ToolLayout from '../components/tool-system/ToolLayout';
+import PassportPhotoLanding, { SonuPixHeader, isSupportedPassportImageFile } from '../components/PassportPhotoLanding';
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
@@ -23,13 +23,13 @@ import {
 
 // --- Configuration ---
 const PRESETS = [
-  { id: 'free', name: 'Free Crop', width: 0, height: 0 },
-  { id: 'india', name: 'India (35x45 mm)', width: 35, height: 45 },
-  { id: 'usa', name: 'USA (2x2 inch)', width: 51, height: 51 },
-  { id: 'uk', name: 'UK (35x45 mm)', width: 35, height: 45 },
-  { id: 'europe', name: 'Europe (35x45 mm)', width: 35, height: 45 },
-  { id: 'singapore', name: 'Singapore (35x45 mm)', width: 35, height: 45 },
-  { id: 'australia', name: 'Australia (35x45 mm)', width: 35, height: 45 },
+  { id: 'free', name: 'Free Crop', landingLabel: 'Free Crop — Custom Aspect Ratio', width: 0, height: 0 },
+  { id: 'india', name: 'India (35x45 mm)', landingLabel: 'India — Passport / Visa (35×45 mm)', width: 35, height: 45 },
+  { id: 'usa', name: 'USA (2x2 inch)', landingLabel: 'USA — Passport / Visa (2×2 inch)', width: 51, height: 51 },
+  { id: 'uk', name: 'UK (35x45 mm)', landingLabel: 'UK — Passport (35×45 mm)', width: 35, height: 45 },
+  { id: 'europe', name: 'Europe (35x45 mm)', landingLabel: 'Europe / Schengen — Visa (35×45 mm)', width: 35, height: 45 },
+  { id: 'singapore', name: 'Singapore (35x45 mm)', landingLabel: 'Singapore — Passport / ID (35×45 mm)', width: 35, height: 45 },
+  { id: 'australia', name: 'Australia (35x45 mm)', landingLabel: 'Australia — Passport (35×45 mm)', width: 35, height: 45 },
 ];
 
 const PAPER_SIZES = [
@@ -54,23 +54,10 @@ const COLORS = [
 
 type Step = 'crop' | 'edit' | 'print';
 
-
-
-function ToolFileSync({
-  file,
-  onFileChange,
-}: {
-  file: File | File[] | null;
-  onFileChange: (f: File | null) => void;
-}) {
-  useEffect(() => {
-    const singleFile = Array.isArray(file) ? file[0] ?? null : file;
-    onFileChange(singleFile);
-  }, [file, onFileChange]);
-  return null;
-}
-
 export default function PassportPhotoMaker() {
+  const [editorState, setEditorState] = useState<'BEFORE' | 'DURING' | 'AFTER'>('BEFORE');
+  const [activeFileName, setActiveFileName] = useState<string>('portrait.jpg');
+  const headerFileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>('crop');
   const [activeEditTool, setActiveEditTool] = useState<'background' | 'touchup' | 'clothes' | 'adjust' | null>(null);
   
@@ -88,7 +75,6 @@ export default function PassportPhotoMaker() {
   const [imageLoadError, setImageLoadError] = useState<string | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
   const uploadSessionRef = useRef(0);
-  const initialFilesProcessed = useRef(false);
   const [croppedImageSrc, setCroppedImageSrc] = useState<string | null>(null);
   const [bgRemovedImageSrc, setBgRemovedImageSrc] = useState<string | null>(null);
   const [finalImageSrc, setFinalImageSrc] = useState<string | null>(null);
@@ -460,7 +446,7 @@ export default function PassportPhotoMaker() {
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [step, imageSrc]);
+  }, [editorState, step, imageSrc]);
 
   // Smartphone 2-finger pinch-to-zoom & pan + Desktop Ctrl/Trackpad wheel zoom + Space/Middle-drag pan + +/- shortcuts
   useEffect(() => {
@@ -612,7 +598,7 @@ export default function PassportPhotoMaker() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [step, imageSrc]);
+  }, [editorState, step, imageSrc]);
 
   useEffect(() => {
     return () => {
@@ -1812,7 +1798,7 @@ export default function PassportPhotoMaker() {
   }, [zoom, previewViewport.width, previewViewport.height, cropNaturalDims, completedPercentCrop, step]);
 
   // --- 2. Handle Crop Completion ---
-  const handleCropComplete = () => {
+  const handleCropComplete = (nextStudioStep: 2 | 3 | 4 | 5 = 2) => {
     if (!completedPercentCrop || !imgRef.current) return;
 
     const canvas = document.createElement('canvas');
@@ -1891,8 +1877,11 @@ export default function PassportPhotoMaker() {
     setHistoryIndex(-1);
     clearSuitEraseMask();
     setTouchupTarget('photo');
-    setActiveEditTool(null);
-    setStep('edit');
+    setIsManualMode(false);
+    setActiveEditTool(
+      nextStudioStep === 4 ? 'clothes' : nextStudioStep === 3 ? 'adjust' : 'background'
+    );
+    setStep(nextStudioStep === 5 ? 'print' : 'edit');
     setZoom(1);
 
     // Kick off 3-model AI removal IMMEDIATELY from the in-memory canvas (0ms PNG-encode wait)
@@ -3806,55 +3795,260 @@ export default function PassportPhotoMaker() {
     };
   }, []);
 
+  const handleLandingUploadFile = useCallback(
+    (uploadedFile: File) => {
+      setActiveFileName(uploadedFile.name || 'portrait.jpg');
+      setEditorState('DURING');
+      handleSelectedFile(uploadedFile);
+    },
+    [handleSelectedFile]
+  );
+
+  const onReset = useCallback(() => {
+    handleSelectedFile(null);
+    setActiveFileName('');
+    setEditorState('BEFORE');
+  }, [handleSelectedFile]);
+
+  const activeStudioStep: 1 | 2 | 3 | 4 | 5 =
+    step === 'crop'
+      ? 1
+      : step === 'print'
+        ? 5
+        : activeEditTool === 'clothes'
+          ? 4
+          : activeEditTool === 'touchup' || activeEditTool === 'adjust'
+            ? 3
+            : 2;
+
+  const selectStudioStep = (target: 1 | 2 | 3 | 4 | 5) => {
+    if (target === 1) {
+      if (isManualMode) setIsManualMode(false);
+      setZoom(1);
+      setStep('crop');
+      return;
+    }
+
+    if (step === 'crop' && !croppedImageSrc) {
+      if (completedPercentCrop && imgRef.current) {
+        handleCropComplete(target);
+      }
+      return;
+    }
+
+    if (target === 5) {
+      if (isManualMode) setIsManualMode(false);
+      setZoom(1);
+      setStep('print');
+      return;
+    }
+
+    setStep('edit');
+    setZoom(1);
+    if (target === 2) {
+      setIsManualMode(false);
+      setActiveEditTool('background');
+    } else if (target === 3) {
+      if (activeEditTool !== 'touchup' && activeEditTool !== 'adjust') {
+        setActiveEditTool('touchup');
+        setIsManualMode(true);
+      } else {
+        setIsManualMode(activeEditTool === 'touchup');
+      }
+    } else if (target === 4) {
+      setIsManualMode(false);
+      setActiveEditTool('clothes');
+    }
+  };
+
+  if (editorState === 'BEFORE') {
+    return (
+      <PassportPhotoLanding
+        presets={PRESETS}
+        selectedPreset={selectedPreset}
+        onSelectPreset={(preset) => {
+          const matched = PRESETS.find((p) => p.id === preset.id);
+          if (matched) setSelectedPreset(matched);
+        }}
+        onUploadFile={handleLandingUploadFile}
+      />
+    );
+  }
+
+  const hiddenHeaderFileInput = (
+    <input
+      ref={headerFileInputRef}
+      type="file"
+      accept="image/*"
+      className="hidden"
+      onChange={(e) => {
+        const picked = e.target.files?.[0];
+        if (picked && isSupportedPassportImageFile(picked)) {
+          handleLandingUploadFile(picked);
+        }
+        e.target.value = '';
+      }}
+    />
+  );
+
+  if (editorState === 'AFTER') {
+    return (
+      <div className="min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A] flex flex-col">
+        {hiddenHeaderFileInput}
+        <SonuPixHeader
+          mode="after"
+          onTriggerUpload={() => headerFileInputRef.current?.click()}
+          onStartOver={onReset}
+        />
+        <main className="flex-1 max-w-[920px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-10 shadow-xs text-center">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-orange-50 text-[#F97316] rounded-full flex items-center justify-center mx-auto mb-4">
+              <Check className="w-7 h-7 sm:w-8 sm:h-8" strokeWidth={2.5} />
+            </div>
+            <h1 className="text-xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight mb-2">
+              Your Passport Photo Is Ready
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 mb-6">
+              {selectedPreset.landingLabel || selectedPreset.name} • {paperSize.name} • {dpi} DPI
+            </p>
+
+            {finalImageSrc && (
+              <div className="mb-6 flex justify-center">
+                <div className="p-3 bg-[#F1F5F9] border border-slate-200 rounded-xl inline-flex items-center justify-center">
+                  <img
+                    src={finalImageSrc}
+                    alt="Passport output preview"
+                    className="max-h-56 w-auto rounded-sm shadow-sm bg-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="inline-flex items-center justify-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold px-6 py-3 rounded-xl text-sm shadow-xs w-full sm:w-auto cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Again</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditorState('DURING');
+                  setStep('print');
+                  setIsManualMode(false);
+                }}
+                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-semibold px-5 py-3 rounded-xl text-sm w-full sm:w-auto cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Print Options</span>
+              </button>
+              <button
+                type="button"
+                onClick={onReset}
+                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold px-5 py-3 rounded-xl text-sm w-full sm:w-auto cursor-pointer"
+              >
+                <span>Create Another Photo</span>
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <ToolLayout
-      title="Passport Size Photo Maker"
-      description="Create professional passport, visa, and ID photos instantly. Step-by-step process with background removal, custom sizes, and A4 print layouts."
-      toolId="passport-photo-maker"
-      acceptedFileTypes={['image/*']}
-      onDownload={handleDownload}
-    >
-      {({ file, onComplete, onReset }) => (
-          <>
-          <ToolFileSync file={file} onFileChange={handleSelectedFile} />
-          <div className="flex flex-col lg:flex-row-reverse w-full h-full bg-gray-50 overflow-hidden">
+    <div className="min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A] flex flex-col">
+      {hiddenHeaderFileInput}
+      <SonuPixHeader
+        mode="editor"
+        activeStep={activeStudioStep}
+        onSelectStep={selectStudioStep}
+        onTriggerUpload={() => headerFileInputRef.current?.click()}
+        onStartOver={onReset}
+      />
+      <div className="flex-1 max-w-[1280px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-start">
             
-            {/* --- SIDEBAR (STEPS & CONTROLS) --- */}
-            <aside className="w-full lg:w-[320px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[48dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-2">
+            {/* --- LEFT COLUMN: STUDIO CONTROLS CARD --- */}
+            <aside className="lg:col-span-5 order-2 lg:order-1 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:max-h-[calc(100dvh-108px)] overflow-hidden">
               
-              {/* Stepper Header */}
-              <div className="px-3 py-2 sm:p-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center shrink-0">
-                {[
-                  { id: 'crop', label: '1. Crop' },
-                  { id: 'edit', label: '2. Edit' },
-                  { id: 'print', label: '3. Print' }
-                ].map((s, idx) => (
-                  <div key={s.id} className={`flex items-center gap-1.5 sm:gap-2 ${step === s.id ? 'text-[#e8501a]' : 'text-gray-400'}`}>
-                    <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-bold transition-colors ${
-                      step === s.id ? 'bg-[#e8501a] text-white' : 
-                      (['crop', 'edit', 'print'].indexOf(step) > idx ? 'bg-[#e8501a]/20 text-[#e8501a]' : 'bg-gray-200 text-gray-500')
-                    }`}>
-                      {idx + 1}
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-bold">{s.label}</span>
+              {/* Controls Card Header */}
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0 bg-white">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-orange-50 text-[#F97316] text-[11px] font-bold shrink-0">
+                      {activeStudioStep}
+                    </span>
+                    <h2 className="text-sm font-bold text-[#0F172A] truncate">
+                      {activeStudioStep === 1 && 'Crop & Auto Align'}
+                      {activeStudioStep === 2 && 'Studio Background'}
+                      {activeStudioStep === 3 && 'Touchup & Clarity'}
+                      {activeStudioStep === 4 && 'Formal Suit'}
+                      {activeStudioStep === 5 && 'Print & Export'}
+                    </h2>
                   </div>
-                ))}
+                  {activeFileName && (
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5 pl-7">
+                      {activeFileName}
+                    </p>
+                  )}
+                </div>
+
+                {step === 'edit' ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={undo}
+                      disabled={
+                        isManualMode && touchupTarget === 'suit' && processedSuit
+                          ? suitMaskHistoryIndex <= 0
+                          : historyIndex <= 0
+                      }
+                      className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 disabled:opacity-40 transition-colors cursor-pointer"
+                      title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Undo Suit Touchup' : 'Undo'}
+                    >
+                      <Undo className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={redo}
+                      disabled={
+                        isManualMode && touchupTarget === 'suit' && processedSuit
+                          ? suitMaskHistoryIndex >= suitMaskHistory.length - 1
+                          : historyIndex >= history.length - 1
+                      }
+                      className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 disabled:opacity-40 transition-colors cursor-pointer"
+                      title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Redo Suit Touchup' : 'Redo'}
+                    >
+                      <Redo className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+                    {selectedPreset.id === 'free'
+                      ? 'Free Crop'
+                      : `${selectedPreset.width} × ${selectedPreset.height} mm`}
+                  </span>
+                )}
               </div>
 
-              {/* Controls Area */}
-              <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 sm:space-y-6 custom-scrollbar">
+              {/* Scrollable Controls Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 custom-scrollbar">
                 
-                {/* STEP 1: CROP */}
+                {/* STEP 1: CROP & ALIGN */}
                 {step === 'crop' && (
-                  <div className="space-y-4 sm:space-y-5 animate-in fade-in slide-in-from-right-4">
-                    {/* Auto Align & Crop Box */}
-                    <div className="p-3.5 rounded-xl border border-[#e8501a]/25 bg-[#e8501a]/5 space-y-3">
+                  <div className="space-y-4">
+                    {/* Auto Align & Crop Card */}
+                    <div className="p-3.5 rounded-xl border border-[#F97316]/25 bg-orange-50/40 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#e8501a]" /> Auto Align & Crop
+                        <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-[#F97316]" /> Auto Align &amp; Frame
                         </span>
                         {alignStatus && (
-                          <span className="text-[10px] font-bold text-[#e8501a] bg-white px-2 py-0.5 rounded-md border border-[#e8501a]/20 truncate max-w-[140px]">
+                          <span className="text-[10px] font-semibold text-[#EA580C] bg-white px-2 py-0.5 rounded-md border border-[#F97316]/25 truncate max-w-[140px]">
                             {alignStatus}
                           </span>
                         )}
@@ -3864,26 +4058,26 @@ export default function PassportPhotoMaker() {
                         type="button"
                         disabled={isAutoAligning || isPreparingImage || !imageSrc}
                         onClick={() => void handleAutoAlignAndCrop()}
-                        className="w-full py-2.5 px-3 bg-[#e8501a] hover:bg-[#d04313] disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm"
+                        className="w-full py-2.5 px-3 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
                       >
                         {isAutoAligning ? (
                           <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Aligning Face & Eyes...
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Aligning Face &amp; Eyes...
                           </>
                         ) : (
                           <>
-                            <Sparkles className="w-3.5 h-3.5" /> Auto Align & Frame Face
+                            <Sparkles className="w-3.5 h-3.5" /> Auto Align &amp; Frame Face
                           </>
                         )}
                       </button>
 
                       <div className="space-y-1.5 pt-1">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-gray-700">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
                           <span className="flex items-center gap-1">
-                            <RotateCw className="w-3 h-3 text-gray-500" /> Straighten Tilt
+                            <RotateCw className="w-3 h-3 text-slate-500" /> Straighten Tilt
                           </span>
                           <div className="flex items-center gap-2">
-                            <span className="tabular-nums text-[#e8501a]">
+                            <span className="tabular-nums text-[#EA580C]">
                               {alignAngle > 0 ? `+${alignAngle.toFixed(1)}°` : `${alignAngle.toFixed(1)}°`}
                             </span>
                             {Math.abs(alignAngle) >= 0.25 && (
@@ -3893,7 +4087,7 @@ export default function PassportPhotoMaker() {
                                   setAlignStatus(null);
                                   void applyTiltAngle(0);
                                 }}
-                                className="text-[10px] text-gray-500 hover:text-[#e8501a] underline"
+                                className="text-[10px] text-slate-500 hover:text-[#EA580C] underline cursor-pointer"
                               >
                                 Reset
                               </button>
@@ -3911,277 +4105,277 @@ export default function PassportPhotoMaker() {
                             setAlignStatus(Math.abs(val) >= 0.25 ? `Tilt ${val > 0 ? '+' : ''}${val.toFixed(1)}°` : null);
                             void applyTiltAngle(val);
                           }}
-                          className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                           aria-label="Straighten Tilt Angle"
                         />
                       </div>
                     </div>
 
+                    {/* Photo Size Presets */}
                     <div>
-                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                        <Crop className="w-4 h-4" /> Select Size
+                      <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                        <Crop className="w-3.5 h-3.5" /> Photo Size Preset
                       </h3>
                       <div className="grid grid-cols-2 gap-2">
-                        {PRESETS.map(preset => (
+                        {PRESETS.map((preset) => (
                           <button
                             key={preset.id}
+                            type="button"
                             onClick={() => setSelectedPreset(preset)}
-                            className={`p-3 rounded-xl border text-left transition-all ${
-                              selectedPreset.id === preset.id 
-                                ? 'border-[#e8501a] bg-[#e8501a]/5 ring-1 ring-[#e8501a]' 
-                                : 'border-gray-200 hover:border-gray-300'
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                              selectedPreset.id === preset.id
+                                ? 'border-[#F97316] bg-orange-50/50 ring-1 ring-[#F97316]'
+                                : 'border-slate-200 hover:border-slate-300 bg-white'
                             }`}
                           >
-                            <div className="font-bold text-xs text-gray-800">{preset.name}</div>
+                            <div className="font-semibold text-xs text-slate-900">{preset.name}</div>
                             {preset.id !== 'free' && (
-                              <div className="text-[10px] text-gray-500 mt-1">{preset.width} × {preset.height} mm</div>
+                              <div className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                                {preset.width} × {preset.height} mm
+                              </div>
                             )}
                           </button>
                         ))}
                       </div>
                     </div>
-                    <div className="bg-blue-50 text-blue-800 p-3 rounded-xl text-xs flex items-start gap-2">
-                      <div className="mt-0.5">ℹ️</div>
-                      <p>Auto Align levels tilted faces horizontally and frames your passport crop automatically. You can also fine-tune tilt or drag corners.</p>
-                    </div>
+
+                    <p className="bg-slate-50 border border-slate-200/80 text-slate-600 p-3 rounded-xl text-[11px] leading-relaxed">
+                      Drag corners to refine framing, pinch or scroll to zoom in, or use Straighten Tilt before continuing to studio background removal.
+                    </p>
                   </div>
                 )}
 
-                {/* STEP 2: EDIT */}
-                {step === 'edit' && (
-                  <div className="space-y-4 animate-in fade-in slide-in-from-right-4">
-                    {/* Top Edit Header + Undo/Redo */}
-                    <div className="flex items-center justify-between gap-2">
-                      {activeEditTool ? (
+                {/* STEP 2: STUDIO BACKGROUND */}
+                {step === 'edit' && (activeEditTool === 'background' || activeEditTool === null) && (
+                  <div className="space-y-4">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={removeBackground}
+                        disabled={isProcessing}
+                        className="flex-1 py-2.5 px-3 bg-[#0F172A] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60 shadow-xs cursor-pointer"
+                      >
+                        {isProcessing ? (
+                          <span>{statusText || 'Processing...'}</span>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-[#F97316]" />
+                            <span>AI Auto Remove</span>
+                          </>
+                        )}
+                      </button>
+                      {bgRemovedImageSrc && (
+                        <button
+                          type="button"
+                          onClick={handleResetCutout}
+                          className="py-2.5 px-3 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                          title="Restore Original Photo"
+                        >
+                          <Undo className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Original</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveEditTool('touchup');
+                          setIsManualMode(true);
+                        }}
+                        className="py-2.5 px-3 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        title="Open Manual Touchup tools"
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        <span>Touchup</span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                        <Wand2 className="w-3.5 h-3.5" /> Background Colour
+                      </h3>
+                      <div className="grid grid-cols-5 gap-2">
+                        {COLORS.map((color) => (
+                          <button
+                            key={color.name}
+                            type="button"
+                            onClick={() => setBgColor(color.value)}
+                            className={`h-10 rounded-xl border-2 transition-all flex items-center justify-center cursor-pointer ${
+                              bgColor === color.value
+                                ? 'border-[#F97316] scale-105 shadow-sm'
+                                : 'border-slate-200 hover:border-slate-300'
+                            }`}
+                            style={{
+                              background:
+                                color.value === 'transparent'
+                                  ? 'repeating-conic-gradient(#e2e8f0 0% 25%, transparent 0% 50%) 50% / 8px 8px'
+                                  : color.value,
+                            }}
+                            title={color.name}
+                          >
+                            {bgColor === color.value &&
+                              color.value !== '#ffffff' &&
+                              color.value !== '#eeeeee' &&
+                              color.value !== '#E6F0FF' &&
+                              color.value !== 'transparent' && (
+                                <Check className="w-4 h-4 text-white" />
+                              )}
+                            {bgColor === color.value &&
+                              (color.value === '#ffffff' ||
+                                color.value === '#eeeeee' ||
+                                color.value === '#E6F0FF' ||
+                                color.value === 'transparent') && (
+                                <Check className="w-4 h-4 text-slate-900" />
+                              )}
+                          </button>
+                        ))}
+                        <div
+                          className={`relative h-10 rounded-xl border-2 overflow-hidden transition-all ${
+                            bgColor === 'custom'
+                              ? 'border-[#F97316] scale-105 shadow-sm'
+                              : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="color"
+                            value={customColor}
+                            onChange={(e) => {
+                              setCustomColor(e.target.value);
+                              setBgColor('custom');
+                            }}
+                            className="absolute -top-2 -left-2 w-16 h-16 cursor-pointer"
+                            title="Custom Color"
+                          />
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
-                            if (isManualMode) setIsManualMode(false);
-                            setActiveEditTool(null);
+                            if (customBgImage) setBgColor('custom-image');
+                            else bgUploadInputRef.current?.click();
                           }}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-gray-600 hover:text-[#e8501a] transition-colors py-1 pr-2 rounded-lg"
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                          Edit Options
-                        </button>
-                      ) : (
-                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                          Select Edit Option
-                        </h3>
-                      )}
-
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={undo}
-                          disabled={
-                            isManualMode && touchupTarget === 'suit' && processedSuit
-                              ? suitMaskHistoryIndex <= 0
-                              : historyIndex <= 0
+                          className={`h-10 rounded-xl border-2 transition-all flex items-center justify-center overflow-hidden cursor-pointer ${
+                            bgColor === 'custom-image'
+                              ? 'border-[#F97316] scale-105 shadow-sm'
+                              : 'border-dashed border-slate-300 hover:border-[#F97316] bg-slate-50'
+                          }`}
+                          style={
+                            customBgImage
+                              ? {
+                                  backgroundImage: `url(${customBgImage})`,
+                                  backgroundSize: 'cover',
+                                  backgroundPosition: 'center',
+                                }
+                              : undefined
                           }
-                          className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                          title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Undo Suit Touchup' : 'Undo'}
+                          title="Custom Background Image"
                         >
-                          <Undo className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={redo}
-                          disabled={
-                            isManualMode && touchupTarget === 'suit' && processedSuit
-                              ? suitMaskHistoryIndex >= suitMaskHistory.length - 1
-                              : historyIndex >= history.length - 1
-                          }
-                          className="p-1.5 bg-white text-gray-700 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                          title={isManualMode && touchupTarget === 'suit' && processedSuit ? 'Redo Suit Touchup' : 'Redo'}
-                        >
-                          <Redo className="w-3.5 h-3.5" />
+                          {!customBgImage && <Upload className="w-4 h-4 text-slate-600" />}
                         </button>
                       </div>
                     </div>
 
-                    {/* Selection Cards Menu (shown when no specific option is opened yet) */}
-                    {activeEditTool === null && (() => {
-                      const activeSuitName =
-                        selectedSuitId === 'custom'
-                          ? 'Custom Suit'
-                          : SUIT_CATALOG.find((s) => s.id === selectedSuitId)?.name || 'Original Clothes';
-                      const activeBgLabel =
-                        bgColor === 'custom-image'
-                          ? 'Custom Image'
-                          : bgColor === 'custom'
-                            ? customColor.toUpperCase()
-                            : COLORS.find((c) => c.value === bgColor)?.name || 'Custom';
+                    <input
+                      ref={bgUploadInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                          const src = ev.target?.result as string;
+                          const img = new Image();
+                          img.onload = () => {
+                            customBgImgRef.current = img;
+                            setCustomBgImage(src);
+                            setBgColor('custom-image');
+                          };
+                          img.src = src;
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
 
-                      return (
-                        <div className="space-y-2.5">
+                    {bgColor === 'custom-image' && (
+                      <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => bgUploadInputRef.current?.click()}
+                          className="text-xs font-semibold text-slate-700 hover:text-[#EA580C] flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" /> {customBgImage ? 'Change BG Image' : 'Upload BG Image'}
+                        </button>
+                        {customBgImage && (
                           <button
                             type="button"
                             onClick={() => {
-                              if (isManualMode) setIsManualMode(false);
-                              setActiveEditTool('background');
+                              setCustomBgImage(null);
+                              customBgImgRef.current = null;
+                              setBgColor('transparent');
                             }}
-                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
+                            className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
                           >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-[#e8501a]/10 text-[#e8501a] flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
-                                <Wand2 className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold text-gray-900">Background Colour</div>
-                                <div className="text-[11px] text-gray-500 truncate">
-                                  Colour, AI remove &amp; custom BG • {activeBgLabel}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span
-                                className="w-5 h-5 rounded-md border border-gray-300 shadow-xs"
-                                style={{
-                                  backgroundColor:
-                                    bgColor === 'transparent' || bgColor === 'custom-image'
-                                      ? 'transparent'
-                                      : bgColor === 'custom'
-                                        ? customColor
-                                        : bgColor,
-                                  backgroundImage:
-                                    bgColor === 'transparent'
-                                      ? 'repeating-conic-gradient(#d1d5db 0% 25%, transparent 0% 50%) 50% / 6px 6px'
-                                      : bgColor === 'custom-image' && customBgImage
-                                        ? `url(${customBgImage})`
-                                        : undefined,
-                                  backgroundSize: 'cover',
-                                }}
-                              />
-                              <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a]" />
-                            </div>
+                            Remove
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveEditTool('touchup');
-                              setIsManualMode(true);
-                            }}
-                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
-                                <Scissors className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold text-gray-900">Manual Touchup</div>
-                                <div className="text-[11px] text-gray-500 truncate">
-                                  Erase, restore, magic erase, edge smooth &amp; retouch
-                                </div>
-                              </div>
-                            </div>
-                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isManualMode) setIsManualMode(false);
-                              setActiveEditTool('clothes');
-                            }}
-                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
-                                <Shirt className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold text-gray-900">Clothes / Formal Suit</div>
-                                <div className="text-[11px] text-gray-500 truncate">
-                                  Suit gallery, custom PNG &amp; fit • {activeSuitName}
-                                </div>
-                              </div>
-                            </div>
-                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isManualMode) setIsManualMode(false);
-                              setActiveEditTool('adjust');
-                            }}
-                            className="w-full p-3.5 rounded-xl border border-gray-200 bg-white hover:border-[#e8501a] hover:bg-[#e8501a]/[0.03] transition-all text-left flex items-center justify-between gap-3 group shadow-xs"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 group-hover:bg-[#e8501a] group-hover:text-white transition-colors">
-                                <Sliders className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold text-gray-900">Adjust &amp; Brightness</div>
-                                <div className="text-[11px] text-gray-500 truncate">
-                                  Brightness ({brightness}%), contrast, clarity &amp; beauty
-                                </div>
-                              </div>
-                            </div>
-                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#e8501a] shrink-0" />
-                          </button>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Compact Switcher Tabs when an option is open */}
-                    {activeEditTool !== null && (
-                      <div className="grid grid-cols-4 gap-1 p-1 bg-gray-100 rounded-xl">
-                        {(
-                          [
-                            { id: 'background', label: 'BG', icon: Wand2 },
-                            { id: 'touchup', label: 'Touchup', icon: Scissors },
-                            { id: 'clothes', label: 'Clothes', icon: Shirt },
-                            { id: 'adjust', label: 'Adjust', icon: Sliders },
-                          ] as const
-                        ).map((tab) => {
-                          const Icon = tab.icon;
-                          const isActive = activeEditTool === tab.id;
-                          return (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => {
-                                if (tab.id === 'touchup' && activeEditTool === 'clothes' && processedSuit) {
-                                  setTouchupTarget('suit');
-                                  setShowSuitInTouchup(true);
-                                  if (touchupTool !== 'erase' && touchupTool !== 'restore') {
-                                    setTouchupTool('erase');
-                                    setBrushMode('erase');
-                                  }
-                                }
-                                setActiveEditTool(tab.id);
-                                setIsManualMode(tab.id === 'touchup');
-                              }}
-                              className={`py-2 px-1 rounded-lg text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all ${
-                                isActive
-                                  ? 'bg-white text-[#e8501a] shadow-xs'
-                                  : 'text-gray-600 hover:text-gray-900'
-                              }`}
-                            >
-                              <Icon className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate max-w-full">{tab.label}</span>
-                            </button>
-                          );
-                        })}
+                        )}
                       </div>
                     )}
+                  </div>
+                )}
 
-                    {/* Manual Touchup Workspace */}
+                {/* STEP 3: TOUCHUP BRUSH & TONE/CLARITY */}
+                {step === 'edit' && (activeEditTool === 'touchup' || activeEditTool === 'adjust') && (
+                  <div className="space-y-4">
+                    {/* Segmented Sub-Tab: Manual Brush vs Adjust & Clarity */}
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveEditTool('touchup');
+                          setIsManualMode(true);
+                        }}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          activeEditTool === 'touchup'
+                            ? 'bg-white text-[#EA580C] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        <span>Manual Brush</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsManualMode(false);
+                          setActiveEditTool('adjust');
+                        }}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          activeEditTool === 'adjust'
+                            ? 'bg-white text-[#EA580C] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>Tone &amp; Clarity</span>
+                      </button>
+                    </div>
+
+                    {/* Manual Touchup Brush Panel */}
                     {activeEditTool === 'touchup' && (
-                      <div className="pt-1 space-y-3 animate-in fade-in slide-in-from-top-2">
+                      <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                            <Scissors className="w-4 h-4" /> Manual Touchup
+                          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                            <Scissors className="w-3.5 h-3.5" /> Manual Touchup
                           </h3>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setShowTouchupChecker((v) => !v)}
-                              className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-colors flex items-center gap-1 ${
+                              className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors flex items-center gap-1 cursor-pointer ${
                                 showTouchupChecker
-                                  ? 'bg-[#e8501a] text-white border-[#e8501a]'
-                                  : 'bg-white text-gray-700 border-gray-200 hover:border-[#e8501a]'
+                                  ? 'bg-[#F97316] text-white border-[#F97316]'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:border-[#F97316]'
                               }`}
                               title="Toggle transparent grid to inspect edges and color leaks"
                             >
@@ -4192,7 +4386,7 @@ export default function PassportPhotoMaker() {
                               <button
                                 type="button"
                                 onClick={handleResetCutout}
-                                className="px-2 py-1 text-[10px] font-bold rounded-lg bg-white border border-gray-200 text-gray-700 hover:text-red-500 hover:border-red-200 transition-colors"
+                                className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
                                 title="Restore original photo before background removal"
                               >
                                 Reset
@@ -4203,9 +4397,9 @@ export default function PassportPhotoMaker() {
 
                         {/* Layer Selector when Formal Suit is applied */}
                         {processedSuit && (
-                          <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-200 space-y-2">
+                          <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                             <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-gray-500 uppercase">Touchup Target</span>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase">Touchup Target</span>
                               <div className="flex items-center gap-2">
                                 {suitMaskHistoryIndex > 0 && (
                                   <button
@@ -4214,7 +4408,7 @@ export default function PassportPhotoMaker() {
                                       clearSuitEraseMask();
                                       setTimeout(() => syncTouchupSuitOverlays(), 0);
                                     }}
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                    className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
                                   >
                                     Reset Suit
                                   </button>
@@ -4222,21 +4416,21 @@ export default function PassportPhotoMaker() {
                                 <button
                                   type="button"
                                   onClick={() => setShowSuitInTouchup((v) => !v)}
-                                  className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white border border-gray-200 text-gray-700 hover:border-[#e8501a] flex items-center gap-1"
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#F97316] flex items-center gap-1 cursor-pointer"
                                 >
-                                  {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#e8501a]" /> : <EyeOff className="w-3 h-3 text-gray-400" />}
+                                  {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#F97316]" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
                                   {showSuitInTouchup ? 'Suit On' : 'Suit Off'}
                                 </button>
                               </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-200/70 rounded-lg">
+                            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 rounded-lg">
                               <button
                                 type="button"
                                 onClick={() => setTouchupTarget('photo')}
-                                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all ${
+                                className={`py-1.5 px-2 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
                                   touchupTarget === 'photo'
-                                    ? 'bg-white text-gray-900 shadow-xs'
-                                    : 'text-gray-600 hover:text-gray-900'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >
                                 Photo / Neck
@@ -4251,10 +4445,10 @@ export default function PassportPhotoMaker() {
                                     setBrushMode('erase');
                                   }
                                 }}
-                                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all flex items-center justify-center gap-1 ${
+                                className={`py-1.5 px-2 text-[11px] font-semibold rounded-md transition-all flex items-center justify-center gap-1 cursor-pointer ${
                                   touchupTarget === 'suit'
-                                    ? 'bg-white text-[#e8501a] shadow-xs'
-                                    : 'text-gray-600 hover:text-gray-900'
+                                    ? 'bg-white text-[#EA580C] shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >
                                 <Shirt className="w-3 h-3" /> Suit Layer
@@ -4269,7 +4463,7 @@ export default function PassportPhotoMaker() {
                                     setTouchupTool('restore');
                                     setBrushMode('restore');
                                   }}
-                                  className="flex-1 py-1 px-2 bg-white border border-gray-200 hover:border-[#e8501a] text-gray-700 rounded-lg text-[10px] font-bold transition-colors flex items-center justify-center gap-1"
+                                  className="flex-1 py-1 px-2 bg-white border border-slate-200 hover:border-[#F97316] text-slate-700 rounded-lg text-[10px] font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                                   title="Paint back missing neck, chin, or hair from original photo"
                                 >
                                   <Paintbrush className="w-3 h-3 text-blue-600" /> Restore Neck
@@ -4280,7 +4474,7 @@ export default function PassportPhotoMaker() {
                                     setActiveEditTool('clothes');
                                     setIsManualMode(false);
                                   }}
-                                  className="py-1 px-2.5 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-lg text-[10px] font-bold transition-colors flex items-center justify-center gap-1"
+                                  className="py-1 px-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-lg text-[10px] font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                                   title="Finish suit erasing and preview composite"
                                 >
                                   <Check className="w-3 h-3" /> Done
@@ -4292,7 +4486,7 @@ export default function PassportPhotoMaker() {
 
                         {/* Dedicated Touchup Tools Grid */}
                         <div className="space-y-1.5">
-                          <span className="text-[10px] font-bold text-gray-500 uppercase block">Touchup Tools</span>
+                          <span className="text-[10px] font-bold text-slate-500 uppercase block">Touchup Tools</span>
                           <div className="grid grid-cols-3 gap-1.5">
                             {(
                               [
@@ -4318,20 +4512,20 @@ export default function PassportPhotoMaker() {
                                       setTouchupTarget('photo');
                                     }
                                   }}
-                                  className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1 ${
+                                  className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
                                     isActive
-                                      ? 'bg-[#e8501a]/10 border-[#e8501a] text-[#e8501a] shadow-xs'
-                                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+                                      ? 'bg-orange-50/70 border-[#F97316] text-[#EA580C] shadow-xs'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                                   }`}
                                   title={tool.desc}
                                 >
                                   <Icon className="w-4 h-4" />
-                                  <span className="text-[10px] font-bold leading-tight">{tool.label}</span>
+                                  <span className="text-[10px] font-semibold leading-tight">{tool.label}</span>
                                 </button>
                               );
                             })}
                           </div>
-                          <p className="text-[10px] text-gray-500 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-200/80 leading-snug">
+                          <p className="text-[10px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80 leading-snug">
                             {touchupTool === 'erase' && (touchupTarget === 'suit' ? 'Brush over suit collar/edges so hair or beard stays visible.' : 'Brush to erase unwanted background or stray shoulder edges.')}
                             {touchupTool === 'restore' && (touchupTarget === 'suit' ? 'Brush to bring back erased parts of the formal suit.' : 'Brush to bring back missing hair, ears, or original shirt areas.')}
                             {touchupTool === 'magic-erase' && 'Tap/click any leftover background spot or pocket to erase matching colour.'}
@@ -4343,11 +4537,11 @@ export default function PassportPhotoMaker() {
 
                         {/* Tool-Specific Sliders */}
                         {touchupTool === 'magic-erase' ? (
-                          <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-2.5">
+                          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
                             <div>
-                              <div className="flex justify-between text-xs font-bold text-gray-700 mb-1">
+                              <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
                                 <span>Colour Tolerance</span>
-                                <span className="text-[#e8501a] tabular-nums">{magicTolerance}</span>
+                                <span className="text-[#EA580C] tabular-nums">{magicTolerance}</span>
                               </div>
                               <input
                                 type="range"
@@ -4355,7 +4549,7 @@ export default function PassportPhotoMaker() {
                                 max="75"
                                 value={magicTolerance}
                                 onChange={(e) => setMagicTolerance(Number(e.target.value))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                             <div className="grid grid-cols-3 gap-1.5">
@@ -4368,10 +4562,10 @@ export default function PassportPhotoMaker() {
                                   key={p.val}
                                   type="button"
                                   onClick={() => setMagicTolerance(p.val)}
-                                  className={`py-1 px-1 text-[10px] font-bold rounded-lg border transition-all ${
+                                  className={`py-1 px-1 text-[10px] font-semibold rounded-lg border transition-all cursor-pointer ${
                                     magicTolerance === p.val
-                                      ? 'bg-[#e8501a] text-white border-[#e8501a]'
-                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                      ? 'bg-[#F97316] text-white border-[#F97316]'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
                                   {p.label}
@@ -4380,10 +4574,10 @@ export default function PassportPhotoMaker() {
                             </div>
                           </div>
                         ) : (
-                          <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+                          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                             {/* Visual Round Brush Preview + Size */}
-                            <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-gray-200 shadow-xs">
-                              <div className="w-11 h-11 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 relative overflow-hidden" title="Live Round Brush Preview">
+                            <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-slate-200 shadow-xs">
+                              <div className="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0 relative overflow-hidden" title="Live Round Brush Preview">
                                 <div
                                   className="rounded-full border-2 border-white shadow-sm ring-1 ring-black/40 transition-all duration-75 flex items-center justify-center"
                                   style={{
@@ -4405,9 +4599,9 @@ export default function PassportPhotoMaker() {
                                 </div>
                               </div>
                               <div className="flex-1 space-y-1">
-                                <div className="flex justify-between text-xs text-gray-700">
-                                  <span className="font-bold">Brush Size</span>
-                                  <span className="font-extrabold text-[#e8501a] tabular-nums">{brushSize}px</span>
+                                <div className="flex justify-between text-xs text-slate-700">
+                                  <span className="font-semibold">Brush Size</span>
+                                  <span className="font-bold text-[#EA580C] tabular-nums">{brushSize}px</span>
                                 </div>
                                 <input
                                   type="range"
@@ -4415,7 +4609,7 @@ export default function PassportPhotoMaker() {
                                   max="100"
                                   value={brushSize}
                                   onChange={(e) => setBrushSize(Number(e.target.value))}
-                                  className="w-full accent-[#e8501a] cursor-pointer"
+                                  className="w-full accent-[#F97316] cursor-pointer"
                                 />
                               </div>
                             </div>
@@ -4427,10 +4621,10 @@ export default function PassportPhotoMaker() {
                                   key={val}
                                   type="button"
                                   onClick={() => setBrushSize(val)}
-                                  className={`flex-1 py-1 px-1 text-[10px] font-bold rounded-lg border transition-all text-center ${
+                                  className={`flex-1 py-1 px-1 text-[10px] font-semibold rounded-lg border transition-all text-center cursor-pointer ${
                                     brushSize === val
-                                      ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-xs'
-                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                      ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
                                   {val}px
@@ -4441,9 +4635,9 @@ export default function PassportPhotoMaker() {
                             {/* Edge Softness for Erase/Restore on Photo */}
                             {(touchupTool === 'erase' || touchupTool === 'restore') && touchupTarget === 'photo' && (
                               <div>
-                                <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                                <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                   <span>Brush Softness (Feather)</span>
-                                  <span className="text-[#e8501a] tabular-nums">{brushSoftness}%</span>
+                                  <span className="text-[#EA580C] tabular-nums">{brushSoftness}%</span>
                                 </div>
                                 <input
                                   type="range"
@@ -4451,16 +4645,16 @@ export default function PassportPhotoMaker() {
                                   max="100"
                                   value={brushSoftness}
                                   onChange={(e) => setBrushSoftness(Number(e.target.value))}
-                                  className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                  className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                                 />
                               </div>
                             )}
 
                             {/* Strength / Opacity */}
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
-                                <span className="text-[#e8501a] tabular-nums">{brushOpacity}%</span>
+                                <span className="text-[#EA580C] tabular-nums">{brushOpacity}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4468,7 +4662,7 @@ export default function PassportPhotoMaker() {
                                 max="100"
                                 value={brushOpacity}
                                 onChange={(e) => setBrushOpacity(Number(e.target.value))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                           </div>
@@ -4476,151 +4670,99 @@ export default function PassportPhotoMaker() {
                       </div>
                     )}
 
-                    {/* Background */}
-                    {activeEditTool === 'background' && (
-                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
-                      <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
-                          <Wand2 className="w-4 h-4" /> Background
-                        </h3>
-                      </div>
-
-                      <div className="flex gap-2 mb-3">
-                        <button
-                          onClick={removeBackground}
-                          disabled={isProcessing}
-                          className="flex-1 py-2.5 px-2 bg-gray-900 text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-70 shadow-sm"
-                        >
-                          {isProcessing ? (
-                            <span>{statusText || 'Processing...'}</span>
-                          ) : (
-                            <>
-                              <Sparkles className="w-3.5 h-3.5" />
-                              AI Auto Remove
-                            </>
-                          )}
-                        </button>
-                        {bgRemovedImageSrc && (
-                          <button
-                            onClick={handleResetCutout}
-                            className="py-2.5 px-2.5 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
-                            title="Restore Original Photo"
-                          >
-                            <Undo className="w-3.5 h-3.5 text-gray-500" />
-                            Original
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveEditTool('touchup');
-                            setIsManualMode(true);
-                          }}
-                          className="py-2.5 px-2.5 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                          title="Open dedicated Manual Touchup tools"
-                        >
-                          <Scissors className="w-3.5 h-3.5" />
-                          Touchup
-                        </button>
-                      </div>
-                      
-                      <div className="grid grid-cols-5 gap-2">
-                        {COLORS.map(color => (
-                          <button
-                            key={color.name}
-                            onClick={() => setBgColor(color.value)}
-                            className={`h-10 rounded-xl border-2 transition-all flex items-center justify-center ${
-                              bgColor === color.value ? 'border-[#e8501a] scale-105 shadow-md' : 'border-gray-200 hover:border-gray-300'
-                            }`}
-                            style={{ background: color.value === 'transparent' ? 'repeating-conic-gradient(#e5e7eb 0% 25%, transparent 0% 50%) 50% / 8px 8px' : color.value }}
-                            title={color.name}
-                          >
-                            {bgColor === color.value && color.value !== '#ffffff' && color.value !== '#eeeeee' && color.value !== '#E6F0FF' && color.value !== 'transparent' && <Check className="w-4 h-4 text-white" />}
-                            {bgColor === color.value && (color.value === '#ffffff' || color.value === '#eeeeee' || color.value === '#E6F0FF' || color.value === 'transparent') && <Check className="w-4 h-4 text-gray-900" />}
-                          </button>
-                        ))}
-                        <div className={`relative h-10 rounded-xl border-2 overflow-hidden transition-all ${bgColor === 'custom' ? 'border-[#e8501a] scale-105 shadow-md' : 'border-gray-200 hover:border-gray-300'}`}>
-                          <input 
-                            type="color" 
-                            value={customColor} 
-                            onChange={(e) => { setCustomColor(e.target.value); setBgColor('custom'); }}
-                            className="absolute -top-2 -left-2 w-16 h-16 cursor-pointer"
-                            title="Custom Color"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (customBgImage) setBgColor('custom-image');
-                            else bgUploadInputRef.current?.click();
-                          }}
-                          className={`h-10 rounded-xl border-2 transition-all flex items-center justify-center overflow-hidden ${
-                            bgColor === 'custom-image' ? 'border-[#e8501a] scale-105 shadow-md' : 'border-dashed border-gray-300 hover:border-[#e8501a] bg-gray-50'
-                          }`}
-                          style={customBgImage ? { backgroundImage: `url(${customBgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                          title="Custom Background Image"
-                        >
-                          {!customBgImage && <Upload className="w-4 h-4 text-gray-600" />}
-                        </button>
-                      </div>
-
-                      <input
-                        ref={bgUploadInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = (ev) => {
-                            const src = ev.target?.result as string;
-                            const img = new Image();
-                            img.onload = () => {
-                              customBgImgRef.current = img;
-                              setCustomBgImage(src);
-                              setBgColor('custom-image');
-                            };
-                            img.src = src;
-                          };
-                          reader.readAsDataURL(file);
-                          e.target.value = '';
-                        }}
-                      />
-
-                      {bgColor === 'custom-image' && (
-                        <div className="mt-2.5 p-2.5 bg-gray-50 border border-gray-200 rounded-xl flex items-center justify-between gap-2">
+                    {/* Tone, Clarity & Beauty Adjustments Panel */}
+                    {activeEditTool === 'adjust' && (
+                      <div className="space-y-3.5">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                            <Sliders className="w-3.5 h-3.5" /> Tone &amp; Clarity
+                          </h3>
                           <button
                             type="button"
-                            onClick={() => bgUploadInputRef.current?.click()}
-                            className="text-xs font-bold text-gray-700 hover:text-[#e8501a] flex items-center gap-1.5"
+                            onClick={() => {
+                              setBrightness(100);
+                              setContrast(100);
+                              setSaturation(100);
+                              setSharpness(0);
+                              setSmoothness(0);
+                              setEdgeSoftness(0);
+                              setBeautyFace(0);
+                              setIsUltraHD(false);
+                              setBorderThickness(2);
+                            }}
+                            className="text-[11px] text-[#EA580C] font-semibold hover:underline cursor-pointer"
                           >
-                            <Upload className="w-3.5 h-3.5" /> {customBgImage ? 'Change BG Image' : 'Upload BG Image'}
+                            Reset
                           </button>
-                          {customBgImage && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCustomBgImage(null);
-                                customBgImgRef.current = null;
-                                setBgColor('transparent');
-                              }}
-                              className="text-[10px] font-bold text-red-500 hover:underline"
-                            >
-                              Remove
-                            </button>
-                          )}
                         </div>
-                      )}
-                    </div>
-                    )}
 
-                    {/* Formal Suit / Outfit */}
-                    {activeEditTool === 'clothes' && (
-                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
-                      <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
-                          <Shirt className="w-4 h-4" /> Formal Suit
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsUltraHD(true);
+                            setSharpness(40);
+                            setContrast(108);
+                            setSaturation(108);
+                            setBrightness(102);
+                            setEdgeSoftness(0);
+                            setBeautyFace(10);
+                          }}
+                          className="w-full py-2.5 px-3 bg-orange-50 hover:bg-orange-100/80 border border-[#F97316]/30 rounded-xl text-xs font-semibold text-[#EA580C] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Sparkles className="w-4 h-4" /> Auto HD Clarity &amp; De-Halo (1-Click)
+                        </button>
+
+                        <label className="flex items-center gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/80 transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={isUltraHD}
+                            onChange={(e) => setIsUltraHD(e.target.checked)}
+                            className="accent-[#F97316] w-4 h-4"
+                          />
+                          <span className="text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#F97316]" /> Ultra HD Studio Clarity
+                          </span>
+                        </label>
+
+                        <div className="space-y-3.5">
+                          {[
+                            { label: 'Brightness', val: brightness, set: setBrightness, min: 50, max: 150, unit: '%' },
+                            { label: 'Contrast', val: contrast, set: setContrast, min: 50, max: 150, unit: '%' },
+                            { label: 'Saturation', val: saturation, set: setSaturation, min: 0, max: 200, unit: '%' },
+                            { label: 'Photo Sharpness & Clarity', val: sharpness, set: setSharpness, min: 0, max: 100, unit: '' },
+                            { label: 'Skin Smoothing', val: smoothness, set: setSmoothness, min: 0, max: 100, unit: '' },
+                            { label: 'Edge Softness', val: edgeSoftness, set: setEdgeSoftness, min: 0, max: 100, unit: '' },
+                            { label: 'Beauty Face & Glow', val: beautyFace, set: setBeautyFace, min: 0, max: 100, unit: '' },
+                          ].map((adj) => (
+                            <div key={adj.label}>
+                              <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                                <span>{adj.label}</span>
+                                <span className="tabular-nums text-[#EA580C]">
+                                  {adj.val}{adj.unit}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={adj.min}
+                                max={adj.max}
+                                value={adj.val}
+                                onChange={(e) => adj.set(Number(e.target.value))}
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                    {/* STEP 4: FORMAL SUIT / OUTFIT */}
+                    {step === 'edit' && activeEditTool === 'clothes' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                          <Shirt className="w-3.5 h-3.5" /> Suit Gallery
                         </h3>
                         {selectedSuitId && (
                           <button
@@ -4629,7 +4771,7 @@ export default function PassportPhotoMaker() {
                               setSelectedSuitId(null);
                               setProcessedSuit(null);
                             }}
-                            className="text-[10px] text-red-500 font-bold hover:underline"
+                            className="text-[11px] text-red-600 font-semibold hover:underline cursor-pointer"
                           >
                             Remove Suit
                           </button>
@@ -4637,7 +4779,7 @@ export default function PassportPhotoMaker() {
                       </div>
 
                       {/* Category Tabs */}
-                      <div className="grid grid-cols-3 gap-1 p-1 bg-gray-100 rounded-xl mb-3">
+                      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
                         {(
                           [
                             { id: 'all', label: 'All' },
@@ -4649,10 +4791,10 @@ export default function PassportPhotoMaker() {
                             key={cat.id}
                             type="button"
                             onClick={() => setSuitCategory(cat.id)}
-                            className={`py-1.5 text-[11px] font-bold rounded-lg transition-all ${
+                            className={`py-1.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
                               suitCategory === cat.id
-                                ? 'bg-white text-[#e8501a] shadow-xs'
-                                : 'text-gray-600 hover:text-gray-900'
+                                ? 'bg-white text-[#EA580C] shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
                             {cat.label}
@@ -4669,14 +4811,14 @@ export default function PassportPhotoMaker() {
                             setSelectedSuitId(null);
                             setProcessedSuit(null);
                           }}
-                          className={`p-2 rounded-xl border-2 flex flex-col items-center justify-center gap-1 transition-all h-24 ${
+                          className={`p-2 rounded-xl border-2 flex flex-col items-center justify-center gap-1 transition-all h-24 cursor-pointer ${
                             selectedSuitId === null
-                              ? 'border-[#e8501a] bg-[#e8501a]/5 shadow-xs'
-                              : 'border-gray-200 hover:border-gray-300 bg-gray-50'
+                              ? 'border-[#F97316] bg-orange-50/50 shadow-xs'
+                              : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                           }`}
                         >
-                          <X className="w-5 h-5 text-gray-500" />
-                          <span className="text-[10px] font-bold text-gray-700">No Suit</span>
+                          <X className="w-5 h-5 text-slate-500" />
+                          <span className="text-[10px] font-semibold text-slate-700">No Suit</span>
                         </button>
 
                         {SUIT_CATALOG.filter((s) => suitCategory === 'all' || s.category === suitCategory).map((suit) => (
@@ -4687,10 +4829,10 @@ export default function PassportPhotoMaker() {
                               if (isManualMode) setIsManualMode(false);
                               setSelectedSuitId(suit.id);
                             }}
-                            className={`p-1.5 rounded-xl border-2 flex flex-col items-center justify-between transition-all h-24 overflow-hidden ${
+                            className={`p-1.5 rounded-xl border-2 flex flex-col items-center justify-between transition-all h-24 overflow-hidden cursor-pointer ${
                               selectedSuitId === suit.id
-                                ? 'border-[#e8501a] bg-[#e8501a]/5 shadow-xs'
-                                : 'border-gray-200 hover:border-gray-300 bg-gray-50'
+                                ? 'border-[#F97316] bg-orange-50/50 shadow-xs'
+                                : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                             }`}
                             title={`${suit.name} (${suit.subtitle})`}
                           >
@@ -4702,10 +4844,10 @@ export default function PassportPhotoMaker() {
                                   className="max-w-full max-h-full object-contain"
                                 />
                               ) : (
-                                <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                                <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
                               )}
                             </div>
-                            <span className="text-[9px] font-bold text-gray-800 leading-tight text-center truncate w-full">
+                            <span className="text-[9px] font-semibold text-slate-800 leading-tight text-center truncate w-full">
                               {suit.name}
                             </span>
                           </button>
@@ -4715,15 +4857,15 @@ export default function PassportPhotoMaker() {
                         <button
                           type="button"
                           onClick={() => suitUploadInputRef.current?.click()}
-                          className={`p-2 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 transition-all h-24 ${
+                          className={`p-2 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 transition-all h-24 cursor-pointer ${
                             selectedSuitId === 'custom'
-                              ? 'border-[#e8501a] bg-[#e8501a]/5'
-                              : 'border-gray-300 hover:border-[#e8501a] bg-gray-50'
+                              ? 'border-[#F97316] bg-orange-50/50'
+                              : 'border-slate-300 hover:border-[#F97316] bg-slate-50'
                           }`}
                           title="Upload custom transparent PNG suit"
                         >
-                          <Upload className="w-4 h-4 text-gray-600" />
-                          <span className="text-[10px] font-bold text-gray-700 text-center leading-tight">
+                          <Upload className="w-4 h-4 text-slate-600" />
+                          <span className="text-[10px] font-semibold text-slate-700 text-center leading-tight">
                             Custom PNG
                           </span>
                         </button>
@@ -4753,12 +4895,12 @@ export default function PassportPhotoMaker() {
 
                       {/* Full Precision Suit Adjustment Controls */}
                       {selectedSuitId && (
-                        <div className="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-3 animate-in fade-in slide-in-from-top-2">
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-gray-600 uppercase flex items-center gap-1">
-                              <Move className="w-3 h-3 text-[#e8501a]" /> Adjust Suit Fit
+                            <span className="text-[10px] font-bold text-slate-600 uppercase flex items-center gap-1">
+                              <Move className="w-3 h-3 text-[#F97316]" /> Adjust Suit Fit
                             </span>
-                            {isLoadingSuit && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8501a]" />}
+                            {isLoadingSuit && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F97316]" />}
                           </div>
 
                           {/* Quick Action Row */}
@@ -4766,7 +4908,7 @@ export default function PassportPhotoMaker() {
                             <button
                               type="button"
                               onClick={handleAutoFitSuit}
-                              className="py-1.5 px-1 bg-[#e8501a] text-white rounded-lg text-[10px] font-bold hover:bg-[#d04313] transition-colors flex items-center justify-center gap-1"
+                              className="py-1.5 px-1 bg-[#F97316] text-white rounded-lg text-[10px] font-semibold hover:bg-[#EA580C] transition-colors flex items-center justify-center gap-1 cursor-pointer"
                               title="Automatically align suit collar to neck and shoulders"
                             >
                               <Sparkles className="w-3 h-3" /> Auto
@@ -4774,10 +4916,10 @@ export default function PassportPhotoMaker() {
                             <button
                               type="button"
                               onClick={() => setSuitTransform((prev) => ({ ...prev, flipX: !prev.flipX }))}
-                              className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition-colors flex items-center justify-center gap-1 ${
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold border transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                                 suitTransform.flipX
-                                  ? 'bg-gray-900 text-white border-gray-900'
-                                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100'
+                                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                               }`}
                               title="Flip suit horizontally"
                             >
@@ -4786,10 +4928,10 @@ export default function PassportPhotoMaker() {
                             <button
                               type="button"
                               onClick={() => setShowSuitHandles((v) => !v)}
-                              className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition-colors flex items-center justify-center gap-1 ${
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold border transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                                 showSuitHandles
-                                  ? 'bg-white text-[#e8501a] border-[#e8501a]/40'
-                                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-100'
+                                  ? 'bg-white text-[#EA580C] border-[#F97316]/40'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                               }`}
                               title="Toggle interactive drag/resize handles on photo"
                             >
@@ -4798,7 +4940,7 @@ export default function PassportPhotoMaker() {
                             <button
                               type="button"
                               onClick={handleResetSuitAdjustments}
-                              className="py-1.5 px-1 bg-white text-gray-700 border border-gray-200 rounded-lg text-[10px] font-bold hover:bg-gray-100 transition-colors"
+                              className="py-1.5 px-1 bg-white text-slate-700 border border-slate-200 rounded-lg text-[10px] font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
                               title="Reset suit position and size"
                             >
                               Reset
@@ -4810,16 +4952,16 @@ export default function PassportPhotoMaker() {
                             <button
                               type="button"
                               onClick={() => openSuitEraseTouchup('erase')}
-                              className="flex-1 py-2 px-2.5 bg-white hover:bg-[#e8501a]/5 text-gray-900 hover:text-[#e8501a] border border-gray-200 hover:border-[#e8501a] rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                              className="flex-1 py-2 px-2.5 bg-white hover:bg-orange-50/60 text-slate-900 hover:text-[#EA580C] border border-slate-200 hover:border-[#F97316] rounded-lg text-[11px] font-semibold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                               title="Erase parts of the suit collar or edges so subject's neck shows cleanly"
                             >
-                              <Eraser className="w-3.5 h-3.5 text-[#e8501a]" /> Erase Suit (Show Neck)
+                              <Eraser className="w-3.5 h-3.5 text-[#F97316]" /> Erase Suit (Show Neck)
                             </button>
                             {suitMaskHistoryIndex > 0 && (
                               <button
                                 type="button"
                                 onClick={clearSuitEraseMask}
-                                className="py-2 px-2.5 bg-white text-red-600 border border-red-200 hover:bg-red-50 rounded-lg text-[10px] font-bold transition-colors shrink-0"
+                                className="py-2 px-2.5 bg-white text-red-600 border border-red-200 hover:bg-red-50 rounded-lg text-[10px] font-semibold transition-colors shrink-0 cursor-pointer"
                                 title="Restore all erased suit areas"
                               >
                                 Clear Mask
@@ -4828,13 +4970,13 @@ export default function PassportPhotoMaker() {
                           </div>
 
                           {/* Precision Nudge Pad */}
-                          <div className="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-gray-200">
-                            <span className="text-[10px] font-bold text-gray-500 uppercase">Fine Nudge</span>
+                          <div className="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-slate-200">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase">Fine Nudge</span>
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => nudgeSuit(-0.5, 0)}
-                                className="p-1 bg-gray-100 hover:bg-gray-200 rounded-md text-gray-700"
+                                className="p-1 bg-slate-100 hover:bg-slate-200 rounded-md text-slate-700 cursor-pointer"
                                 title="Move Left"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -4842,7 +4984,7 @@ export default function PassportPhotoMaker() {
                               <button
                                 type="button"
                                 onClick={() => nudgeSuit(0, -0.5)}
-                                className="p-1 bg-gray-100 hover:bg-gray-200 rounded-md text-gray-700"
+                                className="p-1 bg-slate-100 hover:bg-slate-200 rounded-md text-slate-700 cursor-pointer"
                                 title="Move Up"
                               >
                                 <ChevronUp className="w-3.5 h-3.5" />
@@ -4850,7 +4992,7 @@ export default function PassportPhotoMaker() {
                               <button
                                 type="button"
                                 onClick={() => setSuitTransform((prev) => ({ ...prev, x: 0 }))}
-                                className="px-1.5 py-1 bg-gray-100 hover:bg-gray-200 rounded-md text-[9px] font-bold text-gray-700"
+                                className="px-1.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-md text-[9px] font-bold text-slate-700 cursor-pointer"
                                 title="Center Horizontally"
                               >
                                 Ctr
@@ -4858,7 +5000,7 @@ export default function PassportPhotoMaker() {
                               <button
                                 type="button"
                                 onClick={() => nudgeSuit(0, 0.5)}
-                                className="p-1 bg-gray-100 hover:bg-gray-200 rounded-md text-gray-700"
+                                className="p-1 bg-slate-100 hover:bg-slate-200 rounded-md text-slate-700 cursor-pointer"
                                 title="Move Down"
                               >
                                 <ChevronDown className="w-3.5 h-3.5" />
@@ -4866,7 +5008,7 @@ export default function PassportPhotoMaker() {
                               <button
                                 type="button"
                                 onClick={() => nudgeSuit(0.5, 0)}
-                                className="p-1 bg-gray-100 hover:bg-gray-200 rounded-md text-gray-700"
+                                className="p-1 bg-slate-100 hover:bg-slate-200 rounded-md text-slate-700 cursor-pointer"
                                 title="Move Right"
                               >
                                 <ChevronRight className="w-3.5 h-3.5" />
@@ -4877,9 +5019,9 @@ export default function PassportPhotoMaker() {
                           {/* Position, Scale, Shoulder Width, Height, Rotation Sliders */}
                           <div className="space-y-2.5">
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Left / Right (X)</span>
-                                <span className="tabular-nums text-[#e8501a]">{suitTransform.x > 0 ? `+${suitTransform.x.toFixed(1)}` : suitTransform.x.toFixed(1)}%</span>
+                                <span className="tabular-nums text-[#EA580C]">{suitTransform.x > 0 ? `+${suitTransform.x.toFixed(1)}` : suitTransform.x.toFixed(1)}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4888,14 +5030,14 @@ export default function PassportPhotoMaker() {
                                 step="0.5"
                                 value={suitTransform.x}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, x: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
 
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Up / Down (Collar Y)</span>
-                                <span className="tabular-nums text-[#e8501a]">{suitTransform.y.toFixed(1)}%</span>
+                                <span className="tabular-nums text-[#EA580C]">{suitTransform.y.toFixed(1)}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4904,14 +5046,14 @@ export default function PassportPhotoMaker() {
                                 step="0.5"
                                 value={suitTransform.y}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, y: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
 
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Overall Size</span>
-                                <span className="tabular-nums text-[#e8501a]">{Math.round(suitTransform.scale * 100)}%</span>
+                                <span className="tabular-nums text-[#EA580C]">{Math.round(suitTransform.scale * 100)}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4920,14 +5062,14 @@ export default function PassportPhotoMaker() {
                                 step="0.01"
                                 value={suitTransform.scale}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, scale: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
 
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Shoulder Width</span>
-                                <span className="tabular-nums text-[#e8501a]">{Math.round(suitTransform.scaleX * 100)}%</span>
+                                <span className="tabular-nums text-[#EA580C]">{Math.round(suitTransform.scaleX * 100)}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4936,14 +5078,14 @@ export default function PassportPhotoMaker() {
                                 step="0.01"
                                 value={suitTransform.scaleX}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, scaleX: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
 
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Torso Height</span>
-                                <span className="tabular-nums text-[#e8501a]">{Math.round(suitTransform.scaleY * 100)}%</span>
+                                <span className="tabular-nums text-[#EA580C]">{Math.round(suitTransform.scaleY * 100)}%</span>
                               </div>
                               <input
                                 type="range"
@@ -4952,14 +5094,14 @@ export default function PassportPhotoMaker() {
                                 step="0.01"
                                 value={suitTransform.scaleY}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, scaleY: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
 
                             <div>
-                              <div className="flex justify-between text-[11px] font-bold text-gray-700 mb-0.5">
+                              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
                                 <span>Tilt / Rotation</span>
-                                <span className="tabular-nums text-[#e8501a]">{suitTransform.rotation > 0 ? `+${suitTransform.rotation}` : suitTransform.rotation}°</span>
+                                <span className="tabular-nums text-[#EA580C]">{suitTransform.rotation > 0 ? `+${suitTransform.rotation}` : suitTransform.rotation}°</span>
                               </div>
                               <input
                                 type="range"
@@ -4968,28 +5110,28 @@ export default function PassportPhotoMaker() {
                                 step="0.5"
                                 value={suitTransform.rotation}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, rotation: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                           </div>
 
                           {/* Clean Old Shoulders (when BG removed) */}
                           {bgRemovedImageSrc && (
-                            <div className="pt-2 border-t border-gray-200 space-y-2">
+                            <div className="pt-2 border-t border-slate-200 space-y-2">
                               <label className="flex items-center justify-between cursor-pointer">
-                                <span className="text-[11px] font-bold text-gray-700">Hide Old Shoulders</span>
+                                <span className="text-[11px] font-semibold text-slate-700">Hide Old Shoulders</span>
                                 <input
                                   type="checkbox"
                                   checked={suitTransform.hideOldClothes}
                                   onChange={(e) =>
                                     setSuitTransform((prev) => ({ ...prev, hideOldClothes: e.target.checked }))
                                   }
-                                  className="accent-[#e8501a] w-4 h-4"
+                                  className="accent-[#F97316] w-4 h-4"
                                 />
                               </label>
                               {suitTransform.hideOldClothes && (
                                 <div>
-                                  <div className="flex justify-between text-[10px] font-bold text-gray-600 mb-0.5">
+                                  <div className="flex justify-between text-[10px] font-semibold text-slate-600 mb-0.5">
                                     <span>Collar Trim Line</span>
                                     <span className="tabular-nums">{suitTransform.neckCutOffset > 0 ? `+${suitTransform.neckCutOffset}` : suitTransform.neckCutOffset}%</span>
                                   </div>
@@ -5002,7 +5144,7 @@ export default function PassportPhotoMaker() {
                                     onChange={(e) =>
                                       setSuitTransform((prev) => ({ ...prev, neckCutOffset: Number(e.target.value) }))
                                     }
-                                    className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                    className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                                   />
                                 </div>
                               )}
@@ -5010,10 +5152,10 @@ export default function PassportPhotoMaker() {
                           )}
 
                           {/* Suit Lighting Match */}
-                          <div className="pt-2 border-t border-gray-200 space-y-2">
-                            <span className="text-[10px] font-bold text-gray-500 uppercase block">Match Suit Lighting</span>
+                          <div className="pt-2 border-t border-slate-200 space-y-2">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase block">Match Suit Lighting</span>
                             <div>
-                              <div className="flex justify-between text-[10px] font-bold text-gray-600 mb-0.5">
+                              <div className="flex justify-between text-[10px] font-semibold text-slate-600 mb-0.5">
                                 <span>Brightness</span>
                                 <span className="tabular-nums">{suitTransform.brightness}%</span>
                               </div>
@@ -5023,11 +5165,11 @@ export default function PassportPhotoMaker() {
                                 max="140"
                                 value={suitTransform.brightness}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, brightness: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                             <div>
-                              <div className="flex justify-between text-[10px] font-bold text-gray-600 mb-0.5">
+                              <div className="flex justify-between text-[10px] font-semibold text-slate-600 mb-0.5">
                                 <span>Contrast</span>
                                 <span className="tabular-nums">{suitTransform.contrast}%</span>
                               </div>
@@ -5037,11 +5179,11 @@ export default function PassportPhotoMaker() {
                                 max="140"
                                 value={suitTransform.contrast}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, contrast: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                             <div>
-                              <div className="flex justify-between text-[10px] font-bold text-gray-600 mb-0.5">
+                              <div className="flex justify-between text-[10px] font-semibold text-slate-600 mb-0.5">
                                 <span>Saturation</span>
                                 <span className="tabular-nums">{suitTransform.saturation}%</span>
                               </div>
@@ -5051,12 +5193,12 @@ export default function PassportPhotoMaker() {
                                 max="150"
                                 value={suitTransform.saturation}
                                 onChange={(e) => setSuitTransform((prev) => ({ ...prev, saturation: Number(e.target.value) }))}
-                                className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                               />
                             </div>
                           </div>
 
-                          <p className="text-[10px] text-gray-500 leading-snug">
+                          <p className="text-[10px] text-slate-500 leading-snug">
                             Tip: Drag directly on the photo to move the suit, use corner handles to resize, side handles for shoulder width, or top handle to tilt.
                           </p>
                         </div>
@@ -5064,161 +5206,109 @@ export default function PassportPhotoMaker() {
                     </div>
                     )}
 
-                    {/* Adjustments */}
-                    {activeEditTool === 'adjust' && (
-                    <div className="pt-1 animate-in fade-in slide-in-from-top-2">
-                      <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
-                          <Sliders className="w-4 h-4" /> Adjustments
-                        </h3>
-                        <button onClick={() => { 
-                          setBrightness(100); 
-                          setContrast(100); 
-                          setSaturation(100); 
-                          setSharpness(0); 
-                          setSmoothness(0); 
-                          setEdgeSoftness(0);
-                          setBeautyFace(0);
-                          setIsUltraHD(false); 
-                          setBorderThickness(2);
-                        }} className="text-[10px] text-[#e8501a] font-bold hover:underline">Reset</button>
-                      </div>
-                      
-                      {/* 1-Click Auto Clarity & Edge Cleaner */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsUltraHD(true);
-                          setSharpness(40);
-                          setContrast(108);
-                          setSaturation(108);
-                          setBrightness(102);
-                          setEdgeSoftness(0);
-                          setBeautyFace(10);
-                        }}
-                        className="w-full py-2.5 px-3 mb-3 bg-gradient-to-r from-[#e8501a]/15 to-[#e8501a]/5 hover:from-[#e8501a]/25 hover:to-[#e8501a]/10 border border-[#e8501a]/30 rounded-xl text-xs font-bold text-[#e8501a] flex items-center justify-center gap-2 transition-all shadow-sm"
-                      >
-                        <Sparkles className="w-4 h-4 animate-pulse" /> Auto HD Clarity & De-Halo (1-Click)
-                      </button>
-
-                      <label className="flex items-center gap-2 p-3 bg-[#e8501a]/5 border border-[#e8501a]/20 rounded-xl cursor-pointer mb-4 hover:bg-[#e8501a]/10 transition-colors">
-                        <input type="checkbox" checked={isUltraHD} onChange={(e) => setIsUltraHD(e.target.checked)} className="accent-[#e8501a] w-4 h-4" />
-                        <span className="text-sm font-bold text-[#e8501a] flex items-center gap-1"><Sparkles className="w-4 h-4" /> Ultra HD Studio Clarity</span>
-                      </label>
-
-                      <div className="space-y-4">
-                        {[
-                          { label: 'Brightness', val: brightness, set: setBrightness, min: 50, max: 150, unit: '%' },
-                          { label: 'Contrast', val: contrast, set: setContrast, min: 50, max: 150, unit: '%' },
-                          { label: 'Saturation', val: saturation, set: setSaturation, min: 0, max: 200, unit: '%' },
-                          { label: 'Photo Sharpness & Clarity', val: sharpness, set: setSharpness, min: 0, max: 100, unit: '' },
-                          { label: 'Skin Smoothing', val: smoothness, set: setSmoothness, min: 0, max: 100, unit: '' },
-                          { label: 'Edge Softness', val: edgeSoftness, set: setEdgeSoftness, min: 0, max: 100, unit: '' },
-                          { label: 'Beauty Face & Glow', val: beautyFace, set: setBeautyFace, min: 0, max: 100, unit: '' }
-                        ].map(adj => (
-                          <div key={adj.label}>
-                            <div className="flex justify-between text-xs font-bold text-gray-700 mb-1">
-                              <span>{adj.label}</span>
-                              <span>{adj.val}{adj.unit}</span>
-                            </div>
-                            <input 
-                              type="range" 
-                              min={adj.min} 
-                              max={adj.max} 
-                              value={adj.val} 
-                              onChange={(e) => adj.set(Number(e.target.value))}
-                              className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    )}
-                  </div>
-                )}
-
-                {/* STEP 3: PRINT */}
+                {/* STEP 5: PRINT & EXPORT */}
                 {step === 'print' && (
-                  <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
+                  <div className="space-y-5">
                     <div>
-                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                        <Layout className="w-4 h-4" /> Paper Size
+                      <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                        <Layout className="w-3.5 h-3.5" /> Paper Sheet Size
                       </h3>
                       <div className="grid grid-cols-2 gap-2">
-                        {PAPER_SIZES.map(paper => (
+                        {PAPER_SIZES.map((paper) => (
                           <button
                             key={paper.id}
+                            type="button"
                             onClick={() => {
                               setPaperSize(paper);
                               setPrintError(null);
                               setPrintNotice(null);
                             }}
-                            className={`p-3 rounded-xl border text-left transition-all ${
-                              paperSize.id === paper.id ? 'border-[#e8501a] bg-[#e8501a]/5 ring-1 ring-[#e8501a]' : 'border-gray-200 hover:border-gray-300'
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                              paperSize.id === paper.id
+                                ? 'border-[#F97316] bg-orange-50/50 ring-1 ring-[#F97316]'
+                                : 'border-slate-200 hover:border-slate-300 bg-white'
                             }`}
                           >
-                            <div className="font-bold text-xs text-gray-800">{paper.name}</div>
+                            <div className="font-semibold text-xs text-slate-900">{paper.name}</div>
                           </button>
                         ))}
                       </div>
-                      
+
                       {paperSize.id === 'custom' && (
-                        <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                        <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                           <div>
-                            <label className="text-[10px] font-bold text-gray-500 uppercase">Width (mm)</label>
-                            <input type="number" min="20" value={customPaper.width} onChange={e => { setPrintError(null); setCustomPaper({...customPaper, width: Math.max(10, Number(e.target.value))}); }} className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]" />
+                            <label className="text-[10px] font-bold text-slate-500 uppercase">Width (mm)</label>
+                            <input
+                              type="number"
+                              min="20"
+                              value={customPaper.width}
+                              onChange={(e) => {
+                                setPrintError(null);
+                                setCustomPaper({ ...customPaper, width: Math.max(10, Number(e.target.value)) });
+                              }}
+                              className="w-full p-2 mt-1 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:border-[#F97316]"
+                            />
                           </div>
                           <div>
-                            <label className="text-[10px] font-bold text-gray-500 uppercase">Height (mm)</label>
-                            <input type="number" min="20" value={customPaper.height} onChange={e => { setPrintError(null); setCustomPaper({...customPaper, height: Math.max(10, Number(e.target.value))}); }} className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]" />
+                            <label className="text-[10px] font-bold text-slate-500 uppercase">Height (mm)</label>
+                            <input
+                              type="number"
+                              min="20"
+                              value={customPaper.height}
+                              onChange={(e) => {
+                                setPrintError(null);
+                                setCustomPaper({ ...customPaper, height: Math.max(10, Number(e.target.value)) });
+                              }}
+                              className="w-full p-2 mt-1 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:border-[#F97316]"
+                            />
                           </div>
                         </div>
                       )}
 
                       {paperSize.id === 'custom-grid' && (
-                        <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                        <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                           <div>
-                            <label className="text-[10px] font-bold text-gray-500 uppercase">Photos per Row</label>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase">Photos per Row</label>
                             <input
                               type="number"
                               min="0"
                               max="20"
                               value={customGrid.cols}
-                              onChange={e => {
+                              onChange={(e) => {
                                 setPrintError(null);
                                 const raw = e.target.value;
                                 if (raw === '') {
-                                  setCustomGrid(prev => ({ ...prev, cols: 0 }));
+                                  setCustomGrid((prev) => ({ ...prev, cols: 0 }));
                                   return;
                                 }
                                 const parsed = Number(raw);
                                 if (!Number.isNaN(parsed)) {
-                                  setCustomGrid(prev => ({ ...prev, cols: Math.max(0, Math.min(20, Math.floor(parsed))) }));
+                                  setCustomGrid((prev) => ({ ...prev, cols: Math.max(0, Math.min(20, Math.floor(parsed))) }));
                                 }
                               }}
-                              className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]"
+                              className="w-full p-2 mt-1 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:border-[#F97316]"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] font-bold text-gray-500 uppercase">Number of Rows</label>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase">Number of Rows</label>
                             <input
                               type="number"
                               min="0"
                               max="20"
                               value={customGrid.rows}
-                              onChange={e => {
+                              onChange={(e) => {
                                 setPrintError(null);
                                 const raw = e.target.value;
                                 if (raw === '') {
-                                  setCustomGrid(prev => ({ ...prev, rows: 0 }));
+                                  setCustomGrid((prev) => ({ ...prev, rows: 0 }));
                                   return;
                                 }
                                 const parsed = Number(raw);
                                 if (!Number.isNaN(parsed)) {
-                                  setCustomGrid(prev => ({ ...prev, rows: Math.max(0, Math.min(20, Math.floor(parsed))) }));
+                                  setCustomGrid((prev) => ({ ...prev, rows: Math.max(0, Math.min(20, Math.floor(parsed))) }));
                                 }
                               }}
-                              className="w-full p-2 mt-1 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-[#e8501a]"
+                              className="w-full p-2 mt-1 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:border-[#F97316]"
                             />
                           </div>
                         </div>
@@ -5227,17 +5317,17 @@ export default function PassportPhotoMaker() {
                       {(() => {
                         const layout = computePrintLayout();
                         return (
-                          <div className="mt-3 p-3 bg-orange-50/70 border border-orange-200/80 rounded-xl space-y-1">
-                            <div className="flex justify-between text-[11px] font-bold text-gray-800">
+                          <div className="mt-3 p-3 bg-orange-50/60 border border-[#F97316]/25 rounded-xl space-y-1">
+                            <div className="flex justify-between text-[11px] font-semibold text-slate-800">
                               <span>Sheet: {layout.isSingle ? 'A4 Print / Exact Photo' : `${layout.sheetWidthMm} × ${layout.sheetHeightMm} mm`}</span>
-                              <span className="text-[#e8501a]">
+                              <span className="text-[#EA580C]">
                                 {layout.photoCount} {layout.photoCount === 1 ? 'photo' : 'photos'} • Top-Aligned
                               </span>
                             </div>
-                            <div className="text-[11px] text-gray-600 font-medium">
-                              Photo Size: <strong className="text-gray-800">{layout.photoWidthMm.toFixed(1)} × {layout.photoHeightMm.toFixed(1)} mm</strong> ({dpi} DPI)
+                            <div className="text-[11px] text-slate-600 font-medium">
+                              Photo Size: <strong className="text-slate-900">{layout.photoWidthMm.toFixed(1)} × {layout.photoHeightMm.toFixed(1)} mm</strong> ({dpi} DPI)
                             </div>
-                            <p className="text-[10px] text-gray-600 leading-snug pt-1 border-t border-orange-200/60">
+                            <p className="text-[10px] text-slate-600 leading-snug pt-1 border-t border-[#F97316]/20">
                               Print Tip: Select <strong>Actual Size / 100%</strong> in printer settings (turn OFF &ldquo;Fit to Page&rdquo;) for true passport size.
                             </p>
                           </div>
@@ -5245,7 +5335,7 @@ export default function PassportPhotoMaker() {
                       })()}
 
                       {printError && (
-                        <div className="mt-3 p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-600">
+                        <div className="mt-3 p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-600">
                           {printError}
                         </div>
                       )}
@@ -5257,22 +5347,22 @@ export default function PassportPhotoMaker() {
                       )}
                     </div>
 
-                    <div className="pt-4 border-t border-gray-100 space-y-3">
-                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Options</h3>
-                      
-                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-                        <div className="flex justify-between text-sm font-bold text-gray-700">
+                    <div className="pt-4 border-t border-slate-100 space-y-3">
+                      <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">Print Options</h3>
+
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div className="flex justify-between text-xs font-semibold text-slate-700">
                           <span>Print Resolution (DPI)</span>
-                          <span className="text-[#e8501a] tabular-nums">{dpi} DPI</span>
+                          <span className="text-[#EA580C] tabular-nums">{dpi} DPI</span>
                         </div>
-                        <input 
-                          type="range" 
-                          min="150" 
-                          max="600" 
+                        <input
+                          type="range"
+                          min="150"
+                          max="600"
                           step="1"
-                          value={dpi} 
+                          value={dpi}
                           onChange={(e) => setDpi(Number(e.target.value))}
-                          className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                         />
                         <div className="grid grid-cols-4 gap-1.5 pt-0.5">
                           {[150, 300, 450, 600].map((presetDpi) => (
@@ -5280,10 +5370,10 @@ export default function PassportPhotoMaker() {
                               key={presetDpi}
                               type="button"
                               onClick={() => setDpi(presetDpi)}
-                              className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all ${
+                              className={`py-1 px-1.5 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer ${
                                 dpi === presetDpi
-                                  ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-xs'
-                                  : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                  ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                               }`}
                             >
                               {presetDpi} DPI
@@ -5292,17 +5382,22 @@ export default function PassportPhotoMaker() {
                         </div>
                       </div>
 
-                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                         <label className="flex items-center justify-between cursor-pointer">
-                          <span className="text-sm font-bold text-gray-700">Add Photo Border</span>
-                          <input type="checkbox" checked={hasBorder} onChange={(e) => setHasBorder(e.target.checked)} className="accent-[#e8501a] w-4 h-4" />
+                          <span className="text-xs font-semibold text-slate-700">Add Photo Border</span>
+                          <input
+                            type="checkbox"
+                            checked={hasBorder}
+                            onChange={(e) => setHasBorder(e.target.checked)}
+                            className="accent-[#F97316] w-4 h-4"
+                          />
                         </label>
-                        
+
                         {hasBorder && (
-                          <div className="pt-2 border-t border-gray-200 space-y-2">
-                            <div className="flex justify-between text-xs font-bold text-gray-700">
+                          <div className="pt-2 border-t border-slate-200 space-y-2">
+                            <div className="flex justify-between text-xs font-semibold text-slate-700">
                               <span>Border Thickness</span>
-                              <span className="text-[#e8501a] font-bold">{borderThickness}px ({borderThickness === 2 ? 'Standard' : borderThickness === 1 ? 'Thin' : 'Custom'})</span>
+                              <span className="text-[#EA580C]">{borderThickness}px ({borderThickness === 2 ? 'Standard' : borderThickness === 1 ? 'Thin' : 'Custom'})</span>
                             </div>
                             <div className="grid grid-cols-4 gap-1.5">
                               {[
@@ -5315,10 +5410,10 @@ export default function PassportPhotoMaker() {
                                   key={item.val}
                                   type="button"
                                   onClick={() => setBorderThickness(item.val)}
-                                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all ${
+                                  className={`py-1 px-1.5 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer ${
                                     borderThickness === item.val
-                                      ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-xs'
-                                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                                      ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
                                   {item.label}
@@ -5328,275 +5423,340 @@ export default function PassportPhotoMaker() {
                           </div>
                         )}
                       </div>
-                      <label className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
-                        <span className="text-sm font-bold text-gray-700">Show Cut Lines</span>
-                        <input type="checkbox" checked={hasCutLines} onChange={(e) => setHasCutLines(e.target.checked)} className="accent-[#e8501a] w-4 h-4" />
+
+                      <label className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/80 transition-colors">
+                        <span className="text-xs font-semibold text-slate-700">Show Cut Lines</span>
+                        <input
+                          type="checkbox"
+                          checked={hasCutLines}
+                          onChange={(e) => setHasCutLines(e.target.checked)}
+                          className="accent-[#F97316] w-4 h-4"
+                        />
                       </label>
-                      <div className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl transition-colors">
-                        <span className="text-sm font-bold text-gray-700">Photo Orientation</span>
-                        <select 
-                          value={printOrientation} 
+
+                      <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span className="text-xs font-semibold text-slate-700">Photo Orientation</span>
+                        <select
+                          value={printOrientation}
                           onChange={(e) => {
                             setPrintOrientation(e.target.value as 'vertical' | 'horizontal');
                           }}
-                          className="bg-white border border-gray-300 text-gray-700 text-sm rounded-lg focus:ring-[#e8501a] focus:border-[#e8501a] block p-2"
+                          className="bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg focus:ring-[#F97316] focus:border-[#F97316] px-2.5 py-1.5"
                         >
                           <option value="vertical">Vertical</option>
                           <option value="horizontal">Horizontal</option>
                         </select>
                       </div>
                     </div>
+
+                    {/* Direct Print / Export Actions inside Step 5 */}
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handlePrintSheet}
+                          disabled={!finalImageSrc || !printImageElement}
+                          className="py-2.5 px-3 bg-[#0F172A] hover:bg-slate-800 text-white rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                          title="Print sheet at exact millimeter size"
+                        >
+                          <Printer className="w-3.5 h-3.5" /> Print Sheet
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadPdf}
+                          disabled={!finalImageSrc || !printImageElement}
+                          className="py-2.5 px-3 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                          title="Download exact-size printable PDF"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#F97316]" /> Download PDF
+                        </button>
+                      </div>
+                      {paperSize.id !== 'single' && (
+                        <button
+                          type="button"
+                          onClick={handleDownloadSinglePhoto}
+                          disabled={!finalImageSrc || !printImageElement}
+                          className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                          title="Download single passport photo (with exact DPI)"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Download Single Photo PNG
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Bottom Action Bar */}
-              <div className="px-2.5 py-2 sm:p-4 bg-white border-t border-gray-200 flex justify-between items-center gap-1.5 shrink-0">
-                <button 
+              {/* Controls Card Footer Navigation */}
+              <div className="px-4 py-3 bg-white border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
                   onClick={() => {
-                    if (step === 'crop') onReset();
-                    else if (step === 'edit') {
+                    if (activeStudioStep === 1) {
+                      onReset();
+                    } else if (activeStudioStep === 2) {
                       if (isManualMode) setIsManualMode(false);
+                      setZoom(1);
                       setStep('crop');
-                    } else if (step === 'print') {
-                      setIsManualMode(activeEditTool === 'touchup');
+                    } else if (activeStudioStep === 3) {
+                      setIsManualMode(false);
+                      setActiveEditTool('background');
+                    } else if (activeStudioStep === 4) {
+                      setActiveEditTool('touchup');
+                      setIsManualMode(true);
+                    } else {
+                      setIsManualMode(false);
+                      setZoom(1);
+                      setActiveEditTool('clothes');
                       setStep('edit');
                     }
                   }}
-                  className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl font-bold text-xs sm:text-sm text-gray-600 hover:bg-gray-100 transition-colors shrink-0"
+                  className="px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0"
                 >
-                  {step === 'crop' ? 'Cancel' : 'Back'}
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{activeStudioStep === 1 ? 'Cancel' : 'Back'}</span>
                 </button>
-                
-                {step === 'crop' && (
-                  <button 
-                    onClick={handleCropComplete}
+
+                {activeStudioStep === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleCropComplete(2)}
                     disabled={!completedCrop?.width || !completedCrop?.height}
-                    className="px-4 py-1.5 sm:px-6 sm:py-2 bg-[#e8501a] text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-[#d04313] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-5 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 shadow-xs cursor-pointer"
                   >
-                    Next <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span>Next: Background</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
-                {step === 'edit' && (
-                  <div className="flex items-center gap-1.5 sm:gap-2">
-                    <button 
+
+                {activeStudioStep === 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveEditTool('touchup');
+                      setIsManualMode(true);
+                    }}
+                    disabled={isProcessing}
+                    className="px-5 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 shadow-xs cursor-pointer"
+                  >
+                    <span>Next: Touchup</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {activeStudioStep === 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsManualMode(false);
+                      setActiveEditTool('clothes');
+                    }}
+                    disabled={isProcessing}
+                    className="px-5 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 shadow-xs cursor-pointer"
+                  >
+                    <span>Next: Suit</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {activeStudioStep === 4 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
                       onClick={handleDownloadSinglePhoto}
-                      className="px-2.5 py-1.5 sm:px-4 sm:py-2 bg-gray-100 text-gray-800 rounded-xl font-bold text-xs sm:text-sm hover:bg-gray-200 transition-colors flex items-center gap-1 sm:gap-2"
+                      disabled={isProcessing}
+                      className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                       title="Download single photo directly"
                     >
-                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Single
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Single</span>
                     </button>
-                    <button 
+                    <button
+                      type="button"
                       onClick={() => {
-                        if (isManualMode) setIsManualMode(false);
+                        setIsManualMode(false);
                         setZoom(1);
                         setStep('print');
                       }}
                       disabled={isProcessing}
-                      className="px-4 py-1.5 sm:px-6 sm:py-2 bg-[#e8501a] text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-[#d04313] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                      className="px-4 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 shadow-xs cursor-pointer"
                     >
-                      Next <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      <span>Next: Print</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}
-                {step === 'print' && (
-                  <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
-                    {paperSize.id !== 'single' && (
-                      <button 
-                        onClick={handleDownloadSinglePhoto}
-                        disabled={!finalImageSrc || !printImageElement}
-                        className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-gray-100 text-gray-800 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
-                        title="Download single passport photo (with exact DPI)"
-                      >
-                        <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Single
-                      </button>
-                    )}
-                    <button
-                      onClick={handlePrintSheet}
-                      disabled={!finalImageSrc || !printImageElement}
-                      className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-[#e8501a] text-white rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-[#d04313] transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
-                      title="Print sheet at exact millimeter size"
-                    >
-                      <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Print
-                    </button>
-                    <button
-                      onClick={handleDownloadPdf}
-                      disabled={!finalImageSrc || !printImageElement}
-                      className="px-2 py-1.5 sm:px-2.5 sm:py-2 bg-gray-100 text-gray-800 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-200 transition-colors flex items-center gap-1 disabled:opacity-50"
-                      title="Download exact-size printable PDF"
-                    >
-                      <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> PDF
-                    </button>
-                    <button 
-                      onClick={handleDownload}
-                      disabled={!finalImageSrc || !printImageElement}
-                      className="px-2.5 py-1.5 sm:px-3 sm:py-2 bg-gray-900 text-white rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs hover:bg-gray-800 transition-colors flex items-center gap-1 shadow-lg shadow-gray-900/20 disabled:opacity-50"
-                      title={paperSize.id === 'single' ? 'Download single PNG' : 'Download sheet JPG with physical DPI metadata'}
-                    >
-                      <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {paperSize.id === 'single' ? 'Download' : 'JPG'}
-                    </button>
-                  </div>
+
+                {activeStudioStep === 5 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleDownload();
+                      setEditorState('AFTER');
+                    }}
+                    disabled={!finalImageSrc || !printImageElement}
+                    className="px-5 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+                    title={paperSize.id === 'single' ? 'Download single PNG' : 'Download sheet JPG with physical DPI metadata'}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{paperSize.id === 'single' ? 'Download PNG' : 'Download Sheet JPG'}</span>
+                  </button>
                 )}
               </div>
             </aside>
 
-            {/* --- MAIN PREVIEW AREA --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-[46vh] min-h-[290px] max-h-[430px] sm:h-[52vh] sm:max-h-[520px] lg:h-full lg:max-h-none overflow-hidden order-1 lg:order-1">
+            {/* --- RIGHT COLUMN: STUDIO PREVIEW CARD --- */}
+            <main className="lg:col-span-7 order-1 lg:order-2 bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
               
-              {/* Top Toolbar (Zoom + Suit Quick Actions + Responsive Close Button) */}
-              <div className="w-full px-1.5 sm:px-4 pt-1.5 pb-0.5 sm:pt-2 sm:pb-1 flex items-start justify-center gap-1 sm:gap-1.5 shrink-0 z-20 relative">
-                <div className="flex-1 min-w-0 flex justify-center lg:px-12">
-                  <div className="max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 sm:gap-x-3 sm:gap-y-2 bg-white/95 backdrop-blur-sm px-2 py-1 sm:px-4 sm:py-2 rounded-xl sm:rounded-full shadow-md border border-gray-200">
-                    <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                      <button 
-                        type="button"
-                        onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))} 
-                        disabled={zoom <= 0.31}
-                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
-                        title="Zoom Out (-)"
-                        aria-label="Zoom Out"
-                      >
-                        <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </button>
-                      
-                      <input 
-                        type="range" 
-                        min="0.3" 
-                        max="4" 
-                        step="0.05" 
-                        value={zoom} 
-                        onChange={(e) => applyZoom(parseFloat(e.target.value))}
-                        className="w-24 sm:w-36 h-6 sm:h-5 bg-transparent rounded-lg appearance-none cursor-pointer accent-[#e8501a] touch-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-lg [&::-webkit-slider-runnable-track]:bg-gray-200 [&::-webkit-slider-thumb]:-mt-1"
-                        aria-label="Zoom Level"
-                      />
+              {/* Top Preview Controls Bar (Zoom + Contextual Actions) */}
+              <div className="pb-3 mb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 border border-slate-200/80 px-2 py-1 rounded-xl shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))}
+                      disabled={zoom <= 0.31}
+                      className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-slate-200/70 rounded-lg text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
+                      title="Zoom Out (-)"
+                      aria-label="Zoom Out"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
 
-                      <button 
-                        type="button"
-                        onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))} 
-                        disabled={zoom >= 3.99}
-                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-700 transition-colors disabled:opacity-35 touch-manipulation"
-                        title="Zoom In (+)"
-                        aria-label="Zoom In"
-                      >
-                        <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </button>
-                      
-                      <div className="w-px h-3.5 bg-gray-300 mx-0.5 sm:mx-1" />
-                      
+                    <input
+                      type="range"
+                      min="0.3"
+                      max="4"
+                      step="0.05"
+                      value={zoom}
+                      onChange={(e) => applyZoom(parseFloat(e.target.value))}
+                      className="w-20 sm:w-32 h-5 bg-transparent rounded-lg appearance-none cursor-pointer accent-[#F97316] touch-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-lg [&::-webkit-slider-runnable-track]:bg-slate-200 [&::-webkit-slider-thumb]:-mt-1"
+                      aria-label="Zoom Level"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))}
+                      disabled={zoom >= 3.99}
+                      className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-slate-200/70 rounded-lg text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
+                      title="Zoom In (+)"
+                      aria-label="Zoom In"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
+
+                    <div className="w-px h-3.5 bg-slate-300 mx-0.5" />
+
+                    <button
+                      type="button"
+                      onClick={() => applyZoom(1)}
+                      className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md hover:bg-slate-200/70 text-slate-700 tabular-nums transition-colors touch-manipulation cursor-pointer"
+                      title="Click to reset zoom to 100% Fit (Ctrl+Scroll or 2-finger pinch also works)"
+                    >
+                      {Math.round(zoom * 100)}%
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => applyZoom(1)}
+                      className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-slate-200/70 rounded-lg text-slate-600 transition-colors touch-manipulation cursor-pointer"
+                      title="Fit Preview (100%)"
+                      aria-label="Fit Preview"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {step === 'crop' && imageSrc && !isPreparingImage && (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => applyZoom(1)}
-                        className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded-md hover:bg-gray-100 text-gray-700 tabular-nums transition-colors touch-manipulation"
-                        title="Click to reset zoom to 100% Fit (Ctrl+Scroll or 2-finger pinch also works)"
+                        disabled={isAutoAligning}
+                        onClick={() => void handleAutoAlignAndCrop()}
+                        className="px-2.5 py-1.5 bg-orange-50 hover:bg-orange-100 disabled:opacity-50 text-[#EA580C] border border-[#F97316]/25 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                        title="Auto align eye tilt and frame passport crop"
                       >
-                        {Math.round(zoom * 100)}%
+                        {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                        <span>Auto Align</span>
                       </button>
-                      
-                      <button 
-                        type="button"
-                        onClick={() => applyZoom(1)} 
-                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:bg-gray-100 rounded-full text-gray-600 transition-colors touch-manipulation" 
-                        title="Fit Preview (100%)"
-                        aria-label="Fit Preview"
-                      >
-                        <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </button>
-                    </div>
-
-                    {step === 'crop' && imageSrc && !isPreparingImage && (
-                      <div className="flex items-center gap-1.5 border-l border-gray-300 pl-2 sm:pl-3">
-                        <button
-                          type="button"
-                          disabled={isAutoAligning}
-                          onClick={() => void handleAutoAlignAndCrop()}
-                          className="px-2.5 py-1 bg-[#e8501a]/10 hover:bg-[#e8501a]/20 disabled:opacity-50 text-[#e8501a] rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
-                          title="Auto align eye tilt and frame passport crop"
-                        >
-                          {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                          Auto Align
-                        </button>
-                        {Math.abs(alignAngle) >= 0.25 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAlignStatus(null);
-                              void applyTiltAngle(0);
-                            }}
-                            className="p-1 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
-                            title="Reset tilt to 0°"
-                            aria-label="Reset Tilt"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {step === 'edit' && selectedSuitId && !isManualMode && (
-                      <div className="basis-full sm:basis-auto flex items-center justify-center gap-1.5 pt-1 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
-                        <button
-                          type="button"
-                          onClick={handleAutoFitSuit}
-                          className="px-2 py-0.5 sm:px-2.5 sm:py-1 bg-[#e8501a]/10 hover:bg-[#e8501a]/20 text-[#e8501a] rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
-                          title="Auto-align suit to neck and shoulders"
-                        >
-                          <Sparkles className="w-3 h-3" /> Auto-Fit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openSuitEraseTouchup('erase')}
-                          className="px-2 py-0.5 sm:px-2.5 sm:py-1 bg-gray-100 hover:bg-[#e8501a]/15 hover:text-[#e8501a] text-gray-800 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
-                          title="Erase suit collar/edges while keeping subject neck visible"
-                        >
-                          <Eraser className="w-3 h-3" /> Erase Suit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowSuitHandles((v) => !v)}
-                          className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                            showSuitHandles
-                              ? 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                              : 'bg-[#e8501a] hover:bg-[#d04313] text-white shadow-xs'
-                          }`}
-                          title="Show or hide suit adjustment handles"
-                        >
-                          {showSuitHandles ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                          {showSuitHandles ? 'Hide Box' : 'Show Box'}
-                        </button>
-                      </div>
-                    )}
-                    {step === 'edit' && isManualMode && touchupTarget === 'suit' && processedSuit && (
-                      <div className="basis-full sm:basis-auto flex items-center justify-center gap-1.5 pt-1 border-t border-gray-200/80 sm:border-t-0 sm:pt-0 sm:border-l sm:border-gray-300 sm:pl-3">
-                        <span className="px-2 py-0.5 bg-[#e8501a]/10 text-[#e8501a] rounded-full text-[10px] font-bold whitespace-nowrap">
-                          Suit Erase Mode (Neck Protected)
-                        </span>
+                      {Math.abs(alignAngle) >= 0.25 && (
                         <button
                           type="button"
                           onClick={() => {
-                            setActiveEditTool('clothes');
-                            setIsManualMode(false);
+                            setAlignStatus(null);
+                            void applyTiltAngle(0);
                           }}
-                          className="px-2 py-0.5 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-full text-[10px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+                          className="p-1.5 hover:bg-slate-100 rounded-lg border border-slate-200 text-slate-600 transition-colors cursor-pointer"
+                          title="Reset tilt to 0°"
+                          aria-label="Reset Tilt"
                         >
-                          <Check className="w-3 h-3" /> Done
+                          <RotateCcw className="w-3 h-3" />
                         </button>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
+
+                  {step === 'edit' && selectedSuitId && !isManualMode && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleAutoFitSuit}
+                        className="px-2.5 py-1.5 bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-[#F97316]/25 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                        title="Auto-align suit to neck and shoulders"
+                      >
+                        <Sparkles className="w-3 h-3" /> Auto-Fit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openSuitEraseTouchup('erase')}
+                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-orange-50 hover:text-[#EA580C] text-slate-800 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                        title="Erase suit collar/edges while keeping subject neck visible"
+                      >
+                        <Eraser className="w-3 h-3" /> Erase Suit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSuitHandles((v) => !v)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                          showSuitHandles
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            : 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-xs'
+                        }`}
+                        title="Show or hide suit adjustment handles"
+                      >
+                        {showSuitHandles ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        {showSuitHandles ? 'Hide Box' : 'Show Box'}
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 'edit' && isManualMode && touchupTarget === 'suit' && processedSuit && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2.5 py-1 bg-orange-50 text-[#EA580C] border border-[#F97316]/25 rounded-lg text-[10px] font-semibold whitespace-nowrap">
+                        Suit Erase Mode (Neck Protected)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveEditTool('clothes');
+                          setIsManualMode(false);
+                        }}
+                        className="px-2.5 py-1 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" /> Done
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* Exit Button: inline top-right on mobile so it never overlaps toolbar pills, absolute top-right on desktop */}
-                <button 
-                  onClick={onReset}
-                  className="shrink-0 mt-0.5 lg:mt-0 lg:absolute lg:top-4 lg:right-4 p-1.5 sm:p-2 bg-white/95 hover:bg-white rounded-full shadow-md lg:shadow-lg border border-gray-200 transition-all z-30 text-gray-500 hover:text-red-500"
-                  title="Close Editor"
-                  aria-label="Close Editor"
-                >
-                  <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
+                <span className="text-[11px] font-medium text-slate-500 hidden sm:inline tabular-nums">
+                  {selectedPreset.id === 'free'
+                    ? 'Free Ratio'
+                    : `${selectedPreset.width} × ${selectedPreset.height} mm`}
+                </span>
               </div>
 
-              {/* Preview Container - Darker background for focus (supports 2-finger pinch/pan & Ctrl+wheel zoom) */}
+              {/* Neutral Slate Studio Stage (supports 2-finger pinch/pan & Ctrl+wheel zoom) */}
               <div
                 ref={printPreviewAreaRef}
                 onDoubleClick={(e) => {
@@ -5606,28 +5766,28 @@ export default function PassportPhotoMaker() {
                   applyZoom(zoom > 1.35 ? 1 : 2, e.clientX, e.clientY);
                 }}
                 style={{ touchAction: isManualMode ? 'none' : 'pan-x pan-y' }}
-                className="flex-1 w-full overflow-auto py-2 px-2 sm:p-6 min-h-0 bg-gray-200/50 overscroll-contain"
+                className="w-full h-[38dvh] min-h-[250px] sm:h-[460px] lg:h-[calc(100dvh-230px)] lg:min-h-[460px] overflow-auto p-3 sm:p-6 bg-[#F1F5F9] border border-slate-200/80 rounded-xl overscroll-contain"
               >
                 <div className="min-h-full flex items-center justify-center m-auto w-max min-w-full">
                   
                   {step === 'crop' && isPreparingImage && (
-                    <div className="flex flex-col items-center justify-center p-6 text-center text-gray-600 gap-3">
-                      <Loader2 className="w-8 h-8 animate-spin text-[#e8501a]" />
-                      <span className="text-xs sm:text-sm font-bold">Preparing image...</span>
+                    <div className="flex flex-col items-center justify-center p-6 text-center text-slate-600 gap-3">
+                      <Loader2 className="w-8 h-8 animate-spin text-[#F97316]" />
+                      <span className="text-xs sm:text-sm font-semibold">Preparing image...</span>
                     </div>
                   )}
 
                   {step === 'crop' && !isPreparingImage && imageLoadError && (
-                    <div className="bg-white border border-red-200 rounded-2xl p-5 sm:p-6 max-w-sm text-center shadow-lg space-y-3">
+                    <div className="bg-white border border-red-200 rounded-2xl p-5 sm:p-6 max-w-sm text-center shadow-sm space-y-3">
                       <div className="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto">
                         <X className="w-5 h-5" />
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-gray-900">Unable to Open Image</h3>
-                      <p className="text-xs text-gray-600">{imageLoadError}</p>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900">Unable to Open Image</h3>
+                      <p className="text-xs text-slate-600">{imageLoadError}</p>
                       <button
                         type="button"
                         onClick={onReset}
-                        className="px-4 py-2 bg-[#e8501a] text-white rounded-xl text-xs font-bold hover:bg-[#d04313] transition-colors"
+                        className="px-4 py-2 bg-[#F97316] text-white rounded-xl text-xs font-semibold hover:bg-[#EA580C] transition-colors cursor-pointer"
                       >
                         Choose Another Photo
                       </button>
@@ -5649,25 +5809,25 @@ export default function PassportPhotoMaker() {
                           setCompletedPercentCrop(pc);
                         }}
                         aspect={selectedPreset.id !== 'free' ? selectedPreset.width / selectedPreset.height : undefined}
-                        className="shadow-2xl rounded-sm bg-white border border-gray-300 shrink-0"
+                        className="shadow-lg rounded-sm bg-white border border-slate-300 shrink-0"
                       >
-                        <img 
+                        <img
                           ref={imgRef}
-                          src={imageSrc} 
-                          alt="Upload" 
+                          src={imageSrc}
+                          alt="Upload"
                           decoding="async"
                           onLoad={onImageLoad}
                           onError={() => {
                             setImageLoadError('This image format could not be decoded by your browser. Please select a standard JPG, PNG, or WebP photo.');
                           }}
-                          style={{ 
+                          style={{
                             width: `${dispW}px`,
                             height: `${dispH}px`,
                             maxWidth: 'none',
                             maxHeight: 'none',
-                            display: 'block', 
+                            display: 'block',
                             imageRendering: 'high-quality',
-                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.3)'
+                            boxShadow: '0 16px 36px -12px rgba(15, 23, 42, 0.25)',
                           }}
                         />
                       </ReactCrop>
@@ -5679,13 +5839,13 @@ export default function PassportPhotoMaker() {
                     const suitBox = !isManualMode && processedSuit ? getSuitFrameBox(frameW, frameH, processedSuit, suitTransform) : null;
 
                     return (
-                    <div 
+                    <div
                       ref={editFrameRef}
-                      className="relative shadow-2xl rounded-sm overflow-visible flex items-center justify-center shrink-0 select-none"
+                      className="relative shadow-lg rounded-sm overflow-visible flex items-center justify-center shrink-0 select-none"
                       style={{
                         width: `${frameW}px`,
                         height: `${frameH}px`,
-                        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.3)'
+                        boxShadow: '0 16px 36px -12px rgba(15, 23, 42, 0.25)',
                       }}
                     >
                       <div
@@ -5694,10 +5854,12 @@ export default function PassportPhotoMaker() {
                           backgroundColor:
                             (isManualMode && showTouchupChecker) || bgColor === 'transparent' || bgColor === 'custom-image'
                               ? 'transparent'
-                              : (bgColor === 'custom' ? customColor : bgColor),
+                              : bgColor === 'custom'
+                                ? customColor
+                                : bgColor,
                           backgroundImage:
                             (isManualMode && showTouchupChecker) || bgColor === 'transparent'
-                              ? 'repeating-conic-gradient(#e5e7eb 0% 25%, transparent 0% 50%) 50% / 10px 10px'
+                              ? 'repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50% / 10px 10px'
                               : 'none',
                         }}
                       >
@@ -5776,7 +5938,7 @@ export default function PassportPhotoMaker() {
                             <>
                               {/* Magnetic Center Snap Guide Line while dragging */}
                               {isDraggingSuit && Math.abs(suitTransform.x) < 0.1 && (
-                                <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-[#e8501a]/80 pointer-events-none z-20" />
+                                <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-[#F97316]/80 pointer-events-none z-20" />
                               )}
 
                               <div
@@ -5792,11 +5954,11 @@ export default function PassportPhotoMaker() {
                                 title="Drag to reposition suit"
                               >
                                 {/* Selection Outline */}
-                                <div className="absolute inset-0 border-[1.5px] border-dashed border-[#e8501a]/90 shadow-[0_0_0_1px_rgba(255,255,255,0.7)] pointer-events-none" />
+                                <div className="absolute inset-0 border-[1.5px] border-dashed border-[#F97316]/90 shadow-[0_0_0_1px_rgba(255,255,255,0.7)] pointer-events-none" />
 
                                 {/* Collar Pivot Marker */}
                                 <div
-                                  className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#e8501a] border-2 border-white shadow-sm pointer-events-none"
+                                  className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#F97316] border-2 border-white shadow-sm pointer-events-none"
                                   style={{ top: `${(processedSuit?.collarAnchorNormY ?? 0.14) * 100}%` }}
                                 />
 
@@ -5806,50 +5968,50 @@ export default function PassportPhotoMaker() {
                                   className="absolute -top-7 left-1/2 -translate-x-1/2 flex flex-col items-center cursor-grab active:cursor-grabbing touch-none"
                                   title="Drag to tilt / rotate suit"
                                 >
-                                  <div className="w-6 h-6 rounded-full bg-white border-2 border-[#e8501a] shadow-md flex items-center justify-center text-[#e8501a] hover:scale-110 transition-transform">
+                                  <div className="w-6 h-6 rounded-full bg-white border-2 border-[#F97316] shadow-md flex items-center justify-center text-[#F97316] hover:scale-110 transition-transform">
                                     <RotateCw className="w-3 h-3" />
                                   </div>
-                                  <div className="w-0.5 h-2 bg-[#e8501a]" />
+                                  <div className="w-0.5 h-2 bg-[#F97316]" />
                                 </div>
 
                                 {/* 4 Corner Uniform Scale Handles */}
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'scale-nw', frameW, frameH)}
-                                  className="absolute -top-2 -left-2 w-4 h-4 rounded-full bg-white border-2 border-[#e8501a] shadow-md cursor-nwse-resize hover:scale-125 transition-transform touch-none"
+                                  className="absolute -top-2 -left-2 w-4 h-4 rounded-full bg-white border-2 border-[#F97316] shadow-md cursor-nwse-resize hover:scale-125 transition-transform touch-none"
                                   title="Resize suit"
                                 />
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'scale-ne', frameW, frameH)}
-                                  className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-white border-2 border-[#e8501a] shadow-md cursor-nesw-resize hover:scale-125 transition-transform touch-none"
+                                  className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-white border-2 border-[#F97316] shadow-md cursor-nesw-resize hover:scale-125 transition-transform touch-none"
                                   title="Resize suit"
                                 />
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'scale-sw', frameW, frameH)}
-                                  className="absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-white border-2 border-[#e8501a] shadow-md cursor-nesw-resize hover:scale-125 transition-transform touch-none"
+                                  className="absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-white border-2 border-[#F97316] shadow-md cursor-nesw-resize hover:scale-125 transition-transform touch-none"
                                   title="Resize suit"
                                 />
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'scale-se', frameW, frameH)}
-                                  className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-white border-2 border-[#e8501a] shadow-md cursor-nwse-resize hover:scale-125 transition-transform touch-none"
+                                  className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-white border-2 border-[#F97316] shadow-md cursor-nwse-resize hover:scale-125 transition-transform touch-none"
                                   title="Resize suit"
                                 />
 
                                 {/* Left & Right Shoulder Width Handles */}
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'width-w', frameW, frameH)}
-                                  className="absolute top-[30%] -left-2 -translate-y-1/2 w-3.5 h-6 rounded-full bg-[#e8501a] border-2 border-white shadow-md cursor-ew-resize hover:scale-110 transition-transform touch-none"
+                                  className="absolute top-[30%] -left-2 -translate-y-1/2 w-3.5 h-6 rounded-full bg-[#F97316] border-2 border-white shadow-md cursor-ew-resize hover:scale-110 transition-transform touch-none"
                                   title="Adjust shoulder width"
                                 />
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'width-e', frameW, frameH)}
-                                  className="absolute top-[30%] -right-2 -translate-y-1/2 w-3.5 h-6 rounded-full bg-[#e8501a] border-2 border-white shadow-md cursor-ew-resize hover:scale-110 transition-transform touch-none"
+                                  className="absolute top-[30%] -right-2 -translate-y-1/2 w-3.5 h-6 rounded-full bg-[#F97316] border-2 border-white shadow-md cursor-ew-resize hover:scale-110 transition-transform touch-none"
                                   title="Adjust shoulder width"
                                 />
 
                                 {/* Bottom Torso Height Handle */}
                                 <div
                                   onPointerDown={(e) => startSuitDrag(e, 'height-s', frameW, frameH)}
-                                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-7 h-3 rounded-full bg-[#e8501a] border-2 border-white shadow-md cursor-ns-resize hover:scale-110 transition-transform touch-none"
+                                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-7 h-3 rounded-full bg-[#F97316] border-2 border-white shadow-md cursor-ns-resize hover:scale-110 transition-transform touch-none"
                                   title="Adjust torso height"
                                 />
                               </div>
@@ -5857,18 +6019,18 @@ export default function PassportPhotoMaker() {
                           )}
 
                       {processingError && (
-                        <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center z-50 text-white p-2 sm:p-4 backdrop-blur-sm">
-                          <div className="bg-gray-900/95 px-3 py-3 sm:px-6 sm:py-5 rounded-xl sm:rounded-2xl shadow-2xl flex flex-col items-center text-center border border-red-500/30 w-full max-w-[260px] sm:max-w-sm">
+                        <div className="absolute inset-0 bg-slate-950/50 flex flex-col items-center justify-center z-50 text-white p-2 sm:p-4 backdrop-blur-sm">
+                          <div className="bg-slate-900 px-4 py-4 sm:px-6 sm:py-5 rounded-2xl shadow-2xl flex flex-col items-center text-center border border-red-500/30 w-full max-w-[260px] sm:max-w-sm">
                             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-red-500/15 flex items-center justify-center mb-2">
                               <X className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
                             </div>
                             <h3 className="text-xs sm:text-base font-bold mb-1">Processing Failed</h3>
-                            <p className="text-[11px] sm:text-xs text-gray-300 mb-3 leading-snug">{processingError}</p>
+                            <p className="text-[11px] sm:text-xs text-slate-300 mb-3 leading-snug">{processingError}</p>
                             <div className="flex flex-col gap-1.5 w-full">
-                              <button 
+                              <button
                                 type="button"
                                 onClick={() => croppedImageSrc && removeBackgroundFromSrc(croppedImageSrc)}
-                                className="w-full py-2 bg-[#e8501a] text-white rounded-lg sm:rounded-xl font-bold text-xs hover:bg-[#d04313] transition-colors flex items-center justify-center gap-1.5"
+                                className="w-full py-2 bg-[#F97316] text-white rounded-xl font-semibold text-xs hover:bg-[#EA580C] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                               >
                                 <RefreshCw className="w-3.5 h-3.5" /> Try Again
                               </button>
@@ -5878,7 +6040,7 @@ export default function PassportPhotoMaker() {
                                   setProcessingError(null);
                                   setStep('crop');
                                 }}
-                                className="w-full py-1.5 bg-white/10 text-gray-200 rounded-lg font-bold text-[11px] hover:bg-white/20 transition-colors"
+                                className="w-full py-1.5 bg-white/10 text-slate-200 rounded-lg font-semibold text-[11px] hover:bg-white/20 transition-colors cursor-pointer"
                               >
                                 Back to Crop
                               </button>
@@ -5905,9 +6067,9 @@ export default function PassportPhotoMaker() {
                       top: `${touchupCursor.y}px`,
                     }}
                   >
-                    <div className="absolute inset-0 rounded-full border-2 border-[#e8501a] shadow-[0_0_0_1px_rgba(255,255,255,0.95)]" />
-                    <div className="absolute top-1/2 left-0 right-0 h-0.5 -translate-y-1/2 bg-[#e8501a]" />
-                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 -translate-x-1/2 bg-[#e8501a]" />
+                    <div className="absolute inset-0 rounded-full border-2 border-[#F97316] shadow-[0_0_0_1px_rgba(255,255,255,0.95)]" />
+                    <div className="absolute top-1/2 left-0 right-0 h-0.5 -translate-y-1/2 bg-[#F97316]" />
+                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 -translate-x-1/2 bg-[#F97316]" />
                   </div>
                 ) : (
                   <div
@@ -5922,7 +6084,7 @@ export default function PassportPhotoMaker() {
                       backgroundColor:
                         touchupTarget === 'suit' && processedSuit
                           ? touchupTool !== 'restore'
-                            ? 'rgba(232, 80, 26, 0.38)'
+                            ? 'rgba(249, 115, 22, 0.38)'
                             : 'rgba(16, 185, 129, 0.38)'
                           : touchupTool === 'restore'
                             ? 'rgba(59, 130, 246, 0.35)'
@@ -5954,8 +6116,7 @@ export default function PassportPhotoMaker() {
             </main>
 
           </div>
-          </>
-      )}
-    </ToolLayout>
+      </div>
+    </div>
   );
 }

@@ -19,7 +19,9 @@ export default function Layout() {
   const activeCategory = isCategoryPath ? pathSlug : currentTool ? currentTool.c : (searchParams.get('c') || 'all');
   const { isFocusMode } = useFocusMode();
   const isStaticPage = ['about', 'contact', 'privacy', 'terms', 'disclaimer', 'blog'].includes(pathSlug) || pathSlug.startsWith('blog/');
-  const showCategoryNav = !isFocusMode && !isStaticPage;
+  const isStandaloneToolView = resolvedSlug === 'passport-photo-maker';
+  const showGlobalChrome = !isFocusMode && !isStandaloneToolView;
+  const showCategoryNav = showGlobalChrome && !isStaticPage;
 
   useEffect(() => {
     try {
@@ -75,7 +77,7 @@ export default function Layout() {
       </Helmet>
       
       {/* Header */}
-      {!isFocusMode && (
+      {showGlobalChrome && (
         <header className="sticky top-0 z-[70] bg-white/95 dark:bg-surface/90 backdrop-blur-md border-b border-border shadow-sm">
           <div className="max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 h-12 sm:h-16 md:h-20 flex items-center justify-between gap-2 md:gap-8">
             <Link to="/" className="flex items-center group shrink-0" onClick={() => setSearchQuery('')}>
@@ -151,7 +153,7 @@ export default function Layout() {
       )}
 
       {/* Mobile Menu */}
-      {!isFocusMode && isMenuOpen && (
+      {showGlobalChrome && isMenuOpen && (
         <div className="md:hidden fixed inset-0 z-[60] bg-surface pt-14 px-3 pb-5 overflow-y-auto">
           <div className="flex flex-col gap-3.5">
             <div className="relative">
@@ -233,12 +235,12 @@ export default function Layout() {
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 ${isFocusMode ? 'flex flex-col' : ''}`}>
+      <main className={`flex-1 ${isFocusMode || isStandaloneToolView ? 'flex flex-col' : ''}`}>
         <Outlet />
       </main>
 
       {/* Footer */}
-      {!isFocusMode && (
+      {showGlobalChrome && (
         <footer className="bg-surface border-t border-border mt-8 sm:mt-16">
           <div className="max-w-[1380px] mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-12">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-5 sm:gap-8">
