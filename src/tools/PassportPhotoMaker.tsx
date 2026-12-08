@@ -1952,9 +1952,14 @@ export default function PassportPhotoMaker() {
         {
           onRefinedBlob: (refinedBlob) => {
             if (uploadSessionRef.current !== sessionToken) return;
-            if (historyRef.current.length > 2) return;
+            if (historyRef.current.length > 2 || historyIndexRef.current > 1) return;
             const refinedUrl = URL.createObjectURL(refinedBlob);
             setBgRemovedImageSrc(refinedUrl);
+            if (historyRef.current.length === 2 && historyIndexRef.current === 1) {
+              const nextHistory = [historyRef.current[0], refinedUrl];
+              historyRef.current = nextHistory;
+              setHistory(nextHistory);
+            }
           },
         }
       );

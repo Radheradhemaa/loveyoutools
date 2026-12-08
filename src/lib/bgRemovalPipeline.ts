@@ -422,6 +422,8 @@ export function fuseSegmentationSignals(
         const scanR = Math.min(mw - 1, Math.max(faceMaxX, sMax) + padThisRow);
 
         const insetX = useRight - useLeft >= 8 ? 2 : 1;
+        const spanW = Math.max(4, useRight - useLeft);
+        const earFlankPad = Math.max(2, Math.round(spanW * 0.20));
         const inEyeTempleBand = y >= templeBandTop && y <= templeBandBot;
         for (let x = sMin; x <= sMax && x < mw; x++) {
           if (x < 0) continue;
@@ -439,7 +441,16 @@ export function fuseSegmentationSignals(
             y >= topBound &&
             y <= botBound;
 
-          if (isHorizFaceEnclosed && isVertFaceEnclosed) {
+          // Never bridge clear background gaps between ear and head/cheek in the outer ear flanks
+          const inEarFlank = x <= useLeft + earFlankPad || x >= useRight - earFlankPad;
+          const isClearEarGap =
+            !headAnchor[i] &&
+            mpRaw.bg[i] >= 0.36 &&
+            mpRaw.others[i] < 0.12 &&
+            mpRaw.hair[i] < 0.28 &&
+            (inEarFlank || mpRaw.bg[i] >= 0.56);
+
+          if (isHorizFaceEnclosed && isVertFaceEnclosed && !isClearEarGap) {
             faceEnclosedLow[i] = 1;
           }
         }
@@ -790,31 +801,34 @@ export function fuseSegmentationSignals(
         const singleRVal = r * 0.86 + highM * 0.14;
         const singleMVal = m * 0.78 + highM * 0.22;
 
-        // On outer ear/neck halo pocket, anchor on lowM + sharp RMBG; protect soft light wisps inside nearH
-        const tightBlend = r < m ? lowM * 0.58 + r * 0.42 : lowM * 0.44 + avgM * 0.56;
+        // Protect natural ear/jaw/shoulder contours when both RMBG & MODNet agree
+        const tightBlend = r < m ? lowM * 0.58 + r * 0.42 : lowM * 0.46 + avgM * 0.54;
         const wClothProtect = Math.max(
-          smoothRamp(pC, 0.20, 0.48),
-          smoothRamp(pCEnv, 0.30, 0.64) * 0.65,
+          smoothRamp(pC, 0.14, 0.42),
+          smoothRamp(pCEnv, 0.24, 0.54) * 0.76,
           wTorsoRmbg
         );
-        const hazeKeep = smoothRamp(tightBlend, hazeFloor * 0.72, hazeFloor * 1.45);
-        const envKeep = Math.max(hazeKeep, wClothProtect * 0.78);
-        const contourLow = tightBlend * (0.34 + 0.66 * envKeep);
+        const hazeKeep = smoothRamp(tightBlend, hazeFloor * 0.62, hazeFloor * 1.32);
+        const envKeep = Math.max(hazeKeep, wClothProtect * 0.86);
+        const contourLow = tightBlend * (0.68 + 0.32 * envKeep);
 
         let generalVal = contourLow * (1 - agreeFg) + contourAgree * agreeFg;
         if (rStrong > 0) generalVal = generalVal * (1 - rStrong) + Math.max(generalVal, singleRVal) * rStrong;
         if (mStrong > 0) generalVal = generalVal * (1 - mStrong) + Math.max(generalVal, singleMVal) * mStrong;
 
-        const wHair = smoothRamp(pH, 0.16, 0.44);
-        const wCloth = smoothRamp(pC, 0.22, 0.50);
+        const wHair = smoothRamp(pH, 0.14, 0.42);
+        const wCloth = smoothRamp(pC, 0.16, 0.44);
         const wFaceEnc = smoothRamp(pFaceEnc, 0.24, 0.52);
         const wTemple = smoothRamp(pTemple, 0.18, 0.44);
+        const dualNearHumanEdge =
+          smoothRamp(lowM, 0.36, 0.62) * smoothRamp(nearH, 0.20, 0.52) * propGate;
         const wHumanCore = Math.max(
-          smoothRamp(pTot, 0.20, 0.46),
-          smoothRamp(pF, 0.20, 0.46),
+          smoothRamp(pTot, 0.14, 0.40),
+          smoothRamp(pF, 0.14, 0.40),
           wHair,
           wCloth,
-          wTorsoRmbg * 0.90,
+          wTorsoRmbg * 0.92,
+          dualNearHumanEdge,
           wFaceEnc,
           wTemple
         );
@@ -829,7 +843,7 @@ export function fuseSegmentationSignals(
         // Priority #1 Both-Side Shoulder & Body Edge Preservation: blend sharp RMBG + MODNet shoulder smoothly
         const shoulderVal = Math.max(
           r * 0.66 + lowM * 0.34 + Math.max(0, m - r) * 0.30 * smoothRamp(r, 0.38, 0.74),
-          avgM * smoothRamp(pC, 0.34, 0.68)
+          avgM * smoothRamp(pC, 0.28, 0.62)
         );
         val = val * (1 - wCloth) + Math.max(val, shoulderVal) * wCloth;
         if (wTorsoRmbg > 0.01) {
@@ -840,15 +854,22 @@ export function fuseSegmentationSignals(
           }
         }
 
-        // Smooth touching background suppression outside protected human + shoulder envelope
+        // Smooth touching background & ear-gap halo suppression outside protected human + shoulder envelope
         const wBgZone = 1 - wHumanCore;
         if (wBgZone > 0.005) {
-          const seamAgree = smoothRamp(lowM, 0.70, 0.88);
-          const nearEnv = severTouchingObjects ? smoothRamp(nearH, 0.06, 0.56) : 1;
-          const suppressedFar = lowM * (strictNorm >= 0.65 ? 0 : 0.08);
-          const suppressedNear = lowM * (0.22 + 0.26 * smoothRamp(lowM, 0.38, 0.64));
-          const bgTarget = (suppressedFar * (1 - nearEnv) + suppressedNear * nearEnv) * (1 - seamAgree) + lowM * seamAgree;
-          val = val * (1 - wBgZone) + bgTarget * wBgZone;
+          const isEarGapOrHalo =
+            pTot < 0.36 && pC < 0.18 && pH < 0.18 && pF < 0.24 && pFaceEnc < 0.25 && pTemple < 0.20;
+          if (isEarGapOrHalo && r < 0.38) {
+            const gapKeep = r * smoothRamp(r, 0.14, 0.38);
+            val = val * (1 - wBgZone) + Math.min(val, gapKeep) * wBgZone;
+          } else {
+            const seamAgree = smoothRamp(lowM, 0.26, 0.52);
+            const nearEnv = severTouchingObjects ? smoothRamp(nearH, 0.06, 0.54) : 1;
+            const suppressedFar = lowM * (strictNorm >= 0.65 ? 0 : 0.12);
+            const suppressedNear = lowM * (0.38 + 0.42 * smoothRamp(lowM, 0.26, 0.54));
+            const bgTarget = (suppressedFar * (1 - nearEnv) + suppressedNear * nearEnv) * (1 - seamAgree) + lowM * seamAgree;
+            val = val * (1 - wBgZone) + bgTarget * wBgZone;
+          }
         }
 
         // Suppress touching non-human props/furniture ONLY when MODNet rejects them AND humanProb doesn't already clear mpBg
@@ -899,8 +920,8 @@ export function fuseSegmentationSignals(
         if (clothFloor > val) val = clothFloor;
       }
 
-      // 3. Enclosed face & eyeglasses interior (prevents black frames/lenses from matching background)
-      if (pFaceEnc >= 0.32) {
+      // 3. Enclosed face & eyeglasses interior (prevents black frames/lenses from matching background without sealing clear ear gaps)
+      if (pFaceEnc >= 0.32 && (pOth >= 0.12 || pTot >= 0.42 || r >= 0.26 || m >= 0.26)) {
         const encFloor =
           pFaceEnc >= 0.54
             ? 0.985 + smoothRamp(pFaceEnc, 0.54, 0.80) * 0.015
@@ -1081,42 +1102,49 @@ export function fuseSegmentationSignals(
               : 0;
 
           const wHair = smoothRamp(pH, 0.14, 0.40);
-          const wCloth = smoothRamp(pC, 0.12, 0.34);
-          const wClothEnv = smoothRamp(pCEnv, 0.20, 0.52);
+          const wCloth = smoothRamp(pC, 0.14, 0.42);
+          const wClothEnv = smoothRamp(pCEnv, 0.22, 0.52);
           const wFaceEnc = smoothRamp(pFaceEnc, 0.24, 0.52);
           const wTemple = smoothRamp(pTemple, 0.18, 0.44);
+          const isEarGapOrHalo =
+            pTot < 0.36 && pC < 0.18 && pH < 0.18 && pF < 0.25 && pFaceEnc < 0.25 && pTemple < 0.20;
+          const modNearHumanEdge = isEarGapOrHalo
+            ? 0
+            : smoothRamp(m, 0.38, 0.64) * smoothRamp(nearH, 0.20, 0.52) * propGate;
           const wHumanCore = Math.max(
-            smoothRamp(pTot, 0.14, 0.38),
-            smoothRamp(pF, 0.14, 0.38),
+            smoothRamp(pTot, 0.14, 0.40),
+            smoothRamp(pF, 0.14, 0.40),
             wHair,
             wCloth,
-            wClothEnv * 0.90,
+            wClothEnv * 0.86,
             wTorsoMod,
+            modNearHumanEdge,
             wFaceEnc,
             wTemple
           );
 
           const mpSupport =
-            0.22 + 0.78 * Math.max(smoothRamp(pTot, 0.14, 0.52), wClothEnv * 0.88, wTorsoMod);
+            0.34 + 0.66 * Math.max(smoothRamp(pTot, 0.14, 0.48), wClothEnv * 0.88, wTorsoMod, modNearHumanEdge);
           let val =
             m *
             (mpSupport +
               (1 - mpSupport) *
-                Math.max(wHair, wCloth, wClothEnv * 0.90, wTorsoMod, smoothRamp(pF, 0.18, 0.44)));
+                Math.max(wHair, wCloth, wClothEnv * 0.90, wTorsoMod, smoothRamp(pF, 0.14, 0.40)));
 
-          // Suppress soft MODNet halos outside core human/shoulder envelope; clean non-clothing ear/neck pockets
+          // Suppress background gaps (ear-to-head pockets) & outer halo noise outside preserved contour
           const wBgZone = 1 - wHumanCore;
           if (wBgZone > 0.005) {
+            const seamKeep = isEarGapOrHalo ? smoothRamp(m, 0.58, 0.80) : smoothRamp(m, 0.30, 0.54);
             const nearEnv = severTouchingObjects ? smoothRamp(nearH, 0.06, 0.54) : 1;
-            const seamKeep = smoothRamp(m, 0.76, 0.90);
-            const bgSuppressed = nearEnv * (m * (0.18 + 0.22 * seamKeep));
+            const baseScale = isEarGapOrHalo ? 0.14 : 0.42;
+            const bgSuppressed = nearEnv * (m * (baseScale + (0.86 - baseScale) * seamKeep));
             val = val * (1 - wBgZone) + bgSuppressed * wBgZone;
           }
 
           // Reinforce both side shoulder contours whenever MediaPipe clothes/bodySkin + MODNet align
-          if (wCloth > 0.01 && m >= 0.24) {
-            const clothEdgeBoost = Math.max(val, m * (0.86 + 0.14 * wCloth));
-            val = val * (1 - wCloth * 0.5) + clothEdgeBoost * (wCloth * 0.5);
+          if (wCloth > 0.01 && m >= 0.20) {
+            const clothEdgeBoost = Math.max(val, m * (0.92 + 0.08 * wCloth));
+            val = val * (1 - wCloth * 0.60) + clothEdgeBoost * (wCloth * 0.60);
           }
           if (wTorsoMod > 0.01) {
             val = Math.max(val, m * wTorsoMod);
@@ -1155,7 +1183,7 @@ export function fuseSegmentationSignals(
             const clothFloor = (0.94 + smoothRamp(pC, 0.62, 0.85) * 0.06) * edgeGate;
             if (clothFloor > val) val = clothFloor;
           }
-          if (pFaceEnc >= 0.32) {
+          if (pFaceEnc >= 0.32 && (pOth >= 0.12 || pTot >= 0.42 || m >= 0.26)) {
             const encFloor =
               pFaceEnc >= 0.54
                 ? 0.985 + smoothRamp(pFaceEnc, 0.54, 0.80) * 0.015
@@ -1312,197 +1340,240 @@ export function fuseSegmentationSignals(
 
     if (rw >= 8 && rh >= 6) {
       const rTotal = rw * rh;
-      // 0 = open, 1 = rim/temple candidate, 2 = solid faceSkin/enclosed anchor, 3 = hair (excluded)
-      const roiMap = new Uint8Array(rTotal);
-      const luma = new Float32Array(rTotal);
-      for (let ly = 0; ly < rh; ly++) {
-        const gy = ryTop + ly;
-        const rowG = gy * w;
-        const rowL = ly * rw;
+      // Only run protruding eyewear BFS/seal if actual eyewear signal exists inside eye-band ROI
+      let hasEyewearInRoi = false;
+      for (let ly = 0; ly < rh && !hasEyewearInRoi; ly++) {
+        const giRow = (ryTop + ly) * w + rxMin;
         for (let lx = 0; lx < rw; lx++) {
-          const gi = rowG + rxMin + lx;
-          const p = gi * 4;
-          luma[rowL + lx] = workPixels![p] * 0.299 + workPixels![p + 1] * 0.587 + workPixels![p + 2] * 0.114;
-        }
-      }
-
-      // 8-neighbor BFS from faceSkin/glassesTemple along connected optical frame edges (capped to maxProtrudePx)
-      const rimMask = new Uint8Array(rTotal);
-      const rimStrongFg = new Uint8Array(rTotal);
-      const bfsQueue = new Int32Array(rTotal);
-      const bfsDist = new Uint16Array(rTotal).fill(0xffff);
-      const maxProtrudeSteps = Math.max(5, Math.round(faceWpx * 0.28));
-      let qHead = 0;
-      let qTail = 0;
-
-      for (let ly = 0; ly < rh; ly++) {
-        const gy = ryTop + ly;
-        const rowG = gy * w;
-        const rowL = ly * rw;
-        for (let lx = 0; lx < rw; lx++) {
-          const gi = rowG + rxMin + lx;
-          const li = rowL + lx;
-          const pH = hairProb ? hairProb[gi] : 0;
-          if (pH >= 0.30) {
-            roiMap[li] = 3;
-            continue;
-          }
-          const isFace = faceProb[gi] >= 0.34 || faceEnclosedProb[gi] >= 0.44;
-          if (isFace) {
-            roiMap[li] = 2;
-            bfsDist[li] = 0;
-            bfsQueue[qTail++] = li;
-            continue;
-          }
-          const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
-          const pO = othersProb ? othersProb[gi] : 0;
-          const rVal = rmbg ? rmbg[gi] : 0;
-          const mVal = modnet ? modnet[gi] : 0;
-          if (pT >= 0.22 || pO >= 0.24 || rVal >= 0.42 || mVal >= 0.42) {
-            roiMap[li] = 1;
-            if (pT >= 0.22 || pO >= 0.24 || rVal >= 0.36 || mVal >= 0.36) {
-              rimStrongFg[li] = 1;
-            }
-            if (pT >= 0.22) {
-              rimMask[li] = 1;
-              bfsDist[li] = 1;
-              bfsQueue[qTail++] = li;
-            }
+          const gi = giRow + lx;
+          if (
+            (othersProb && othersProb[gi] >= 0.14) ||
+            (glassesTempleProb && glassesTempleProb[gi] >= 0.16)
+          ) {
+            hasEyewearInRoi = true;
+            break;
           }
         }
       }
 
-      const dx8 = [-1, 1, 0, 0, -1, 1, -1, 1];
-      const dy8 = [0, 0, -1, 1, -1, -1, 1, 1];
-      while (qHead < qTail) {
-        const curr = bfsQueue[qHead++];
-        const dCurr = bfsDist[curr];
-        if (dCurr >= maxProtrudeSteps) continue;
-        const cy = (curr / rw) | 0;
-        const cx = curr - cy * rw;
-        for (let d = 0; d < 8; d++) {
-          const nx = cx + dx8[d];
-          const ny = cy + dy8[d];
-          if (nx <= 0 || nx >= rw - 1 || ny <= 0 || ny >= rh - 1) continue;
-          const ni = ny * rw + nx;
-          if (roiMap[ni] === 3 || roiMap[ni] === 2 || rimMask[ni] === 1) continue;
-          const gi = (ryTop + ny) * w + (rxMin + nx);
-          const gx = Math.abs(luma[ni + 1] - luma[ni - 1]);
-          const gy = Math.abs(luma[ni + rw] - luma[ni - rw]);
-          const pO = othersProb ? othersProb[gi] : 0;
-          const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
-          const rVal = rmbg ? rmbg[gi] : 0;
-          const mVal = modnet ? modnet[gi] : 0;
-          const hasSegEvidence = pO >= 0.16 || pT >= 0.14 || rVal >= 0.32 || mVal >= 0.32;
-          const hasStrongOpticFrame = gx + gy >= 34 && (luma[ni] <= 115 || luma[ni] >= 205);
-          if (roiMap[ni] === 1 || hasSegEvidence || hasStrongOpticFrame) {
-            rimMask[ni] = 1;
-            roiMap[ni] = 1;
-            if (pO >= 0.18 || pT >= 0.18 || rVal >= 0.34 || mVal >= 0.34) {
-              rimStrongFg[ni] = 1;
-            }
-            bfsDist[ni] = dCurr + 1;
-            bfsQueue[qTail++] = ni;
-          }
-        }
-      }
-
-      // Pass 1: Detect 4-way enclosed protruding glass lens cavities
-      const maxLensW = Math.max(6, Math.round(faceWpx * 0.30));
-      const maxLensHalfH = Math.max(5, Math.round(faceHpx * 0.24));
-      const maxLensFullH = Math.max(8, Math.round(faceHpx * 0.42));
-      const enclosedLensRoi = new Uint8Array(rTotal);
-
-      for (let ly = 1; ly < rh - 1; ly++) {
-        const rowL = ly * rw;
-        for (let lx = 1; lx < rw - 1; lx++) {
-          const li = rowL + lx;
-          if (roiMap[li] === 3 || roiMap[li] === 2 || rimMask[li] === 1) continue;
-          const gxAbs = rxMin + lx;
-          const towardCenterStep = gxAbs <= faceCenterX ? 1 : -1;
-          const awayCenterStep = -towardCenterStep;
-
-          let hitIn = false;
-          for (let s = 1; s <= maxLensW; s++) {
-            const tx = lx + towardCenterStep * s;
-            if (tx < 0 || tx >= rw) break;
-            const st = roiMap[rowL + tx];
-            if (st === 3) break;
-            if (st === 2) {
-              hitIn = true;
-              break;
-            }
-          }
-          if (!hitIn) continue;
-
-          let hitOut = false;
-          for (let s = 1; s <= maxLensW; s++) {
-            const tx = lx + awayCenterStep * s;
-            if (tx < 0 || tx >= rw) break;
-            const st = roiMap[rowL + tx];
-            if (st === 3) break;
-            if (rimMask[rowL + tx] === 1 || st === 2) {
-              hitOut = true;
-              break;
-            }
-          }
-          if (!hitOut) continue;
-
-          let upDist = -1;
-          for (let s = 1; s <= maxLensHalfH; s++) {
-            const ty = ly - s;
-            if (ty < 0) break;
-            const idxN = ty * rw + lx;
-            const st = roiMap[idxN];
-            if (st === 3) break;
-            if (rimMask[idxN] === 1 || st === 2) {
-              upDist = s;
-              break;
-            }
-          }
-          if (upDist === -1) continue;
-
-          let dnDist = -1;
-          for (let s = 1; s <= maxLensHalfH; s++) {
-            const ty = ly + s;
-            if (ty >= rh) break;
-            const idxN = ty * rw + lx;
-            const st = roiMap[idxN];
-            if (st === 3) break;
-            if (rimMask[idxN] === 1 || st === 2) {
-              dnDist = s;
-              break;
-            }
-          }
-          if (dnDist === -1 || upDist + dnDist > maxLensFullH) continue;
-
-          enclosedLensRoi[li] = 1;
-          const gi = (ryTop + ly) * w + gxAbs;
-          fused[gi] = Math.max(fused[gi], 0.996);
-          faceEnclosedProb[gi] = Math.max(faceEnclosedProb[gi], 0.96);
-          faceProtectProb[gi] = Math.max(faceProtectProb[gi], 0.97);
-        }
-      }
-
-      // Pass 2: Protect frame rims that have segmentation support OR directly bound an enclosed glass lens
-      for (let ly = 1; ly < rh - 1; ly++) {
-        const gy = ryTop + ly;
-        const rowG = gy * w;
-        const rowL = ly * rw;
-        for (let lx = 1; lx < rw - 1; lx++) {
-          const li = rowL + lx;
-          if (rimMask[li] !== 1) continue;
-          const boundsLens =
-            enclosedLensRoi[li - 1] === 1 ||
-            enclosedLensRoi[li + 1] === 1 ||
-            enclosedLensRoi[li - rw] === 1 ||
-            enclosedLensRoi[li + rw] === 1;
-          if (rimStrongFg[li] === 1 || boundsLens) {
+      if (hasEyewearInRoi) {
+        // 0 = open, 1 = rim/temple candidate, 2 = solid faceSkin/enclosed anchor, 3 = hair (excluded)
+        const roiMap = new Uint8Array(rTotal);
+        const luma = new Float32Array(rTotal);
+        for (let ly = 0; ly < rh; ly++) {
+          const gy = ryTop + ly;
+          const rowG = gy * w;
+          const rowL = ly * rw;
+          for (let lx = 0; lx < rw; lx++) {
             const gi = rowG + rxMin + lx;
+            const p = gi * 4;
+            luma[rowL + lx] = workPixels![p] * 0.299 + workPixels![p + 1] * 0.587 + workPixels![p + 2] * 0.114;
+          }
+        }
+
+        // 8-neighbor BFS from glassesTemple/faceSkin along connected optical frame edges (capped to maxProtrudePx)
+        const rimMask = new Uint8Array(rTotal);
+        const rimStrongFg = new Uint8Array(rTotal);
+        const bfsQueue = new Int32Array(rTotal);
+        const bfsDist = new Uint16Array(rTotal).fill(0xffff);
+        const maxProtrudeSteps = Math.max(5, Math.round(faceWpx * 0.28));
+        let qHead = 0;
+        let qTail = 0;
+
+        for (let ly = 0; ly < rh; ly++) {
+          const gy = ryTop + ly;
+          const rowG = gy * w;
+          const rowL = ly * rw;
+          for (let lx = 0; lx < rw; lx++) {
+            const gi = rowG + rxMin + lx;
+            const li = rowL + lx;
+            const pH = hairProb ? hairProb[gi] : 0;
+            if (pH >= 0.30) {
+              roiMap[li] = 3;
+              continue;
+            }
+            const isFace = faceProb[gi] >= 0.34 || faceEnclosedProb[gi] >= 0.44;
+            if (isFace) {
+              roiMap[li] = 2;
+              bfsDist[li] = 0;
+              bfsQueue[qTail++] = li;
+              continue;
+            }
             const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
-            const rimConf = boundsLens || pT >= 0.22 ? 0.95 : 0.88;
-            fused[gi] = Math.max(fused[gi], 0.985);
-            faceProtectProb[gi] = Math.max(faceProtectProb[gi], rimConf);
+            const pO = othersProb ? othersProb[gi] : 0;
+            const rVal = rmbg ? rmbg[gi] : 0;
+            const mVal = modnet ? modnet[gi] : 0;
+            if (pT >= 0.22 || pO >= 0.24 || rVal >= 0.46 || mVal >= 0.50) {
+              roiMap[li] = 1;
+              if (pT >= 0.20 || pO >= 0.20) {
+                rimStrongFg[li] = 1;
+              }
+              if (pT >= 0.22 || pO >= 0.22) {
+                rimMask[li] = 1;
+                bfsDist[li] = 1;
+                bfsQueue[qTail++] = li;
+              }
+            }
+          }
+        }
+
+        const dx8 = [-1, 1, 0, 0, -1, 1, -1, 1];
+        const dy8 = [0, 0, -1, 1, -1, -1, 1, 1];
+        while (qHead < qTail) {
+          const curr = bfsQueue[qHead++];
+          const dCurr = bfsDist[curr];
+          if (dCurr >= maxProtrudeSteps) continue;
+          const cy = (curr / rw) | 0;
+          const cx = curr - cy * rw;
+          for (let d = 0; d < 8; d++) {
+            const nx = cx + dx8[d];
+            const ny = cy + dy8[d];
+            if (nx <= 0 || nx >= rw - 1 || ny <= 0 || ny >= rh - 1) continue;
+            const ni = ny * rw + nx;
+            if (roiMap[ni] === 3 || roiMap[ni] === 2 || rimMask[ni] === 1) continue;
+            const gi = (ryTop + ny) * w + (rxMin + nx);
+            const gx = Math.abs(luma[ni + 1] - luma[ni - 1]);
+            const gy = Math.abs(luma[ni + rw] - luma[ni - rw]);
+            const pO = othersProb ? othersProb[gi] : 0;
+            const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
+            const rVal = rmbg ? rmbg[gi] : 0;
+            const mVal = modnet ? modnet[gi] : 0;
+            const hasSegEvidence = pO >= 0.16 || pT >= 0.14 || rVal >= 0.42 || mVal >= 0.48;
+            const hasStrongOpticFrame = gx + gy >= 40 && (luma[ni] <= 108 || luma[ni] >= 210);
+            if (roiMap[ni] === 1 || hasSegEvidence || hasStrongOpticFrame) {
+              rimMask[ni] = 1;
+              roiMap[ni] = 1;
+              if (pO >= 0.18 || pT >= 0.18) {
+                rimStrongFg[ni] = 1;
+              }
+              bfsDist[ni] = dCurr + 1;
+              bfsQueue[qTail++] = ni;
+            }
+          }
+        }
+
+        // Pass 1: Detect 4-way enclosed protruding glass lens cavities (only when optical eyewear evidence exists; never fill ear-head gaps)
+        const rimEyewear = new Uint8Array(rTotal);
+        let hasAnyEyewearRim = false;
+        for (let ly = 0; ly < rh; ly++) {
+          const giRow = (ryTop + ly) * w + rxMin;
+          const lRow = ly * rw;
+          for (let lx = 0; lx < rw; lx++) {
+            const gi = giRow + lx;
+            const li = lRow + lx;
+            const pO = othersProb ? othersProb[gi] : 0;
+            const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
+            if (rimMask[li] === 1 && (pO >= 0.12 || pT >= 0.16)) {
+              rimEyewear[li] = 1;
+              hasAnyEyewearRim = true;
+            }
+          }
+        }
+
+        const maxLensW = Math.max(6, Math.round(faceWpx * 0.30));
+        const maxLensHalfH = Math.max(5, Math.round(faceHpx * 0.24));
+        const maxLensFullH = Math.max(8, Math.round(faceHpx * 0.42));
+        const enclosedLensRoi = new Uint8Array(rTotal);
+
+        if (hasAnyEyewearRim) {
+          for (let ly = 1; ly < rh - 1; ly++) {
+            const rowL = ly * rw;
+            for (let lx = 1; lx < rw - 1; lx++) {
+              const li = rowL + lx;
+              if (roiMap[li] === 3 || roiMap[li] === 2 || rimMask[li] === 1) continue;
+              const gxAbs = rxMin + lx;
+              const giSelf = (ryTop + ly) * w + gxAbs;
+              const pO = othersProb ? othersProb[giSelf] : 0;
+              const pT = glassesTempleProb ? glassesTempleProb[giSelf] : 0;
+              if (humanProb && humanProb[giSelf] < 0.25 && pO < 0.10 && pT < 0.14 && (rmbg ? rmbg[giSelf] : 1) < 0.20 && (modnet ? modnet[giSelf] : 1) < 0.20) {
+                continue;
+              }
+              const towardCenterStep = gxAbs <= faceCenterX ? 1 : -1;
+              const awayCenterStep = -towardCenterStep;
+
+              let hitIn = false;
+              for (let s = 1; s <= maxLensW; s++) {
+                const tx = lx + towardCenterStep * s;
+                if (tx < 0 || tx >= rw) break;
+                const st = roiMap[rowL + tx];
+                if (st === 3) break;
+                if (st === 2) {
+                  hitIn = true;
+                  break;
+                }
+              }
+              if (!hitIn) continue;
+
+              // Outer wall MUST be an eyewear/frame rim (never a faceSkin ear!)
+              let hitOut = false;
+              for (let s = 1; s <= maxLensW; s++) {
+                const tx = lx + awayCenterStep * s;
+                if (tx < 0 || tx >= rw) break;
+                const st = roiMap[rowL + tx];
+                if (st === 3 || st === 2) break;
+                if (rimEyewear[rowL + tx] === 1 || rimMask[rowL + tx] === 1) {
+                  hitOut = true;
+                  break;
+                }
+              }
+              if (!hitOut) continue;
+
+              let upDist = -1;
+              for (let s = 1; s <= maxLensHalfH; s++) {
+                const ty = ly - s;
+                if (ty < 0) break;
+                const idxN = ty * rw + lx;
+                const st = roiMap[idxN];
+                if (st === 3) break;
+                if (rimMask[idxN] === 1 || st === 2) {
+                  upDist = s;
+                  break;
+                }
+              }
+              if (upDist === -1) continue;
+
+              let dnDist = -1;
+              for (let s = 1; s <= maxLensHalfH; s++) {
+                const ty = ly + s;
+                if (ty >= rh) break;
+                const idxN = ty * rw + lx;
+                const st = roiMap[idxN];
+                if (st === 3) break;
+                if (rimMask[idxN] === 1 || st === 2) {
+                  dnDist = s;
+                  break;
+                }
+              }
+              if (dnDist === -1 || upDist + dnDist > maxLensFullH) continue;
+
+              enclosedLensRoi[li] = 1;
+              fused[giSelf] = Math.max(fused[giSelf], 0.996);
+              faceEnclosedProb[giSelf] = Math.max(faceEnclosedProb[giSelf], 0.96);
+              faceProtectProb[giSelf] = Math.max(faceProtectProb[giSelf], 0.97);
+            }
+          }
+        }
+
+        // Pass 2: Protect frame rims that have optical eyewear support OR directly bound an enclosed glass lens
+        for (let ly = 1; ly < rh - 1; ly++) {
+          const gy = ryTop + ly;
+          const rowG = gy * w;
+          const rowL = ly * rw;
+          for (let lx = 1; lx < rw - 1; lx++) {
+            const li = rowL + lx;
+            if (rimMask[li] !== 1) continue;
+            const boundsLens =
+              enclosedLensRoi[li - 1] === 1 ||
+              enclosedLensRoi[li + 1] === 1 ||
+              enclosedLensRoi[li - rw] === 1 ||
+              enclosedLensRoi[li + rw] === 1;
+            if (rimStrongFg[li] === 1 || boundsLens) {
+              const gi = rowG + rxMin + lx;
+              const pT = glassesTempleProb ? glassesTempleProb[gi] : 0;
+              const rimConf = boundsLens || pT >= 0.22 ? 0.95 : 0.88;
+              fused[gi] = Math.max(fused[gi], 0.985);
+              faceProtectProb[gi] = Math.max(faceProtectProb[gi], rimConf);
+            }
           }
         }
       }
@@ -1611,8 +1682,8 @@ function healAndSmoothNonHairEdges(
       let bestBridge = a;
       const pB = bodyPartProb ? bodyPartProb[i] : 0;
 
-      // Short chord (s1=2) for micro-notches along shoulders/clothing contours
-      if (a >= 0.30 || pB >= 0.38) {
+      // Short chord (s1=2) for micro-notches along shoulders/clothing contours or deep solid pinholes (never bridge ear-head background gaps)
+      if ((pB >= 0.22 && a >= 0.30) || a >= 0.62 || pB >= 0.38) {
         const xl = Math.max(0, x - s1);
         const xr = Math.min(w - 1, x + s1);
         const h1a = matte[row + xl];
@@ -1908,24 +1979,27 @@ function snapWorkMatteToRgbBoundary(
         const orthoSq =
           (r - projR) * (r - projR) + (g - projG) * (g - projG) + (b - projB) * (b - projB);
 
-        const strongBgOverride =
-          dLenSq > 480 && tLeak > 0.70 && bgDistSq < fgDistSq * 0.32 && fgDistSq > 420
-            ? smoothRamp(tLeak, 0.70, 0.88)
-            : 0;
-        const bodyAtten = Math.max(
-          pBody >= 0.38 ? 1 - smoothRamp(pBody, 0.38, 0.66) : 1,
-          strongBgOverride
-        );
-        if (tLeak > 0.46 && orthoSq < Math.max(720, dLenSq * 0.34) && bgDistSq < fgDistSq * 0.56) {
-          const pull = smoothRamp(tLeak, 0.46, 0.76) * (1 - smoothRamp(m, 0.76, 0.95)) * bodyAtten;
+        const bodyAtten = pBody >= 0.32 ? 1 - smoothRamp(pBody, 0.32, 0.58) : 1;
+        // Trim low-confidence outer halo skirts AND clear ear-head background pockets (pBody < 0.24, faceProtectProb < 0.30) while preserving shoulders/collars
+        const isClearBgGap =
+          pBody < 0.24 &&
+          m < 0.62 &&
+          tLeak > 0.72 &&
+          orthoSq < Math.max(640, dLenSq * 0.28) &&
+          bgDistSq < fgDistSq * 0.22;
+        if (isClearBgGap) {
+          const pull = smoothRamp(tLeak, 0.72, 0.88) * (1 - smoothRamp(m, 0.44, 0.62)) * (1 - smoothRamp(pBody, 0.14, 0.24));
           matte[idx] = m * (1 - pull);
-        } else if (bgDistSq < fgDistSq * 0.38 && m < 0.86) {
+        } else if (m < 0.36 && tLeak > 0.78 && orthoSq < Math.max(600, dLenSq * 0.28) && bgDistSq < fgDistSq * 0.16) {
+          const pull = smoothRamp(tLeak, 0.78, 0.92) * (1 - smoothRamp(m, 0.20, 0.36)) * bodyAtten;
+          matte[idx] = m * (1 - pull);
+        } else if (m < 0.32 && bgDistSq < fgDistSq * 0.14 && tLeak > 0.74) {
           const ratio = bgDistSq / Math.max(1, fgDistSq);
-          const pull = (1 - smoothRamp(ratio, 0.14, 0.38)) * (1 - smoothRamp(m, 0.66, 0.88)) * bodyAtten;
+          const pull = (1 - smoothRamp(ratio, 0.04, 0.14)) * (1 - smoothRamp(m, 0.16, 0.32)) * bodyAtten;
           matte[idx] = m * (1 - pull);
-        } else if (tLeak < 0.16 && orthoSq < Math.max(640, dLenSq * 0.30) && fgDistSq < bgDistSq * 0.30 && m >= 0.35) {
-          const boost = (1 - smoothRamp(tLeak, 0.02, 0.16)) * smoothRamp(m, 0.35, 0.68);
-          matte[idx] = m + (1 - m) * boost * 0.75;
+        } else if (tLeak < 0.22 && orthoSq < Math.max(680, dLenSq * 0.32) && fgDistSq < bgDistSq * 0.34 && m >= 0.30) {
+          const boost = (1 - smoothRamp(tLeak, 0.02, 0.22)) * smoothRamp(m, 0.30, 0.64);
+          matte[idx] = m + (1 - m) * boost * 0.80;
         }
       }
     }
@@ -2150,44 +2224,57 @@ export function applyFastRgbBoundaryGuidedFilter(
         const wClothRim = smoothRamp(pCloth, 0.24, 0.58);
         const wFaceProt = smoothRamp(pFaceProt, 0.16, 0.44);
 
-        // Strong RGB edge snapping on hair & translucent details; tight alignment on clothing; strict opacity lock on eyeglasses/face
-        let guideWeight = 0.76;
-        guideWeight = guideWeight * (1 - wClothRim) + 0.60 * wClothRim;
-        guideWeight = guideWeight * (1 - wClothDeep) + 0.28 * wClothDeep;
+        // Strong RGB edge snapping on hair & non-clothing ear/head pockets; gentle edge preservation on clothing/shoulders & strict lock on eyewear/face
+        let guideWeight = 0.50;
+        if (pCloth < 0.22 && pFaceProt < 0.20 && raw < 0.60 && clampedQ < raw - 0.12) {
+          guideWeight = 0.74;
+        }
+        guideWeight = guideWeight * (1 - wClothRim) + 0.36 * wClothRim;
+        guideWeight = guideWeight * (1 - wClothDeep) + 0.20 * wClothDeep;
         guideWeight = guideWeight * (1 - wFaceProt) + (pFaceProt >= 0.55 ? 0.04 : 0.14) * wFaceProt;
-        guideWeight = guideWeight * (1 - wHair) + 0.82 * wHair;
+        guideWeight = guideWeight * (1 - wHair) + 0.78 * wHair;
 
         let out = clampedQ * guideWeight + raw * (1 - guideWeight);
 
-        // Trim outer hair/ear/neck color halos cleanly without chewing shoulder/body rims
-        const bodyShield = Math.max(wClothDeep, wClothRim * 0.86);
+        // Trim soft outer neural haze & ear-head gap bridges outside protected body/face rims
+        const bodyShield = Math.max(wClothDeep, wClothRim * 0.90);
         const protectionMask = (1 - bodyShield) * (1 - wFaceProt);
-        if (protectionMask > 0.05 && raw < 0.84 && clampedQ < raw) {
+        if (protectionMask > 0.05 && raw < 0.54 && clampedQ < raw) {
           const dropMask =
-            smoothRamp(raw - clampedQ, 0.02, 0.14) *
-            (1 - smoothRamp(raw, 0.56, 0.84)) *
+            smoothRamp(raw - clampedQ, 0.04, 0.18) *
+            (1 - smoothRamp(raw, 0.30, 0.54)) *
             protectionMask *
             (1 - wHair * 0.15);
-          const haloSnapped = clampedQ * 0.95 + raw * 0.05;
+          const haloSnapped = clampedQ * 0.90 + raw * 0.10;
           out = out * (1 - dropMask) + haloSnapped * dropMask;
         }
 
+        // Preserve confident shoulder/collar/solid boundaries against low-contrast RGB illusions without protecting soft gap halos
+        if (raw >= 0.36 && out < raw) {
+          const edgeKeepStrength =
+            smoothRamp(raw, 0.36, 0.70) *
+            Math.max(wClothRim, smoothRamp(raw, 0.54, 0.80)) *
+            (1 - wHair * 0.65);
+          const minBoundary = raw * (0.84 + 0.14 * smoothRamp(raw, 0.55, 0.90));
+          out = out * (1 - edgeKeepStrength) + Math.max(out, minBoundary) * edgeKeepStrength;
+        }
+
         // Smooth protection floors (subject-first priority along body/shoulders & solid interior)
-        const solidProtect = smoothRamp(raw, 0.74, 0.94) * (1 - wHair);
+        const solidProtect = smoothRamp(raw, 0.70, 0.92) * (1 - wHair);
         if (solidProtect > 0.01) {
-          const keepRaw = raw * (0.94 + 0.06 * smoothRamp(raw, 0.80, 0.94));
+          const keepRaw = raw * (0.94 + 0.06 * smoothRamp(raw, 0.78, 0.92));
           out = Math.max(out, keepRaw * solidProtect);
         }
 
-        if (wClothRim > 0.01 && raw >= 0.30) {
-          const rimFloor = raw * (0.94 + 0.06 * wClothRim);
-          const rimStrength = wClothRim * smoothRamp(raw, 0.30, 0.52);
+        if (wClothRim > 0.01 && raw >= 0.24) {
+          const rimFloor = raw * (0.95 + 0.05 * wClothRim);
+          const rimStrength = wClothRim * smoothRamp(raw, 0.24, 0.48);
           out = out * (1 - rimStrength) + Math.max(out, rimFloor) * rimStrength;
         }
 
-        if (wClothDeep > 0.01 && raw >= 0.30) {
+        if (wClothDeep > 0.01 && raw >= 0.28) {
           const clothProtect = smoothRamp(pCloth, 0.58, 0.86) * 0.995;
-          const deepStrength = wClothDeep * smoothRamp(raw, 0.30, 0.54);
+          const deepStrength = wClothDeep * smoothRamp(raw, 0.28, 0.52);
           out = out * (1 - deepStrength) + Math.max(out, clothProtect) * deepStrength;
         }
 
@@ -2489,7 +2576,7 @@ export function decontaminateEdgeColors(
 
   const dirX = [-1, 1, 0, 0, -1, 1, -1, 1];
   const dirY = [0, 0, -1, 1, -1, -1, 1, 1];
-  const fgRadiiDeep = [3, 5, 8, 12];
+  const fgRadiiDeep = [2, 3, 5, 8, 12];
   const fgRadiiFallback = [1, 2, 4];
   const bgRadii = [2, 4, 7, 11, 16];
   const lutScale = (EXP_LUT_SIZE - 1) / EXP_MAX_DIST_SQ;
@@ -2506,12 +2593,24 @@ export function decontaminateEdgeColors(
       let rimDist = 0;
       if (a >= 246) {
         const nearTrans1 =
-          (x > 0 && alphaBytes[idx - 1] < 236) ||
-          (x < w - 1 && alphaBytes[idx + 1] < 236) ||
-          (y > 0 && alphaBytes[idx - w] < 236) ||
-          (y < h - 1 && alphaBytes[idx + w] < 236);
-        if (!nearTrans1) continue;
-        rimDist = 1;
+          (x > 0 && alphaBytes[idx - 1] < 240) ||
+          (x < w - 1 && alphaBytes[idx + 1] < 240) ||
+          (y > 0 && alphaBytes[idx - w] < 240) ||
+          (y < h - 1 && alphaBytes[idx + w] < 240) ||
+          (x > 0 && y > 0 && alphaBytes[idx - w - 1] < 236) ||
+          (x < w - 1 && y > 0 && alphaBytes[idx - w + 1] < 236) ||
+          (x > 0 && y < h - 1 && alphaBytes[idx + w - 1] < 236) ||
+          (x < w - 1 && y < h - 1 && alphaBytes[idx + w + 1] < 236);
+        if (nearTrans1) {
+          rimDist = 1;
+        } else {
+          const nearTrans2 =
+            (x > 1 && alphaBytes[idx - 2] < 238) ||
+            (x < w - 2 && alphaBytes[idx + 2] < 238) ||
+            (y > 1 && alphaBytes[idx - w2] < 238) ||
+            (y < h - 2 && alphaBytes[idx + w2] < 238);
+          rimDist = nearTrans2 ? 2 : 3;
+        }
       }
 
       const p = idx * 4;
@@ -2548,7 +2647,7 @@ export function decontaminateEdgeColors(
       let cohSumR = 0, cohSumG = 0, cohSumB = 0, cohW = 0;
       let fgSampleCount = 0;
 
-      for (let ri = 0; ri < fgRadiiDeep.length && (fgSampleCount < 5 || ri === 0); ri++) {
+      for (let ri = 0; ri < fgRadiiDeep.length && (fgSampleCount < 5 || ri <= 1); ri++) {
         const rad = fgRadiiDeep[ri];
         for (let di = 0; di < 8; di++) {
           const nx = x + dirX[di] * rad;
@@ -2596,26 +2695,25 @@ export function decontaminateEdgeColors(
         }
       }
 
-      if (fgW === 0 || cohW <= 0.15) {
-        const hadDeepFg = fgW > 0;
-        for (let ri = 0; ri < fgRadiiFallback.length && (!hadDeepFg ? fgW === 0 : cohW <= 0.15); ri++) {
+      // Only fall back to cleanFg>=1 rim samples when NO deep interior pixels exist (thin strands/frames);
+      // otherwise contaminated neighboring rim pixels would override true deep foreground colors.
+      if (fgW === 0) {
+        for (let ri = 0; ri < fgRadiiFallback.length && fgW === 0; ri++) {
           const rad = fgRadiiFallback[ri];
           for (let di = 0; di < 8; di++) {
             const nx = x + dirX[di] * rad;
             const ny = y + dirY[di] * rad;
             if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
             const nIdx = ny * w + nx;
-            if (cleanFg[nIdx] >= 1 && (!hadDeepFg || alphaBytes[nIdx] >= 210)) {
+            if (cleanFg[nIdx] >= 1) {
               const np = nIdx * 4;
               const nr = pixels[np], ng = pixels[np + 1], nb = pixels[np + 2];
               const distSq = (nr - r) * (nr - r) + (ng - g) * (ng - g) + (nb - b) * (nb - b);
-              if (!hadDeepFg) {
-                const wt = 1 / (1 + distSq / 900);
-                fgSumR += nr * wt;
-                fgSumG += ng * wt;
-                fgSumB += nb * wt;
-                fgW += wt;
-              }
+              const wt = 1 / (1 + distSq / 900);
+              fgSumR += nr * wt;
+              fgSumG += ng * wt;
+              fgSumB += nb * wt;
+              fgW += wt;
               if (distSq < EXP_MAX_DIST_SQ) {
                 const cohWt = EXP_LUT[(distSq * lutScale) | 0];
                 if (cohWt > 0.02) {
@@ -2641,10 +2739,8 @@ export function decontaminateEdgeColors(
 
       const workIdx = mapWorkX ? workRow + mapWorkX[x] : 0;
       const pProt = hasFaceProt ? faceProtectProb![workIdx] : 0;
-      const pBody = hasBodyProt ? bodyPartProb![workIdx] : 0;
-      // Preserve enclosed eyeglass lenses & frames completely (never replace lens RGB or erode alpha)
+      // Preserve enclosed eyeglass lenses & frames completely (never replace lens RGB)
       if (pProt >= 0.50) continue;
-      const canErodeAlpha = pProt < 0.36 && (pBody < 0.48 || a < 165);
 
       if (hasBg) {
         const dR = bgR - fgR;
@@ -2652,7 +2748,7 @@ export function decontaminateEdgeColors(
         const dB = bgB - fgB;
         const dLenSq = dR * dR + dG * dG + dB * dB;
 
-        if (dLenSq > 324) {
+        if (dLenSq > 260) {
           const tLeak = ((r - fgR) * dR + (g - fgG) * dG + (b - fgB) * dB) / dLenSq;
           const projR = fgR + tLeak * dR;
           const projG = fgG + tLeak * dG;
@@ -2660,15 +2756,13 @@ export function decontaminateEdgeColors(
           const orthoSq =
             (r - projR) * (r - projR) + (g - projG) * (g - projG) + (b - projB) * (b - projB);
 
-          if (tLeak > 0.03 && orthoSq < Math.max(680, dLenSq * 0.32)) {
-            const isDarkSolidRim =
-              (Math.max(r, g, b) <= 84 && a >= 72 && Math.max(bgR, bgG, bgB) >= 88) ||
-              (pProt >= 0.36 && Math.max(r, g, b) <= 96 && a >= 64);
+          if (tLeak > 0.02 && orthoSq < Math.max(1250, dLenSq * 0.45)) {
+            const isProtectedEyewear = pProt >= 0.36 && Math.max(r, g, b) <= 104 && a >= 64;
 
             if (a < 246) {
-              const clampedLeak = isDarkSolidRim
-                ? Math.min(0.45, Math.max(0, tLeak * 0.5))
-                : Math.min(0.98, Math.max(0, tLeak));
+              const clampedLeak = isProtectedEyewear
+                ? Math.min(0.40, Math.max(0, tLeak * 0.45))
+                : Math.min(0.99, Math.max(0, tLeak));
               let vr = r - clampedLeak * dR;
               let vg = g - clampedLeak * dG;
               let vb = b - clampedLeak * dB;
@@ -2676,7 +2770,7 @@ export function decontaminateEdgeColors(
               vg = vg < 0 ? 0 : vg > 255 ? 255 : vg;
               vb = vb < 0 ? 0 : vb > 255 ? 255 : vb;
               const fgStability =
-                !isDarkSolidRim && aNorm < 0.72 ? (1 - aNorm * 1.18) * 0.78 : 0;
+                !isProtectedEyewear && aNorm < 0.82 ? (1 - aNorm * 1.05) * 0.82 : 0;
               const invS = 1 - fgStability;
               const outR = vr * invS + fgR * fgStability + 0.5;
               const outG = vg * invS + fgG * fgStability + 0.5;
@@ -2684,28 +2778,10 @@ export function decontaminateEdgeColors(
               pixels[p] = outR < 0 ? 0 : outR > 255 ? 255 : outR | 0;
               pixels[p + 1] = outG < 0 ? 0 : outG > 255 ? 255 : outG | 0;
               pixels[p + 2] = outB < 0 ? 0 : outB > 255 ? 255 : outB | 0;
-
-              if (canErodeAlpha && !isDarkSolidRim && a < 195 && tLeak > 0.62) {
-                const bgDistSq = (r - bgR) * (r - bgR) + (g - bgG) * (g - bgG) + (b - bgB) * (b - bgB);
-                const ratioThresh = a < 135 ? 0.64 : 0.42;
-                const leakThresh = a < 135 ? 0.62 : 0.72;
-                if (tLeak > leakThresh && bgDistSq < fgDistSq * ratioThresh && fgDistSq > 400) {
-                  const keepScale =
-                    smoothRamp(a, 54, 195) * (1 - smoothRamp(tLeak, leakThresh, 0.90));
-                  alphaBytes[idx] = Math.round(a * keepScale);
-                }
-              }
               continue;
-            } else if (!isDarkSolidRim && fgDistSq > 64 && tLeak > 0.05) {
-              if (canErodeAlpha && rimDist === 1 && tLeak > 0.84) {
-                const bgDistSq = (r - bgR) * (r - bgR) + (g - bgG) * (g - bgG) + (b - bgB) * (b - bgB);
-                if (bgDistSq < fgDistSq * 0.28 && fgDistSq > 676) {
-                  const rimKeep = 1 - smoothRamp(tLeak, 0.84, 0.96);
-                  alphaBytes[idx] = Math.round(a * rimKeep);
-                }
-              }
-              const spillWeight = rimDist === 1 ? 0.92 : 0.62;
-              const removeAmt = Math.min(0.96, tLeak) * spillWeight;
+            } else if (!isProtectedEyewear && fgDistSq > 48 && tLeak > 0.06 && orthoSq < Math.max(950, dLenSq * 0.36)) {
+              const spillWeight = rimDist === 1 ? 0.96 : rimDist === 2 ? 0.86 : 0.62;
+              const removeAmt = Math.min(0.98, tLeak) * spillWeight;
               const outR = r - removeAmt * dR + 0.5;
               const outG = g - removeAmt * dG + 0.5;
               const outB = b - removeAmt * dB + 0.5;
@@ -2718,14 +2794,12 @@ export function decontaminateEdgeColors(
         }
       }
 
-      if ((a < 245 || rimDist <= 2) && fgDistSq > 260 && hasBg) {
+      if ((a < 246 || rimDist <= 2) && fgDistSq > 196 && hasBg) {
         const bgDistSq = (r - bgR) * (r - bgR) + (g - bgG) * (g - bgG) + (b - bgB) * (b - bgB);
-        const isDarkSolidDetail =
-          (Math.max(r, g, b) <= 84 && a >= 72 && Math.max(bgR, bgG, bgB) >= 88) ||
-          (pProt >= 0.36 && Math.max(r, g, b) <= 96 && a >= 64);
-        if (!isDarkSolidDetail && bgDistSq < fgDistSq * 0.95) {
-          const baseBlend = a < 228 ? (1 - aNorm * 0.85) * 0.90 : rimDist === 1 ? 0.68 : 0.42;
-          const blend = Math.min(0.94, baseBlend);
+        const isProtectedEyewear = pProt >= 0.36 && Math.max(r, g, b) <= 104 && a >= 64;
+        if (!isProtectedEyewear && bgDistSq < fgDistSq * 1.15) {
+          const baseBlend = a < 232 ? (1 - aNorm * 0.78) * 0.92 : rimDist === 1 ? 0.76 : 0.54;
+          const blend = Math.min(0.95, baseBlend);
           const invB = 1 - blend;
           const outR = r * invB + fgR * blend + 0.5;
           const outG = g * invB + fgG * blend + 0.5;
@@ -2733,11 +2807,6 @@ export function decontaminateEdgeColors(
           pixels[p] = outR < 0 ? 0 : outR > 255 ? 255 : outR | 0;
           pixels[p + 1] = outG < 0 ? 0 : outG > 255 ? 255 : outG | 0;
           pixels[p + 2] = outB < 0 ? 0 : outB > 255 ? 255 : outB | 0;
-          if (canErodeAlpha && a < 195 && bgDistSq < fgDistSq * 0.36 && fgDistSq > 440) {
-            const ratio = bgDistSq / Math.max(1, fgDistSq);
-            const keep = smoothRamp(a, 52, 195) * smoothRamp(ratio, 0.16, 0.36);
-            alphaBytes[idx] = Math.round(a * keep);
-          }
         }
       }
     }
@@ -2763,8 +2832,8 @@ function transferMatteToAlphaBytes(
   const solidEdgeLut = new Uint8ClampedArray(1025);
 
   const invHairRange = 1 / Math.max(0.01, highCut - lowCut);
-  const solidLow = Math.max(0.24, lowCut + 0.165);
-  const solidHigh = Math.max(solidLow + 0.18, Math.min(highCut, 0.84));
+  const solidLow = Math.max(0.18, lowCut + 0.10);
+  const solidHigh = Math.max(solidLow + 0.22, Math.min(highCut, 0.86));
   const invSolidRange = 1 / (solidHigh - solidLow);
 
   for (let k = 0; k <= 1024; k++) {
@@ -2871,7 +2940,7 @@ function refineFullResBoundaryEdge(
   const radii = [2, 4, 7, 11, 16];
   const out = new Uint8ClampedArray(alphaBytes);
 
-  for (let pass = 0; pass < 5; pass++) {
+  for (let pass = 0; pass < 2; pass++) {
     anchor.fill(0);
     for (let y = 0; y < h; y++) {
       const row = y * w;
@@ -2909,20 +2978,11 @@ function refineFullResBoundaryEdge(
       for (let x = 1; x < w - 1; x++) {
         const i = row + x;
         const a = alphaBytes[i];
-        if (a <= 5) continue;
-
-        const isOuterSolidRim =
-          a >= 248 &&
-          (alphaBytes[i - 1] < 210 ||
-            alphaBytes[i + 1] < 210 ||
-            alphaBytes[i - w] < 210 ||
-            alphaBytes[i + w] < 210);
-        if (a >= 248 && !isOuterSolidRim) continue;
+        if (a <= 5 || a >= 225) continue;
 
         const workIdx = workRow + mapX[x];
-        if (hairProb && hairProb[workIdx] >= 0.24) continue;
-        const faceProtLimit = isOuterSolidRim ? 0.52 : 0.42;
-        if (faceProtectProb && faceProtectProb[workIdx] >= faceProtLimit) continue;
+        if (hairProb && hairProb[workIdx] >= 0.22) continue;
+        if (faceProtectProb && faceProtectProb[workIdx] >= 0.40) continue;
         const pBody = bodyPartProb ? bodyPartProb[workIdx] : 0;
 
         const p = i * 4;
@@ -3000,27 +3060,15 @@ function refineFullResBoundaryEdge(
         const maxBg = Math.max(bgR, bgG, bgB);
         const isDarkDetail = maxC <= 76 && maxBg >= 92 && a >= 96;
 
-        if (isOuterSolidRim) {
-          if (
-            !isDarkDetail &&
-            dLenSq >= 360 &&
-            tLeak > 0.72 &&
-            bgDistSq < fgDistSq * 0.36 &&
-            fgDistSq > 320 &&
-            (pBody < 0.62 || tLeak > 0.78)
-          ) {
-            const drop = smoothRamp(tLeak, 0.72, 0.90);
-            const nextA = Math.round(a * (1 - drop));
-            if (nextA !== a) { out[i] = nextA; changed++; }
-          }
-        } else if (!isDarkDetail && tLeak > 0.60 && bgDistSq < fgDistSq * 0.42 && fgDistSq > 260) {
-          if (pBody < 0.56 || a < 165 || (tLeak > 0.72 && bgDistSq < fgDistSq * 0.34)) {
-            const drop = smoothRamp(tLeak, 0.60, 0.86);
-            const nextA = Math.round(a * (1 - drop));
-            if (nextA !== a) { out[i] = nextA; changed++; }
-          }
-        } else if (tLeak < 0.24 && fgDistSq < bgDistSq * 0.34 && bgDistSq > 260 && a >= 56) {
-          const lift = (1 - smoothRamp(tLeak, 0.04, 0.24)) * smoothRamp(a, 56, 170);
+        // Clear empty background skirts & ear-to-head gap pockets while protecting shoulder/clothing edges
+        const isGapHalo = pBody < 0.28 && a < 215 && tLeak > 0.70 && bgDistSq < fgDistSq * 0.26 && fgDistSq > 320;
+        const isShoulderHalo = a < 185 && pBody < 0.56 && tLeak > 0.80 && bgDistSq < fgDistSq * 0.18 && fgDistSq > 360;
+        if (!isDarkDetail && (isGapHalo || isShoulderHalo)) {
+          const drop = isGapHalo ? smoothRamp(tLeak, 0.70, 0.88) : smoothRamp(tLeak, 0.80, 0.94);
+          const nextA = Math.round(a * (1 - drop));
+          if (nextA !== a) { out[i] = nextA; changed++; }
+        } else if (tLeak < 0.28 && fgDistSq < bgDistSq * 0.36 && bgDistSq > 240 && a >= 44) {
+          const lift = (1 - smoothRamp(tLeak, 0.04, 0.28)) * smoothRamp(a, 44, 155);
           const nextA = Math.round(a + (255 - a) * lift);
           if (nextA !== a) { out[i] = nextA; changed++; }
         }
@@ -3157,7 +3205,18 @@ function smoothFullResContourAlpha(
   }
 
   for (let i = 0; i < total; i++) {
-    if (alphaBytes[i] <= 4) alphaBytes[i] = 0;
+    const a = alphaBytes[i];
+    if (a <= 4) {
+      alphaBytes[i] = 0;
+    } else if (a <= 14 && hairProb) {
+      const y = (i / w) | 0;
+      const x = i - y * w;
+      if (hairProb[mapY[y] + mapX[x]] < 0.14) {
+        alphaBytes[i] = 0;
+      }
+    } else if (a <= 12 && !hairProb) {
+      alphaBytes[i] = 0;
+    }
   }
 }
 
