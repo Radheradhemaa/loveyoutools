@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Download, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Crop, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square } from 'lucide-react';
+import { Download, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
-import PassportPhotoLanding, { LoveyoutoolsHeader, isSupportedPassportImageFile } from '../components/PassportPhotoLanding';
+import PassportPhotoLanding, { LoveyoutoolsHeader, PassportSocialShareIcons, isSupportedPassportImageFile } from '../components/PassportPhotoLanding';
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
@@ -4112,6 +4112,11 @@ export default function PassportPhotoMaker() {
                 <span>Create Another Photo</span>
               </button>
             </div>
+
+            <div className="mt-5 pt-4 border-t border-slate-100 flex sm:hidden items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">Share this tool</span>
+              <PassportSocialShareIcons />
+            </div>
           </div>
         </main>
       </div>
@@ -4200,35 +4205,7 @@ export default function PassportPhotoMaker() {
                 {/* STEP 1: CROP & ALIGN */}
                 {step === 'crop' && (
                   <div className="space-y-3">
-                    {/* Photo Size Presets */}
-                    <div>
-                      <h3 className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                        <Crop className="w-3 h-3" /> Photo Size Preset
-                      </h3>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {PRESETS.map((preset) => (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => setSelectedPreset(preset)}
-                            className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                              selectedPreset.id === preset.id
-                                ? 'border-[#F97316] bg-orange-50/50 ring-1 ring-[#F97316]'
-                                : 'border-slate-200 hover:border-slate-300 bg-white'
-                            }`}
-                          >
-                            <div className="font-semibold text-[11px] text-slate-900 leading-tight">{preset.name}</div>
-                            {preset.id !== 'free' && (
-                              <div className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
-                                {preset.width} × {preset.height} mm
-                              </div>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <p className="bg-slate-50 border border-slate-200/80 text-slate-600 p-2 rounded-lg text-[10px] leading-snug">
+                    <p className="bg-slate-50 border border-slate-200/80 text-slate-600 p-2.5 rounded-lg text-[11px] leading-snug">
                       Drag corners to refine framing, pinch or scroll to zoom, or tap Auto Align above.
                     </p>
                   </div>
@@ -6505,6 +6482,12 @@ export default function PassportPhotoMaker() {
 
             </main>
 
+          </div>
+
+          {/* Mobile Share Bar */}
+          <div className="mt-3 sm:hidden bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="text-xs font-semibold text-slate-700">Share this tool</span>
+            <PassportSocialShareIcons />
           </div>
       </div>
     </div>

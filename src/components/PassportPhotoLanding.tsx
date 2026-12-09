@@ -16,6 +16,10 @@ import {
   Grid3X3,
   Image as ImageIcon,
   FileText,
+  MessageCircle,
+  Facebook,
+  Instagram,
+  Twitter,
 } from 'lucide-react';
 import studioSampleWomanUrl from '../assets/images/studio_sample_woman_1796736967347.jpg';
 import studioSampleManUrl from '../assets/images/studio_sample_man_1796736968747.jpg';
@@ -77,27 +81,8 @@ interface LoveyoutoolsHeaderProps {
   onStartOver?: () => void;
 }
 
-export function LoveyoutoolsHeader({
-  mode,
-  activeStep = 1,
-  onSelectStep,
-  onTriggerUpload,
-  onStartOver,
-}: LoveyoutoolsHeaderProps) {
+export function PassportSocialShareIcons({ compact = false }: { compact?: boolean }) {
   const [copiedShare, setCopiedShare] = useState(false);
-  const [isNavOpen, setIsNavOpen] = useState(false);
-  const navMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isNavOpen) return;
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (navMenuRef.current && !navMenuRef.current.contains(event.target as Node)) {
-        setIsNavOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [isNavOpen]);
 
   const shareUrl =
     typeof window !== 'undefined'
@@ -106,7 +91,7 @@ export function LoveyoutoolsHeader({
   const shareText = 'Create studio passport photos online in seconds on Loveyoutools';
   const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText} - ${shareUrl}`)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-  const xShareUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+  const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
 
   const handleInstagramOrCopyShare = async () => {
     try {
@@ -129,6 +114,82 @@ export function LoveyoutoolsHeader({
       // Ignore clipboard restriction
     }
   };
+
+  const btnSize = compact ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9';
+  const iconSize = compact ? 'w-3.5 h-3.5 sm:w-4 sm:h-4' : 'w-4 h-4';
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <a
+        href={whatsappUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Share on WhatsApp"
+        title="Share on WhatsApp"
+        className={`${btnSize} rounded-full bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] flex items-center justify-center transition-colors shrink-0`}
+      >
+        <MessageCircle className={iconSize} />
+      </a>
+
+      <a
+        href={facebookUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Share on Facebook"
+        title="Share on Facebook"
+        className={`${btnSize} rounded-full bg-[#1877F2]/10 hover:bg-[#1877F2]/20 text-[#1877F2] flex items-center justify-center transition-colors shrink-0`}
+      >
+        <Facebook className={iconSize} />
+      </a>
+
+      <button
+        type="button"
+        onClick={() => void handleInstagramOrCopyShare()}
+        aria-label={copiedShare ? 'Link copied' : 'Share on Instagram'}
+        title={copiedShare ? 'Link copied!' : 'Share on Instagram / More'}
+        className={`${btnSize} rounded-full bg-[#E4405F]/10 hover:bg-[#E4405F]/20 text-[#E4405F] flex items-center justify-center transition-colors cursor-pointer shrink-0`}
+      >
+        {copiedShare ? (
+          <Check className={`${iconSize} text-[#16A34A]`} />
+        ) : (
+          <Instagram className={iconSize} />
+        )}
+      </button>
+
+      <a
+        href={twitterUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Share on Twitter"
+        title="Share on Twitter"
+        className={`${btnSize} rounded-full bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 text-[#1DA1F2] flex items-center justify-center transition-colors shrink-0`}
+      >
+        <Twitter className={iconSize} />
+      </a>
+    </div>
+  );
+}
+
+export function LoveyoutoolsHeader({
+  mode,
+  activeStep = 1,
+  onSelectStep,
+  onTriggerUpload,
+  onStartOver,
+}: LoveyoutoolsHeaderProps) {
+  const [isNavOpen, setIsNavOpen] = useState(false);
+  const navMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNavOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (navMenuRef.current && !navMenuRef.current.contains(event.target as Node)) {
+        setIsNavOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isNavOpen]);
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90">
@@ -279,80 +340,21 @@ export function LoveyoutoolsHeader({
 
         {/* Right Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {mode !== 'editor' ? (
-            <div className="hidden min-[460px]:flex items-center gap-1">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Share on WhatsApp"
-                title="Share on WhatsApp"
-                className="w-8 h-8 rounded-lg bg-[#EAF9EE] hover:bg-[#D5F3DD] text-[#16A34A] flex items-center justify-center transition-colors"
-              >
-                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21" />
-                  <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
-                </svg>
-              </a>
+          <div className="hidden sm:flex items-center gap-1.5">
+            <PassportSocialShareIcons compact />
+            <div className="w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true" />
+          </div>
 
-              <a
-                href={facebookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Share on Facebook"
-                title="Share on Facebook"
-                className="w-8 h-8 rounded-lg bg-[#EDF3FF] hover:bg-[#DCE7FE] text-[#2563EB] flex items-center justify-center transition-colors"
-              >
-                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-                </svg>
-              </a>
-
-              <a
-                href={xShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Share on X"
-                title="Share on X"
-                className="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] flex items-center justify-center transition-colors"
-              >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                </svg>
-              </a>
-
-              <button
-                type="button"
-                onClick={() => void handleInstagramOrCopyShare()}
-                aria-label={copiedShare ? 'Link copied' : 'Share or copy link'}
-                title={copiedShare ? 'Link copied!' : 'Share or copy link'}
-                className="w-8 h-8 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] text-[#DB2777] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                {copiedShare ? (
-                  <Check className="w-4 h-4 text-[#16A34A]" />
-                ) : (
-                  <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                  </svg>
-                )}
-              </button>
-
-              <div className="w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true" />
-            </div>
-          ) : (
-            onStartOver && (
-              <button
-                type="button"
-                onClick={onStartOver}
-                className="inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[34px]"
-                title="Return to upload screen"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Reset</span>
-              </button>
-            )
+          {mode === 'editor' && onStartOver && (
+            <button
+              type="button"
+              onClick={onStartOver}
+              className="inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[34px]"
+              title="Return to upload screen"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
           )}
 
           <button
@@ -744,6 +746,12 @@ export default function PassportPhotoLanding({
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Mobile Share Bar */}
+          <div className="mt-4 sm:hidden bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="text-xs font-semibold text-slate-700">Share this tool</span>
+            <PassportSocialShareIcons />
           </div>
         </div>
       </section>

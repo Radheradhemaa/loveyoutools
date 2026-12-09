@@ -485,6 +485,15 @@ export default function ToolPage() {
                     >
                       <Instagram className="w-4 h-4 sm:w-5 sm:h-5" />
                     </button>
+                    <a
+                      href={shareLinks.twitter}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 sm:p-2 rounded-full bg-[#1DA1F2]/10 text-[#1DA1F2] hover:bg-[#1DA1F2]/20 transition-colors"
+                      title="Share on Twitter"
+                    >
+                      <Twitter className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </a>
                     <button 
                       onClick={handleCopy}
                       className={`p-1.5 sm:p-2 rounded-full transition-colors flex items-center gap-2 ${copied ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent hover:bg-accent/20'}`}
