@@ -9,6 +9,7 @@ export default function Layout() {
   const [isDark, setIsDark] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const categoryIds = categories.map(c => c.id);
@@ -34,6 +35,11 @@ export default function Layout() {
       // Ignore storage access errors in restricted iframes
     }
   }, []);
+
+  useEffect(() => {
+    setIsMobileSearchOpen(false);
+    setIsMenuOpen(false);
+  }, [location.pathname, location.search]);
 
   const toggleTheme = () => {
     const nextDark = !isDark;
@@ -133,6 +139,18 @@ export default function Layout() {
               </Link>
               <div className="flex items-center gap-0.5 sm:gap-2">
                 <button
+                  type="button"
+                  className="md:hidden p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setIsMobileSearchOpen(prev => !prev);
+                  }}
+                  aria-label="Search tools"
+                  aria-expanded={isMobileSearchOpen}
+                >
+                  {isMobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+                </button>
+                <button
                   onClick={toggleTheme}
                   className="p-1.5 sm:p-2 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
                   aria-label="Toggle Dark Mode"
@@ -141,7 +159,10 @@ export default function Layout() {
                 </button>
                 <button
                   className="md:hidden p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  onClick={() => {
+                    setIsMobileSearchOpen(false);
+                    setIsMenuOpen(!isMenuOpen);
+                  }}
                   aria-label="Toggle Menu"
                 >
                   {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -149,6 +170,56 @@ export default function Layout() {
               </div>
             </div>
           </div>
+
+          {/* Expandable Mobile Header Search */}
+          {isMobileSearchOpen && (
+            <div className="md:hidden px-2.5 pb-2.5 pt-1 border-t border-border/60 bg-surface">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4 pointer-events-none" />
+                <input
+                  type="text"
+                  inputMode="search"
+                  autoFocus
+                  placeholder="Search 100+ tools..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full min-h-[42px] bg-bg-secondary/60 border border-border rounded-xl py-2 pl-9 pr-9 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:bg-surface transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-text-muted hover:text-text-primary"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              {searchQuery && (
+                <div className="mt-1.5 bg-surface border border-border rounded-xl shadow-lg max-h-64 overflow-y-auto">
+                  {filteredTools.length > 0 ? (
+                    filteredTools.slice(0, 12).map(tool => (
+                      <Link
+                        key={tool.id}
+                        to={`/${tool.id}`}
+                        onClick={() => { setSearchQuery(''); setIsMobileSearchOpen(false); }}
+                        className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary border-b border-border last:border-0"
+                      >
+                        <span className="text-lg">{tool.i}</span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-xs text-text-primary truncate">{tool.n}</div>
+                          <div className="text-[11px] text-text-muted truncate">{tool.d}</div>
+                        </div>
+                      </Link>
+                    ))
+                  ) : (
+                    <div className="p-3 text-center text-xs text-text-muted">No tools found.</div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </header>
       )}
 

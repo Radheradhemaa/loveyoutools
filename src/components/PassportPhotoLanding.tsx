@@ -10,6 +10,12 @@ import {
   AlertCircle,
   RefreshCw,
   RotateCcw,
+  Home,
+  ArrowLeft,
+  Menu,
+  Grid3X3,
+  Image as ImageIcon,
+  FileText,
 } from 'lucide-react';
 import studioSampleWomanUrl from '../assets/images/studio_sample_woman_1796736967347.jpg';
 import studioSampleManUrl from '../assets/images/studio_sample_man_1796736968747.jpg';
@@ -63,7 +69,7 @@ export function isSupportedPassportImageFile(file: File): boolean {
   return /\.(jpg|jpeg|jfif|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name);
 }
 
-interface SonuPixHeaderProps {
+interface LoveyoutoolsHeaderProps {
   mode: 'landing' | 'editor' | 'after';
   activeStep?: 1 | 2 | 3 | 4 | 5;
   onSelectStep?: (stepId: 1 | 2 | 3 | 4 | 5) => void;
@@ -71,20 +77,33 @@ interface SonuPixHeaderProps {
   onStartOver?: () => void;
 }
 
-export function SonuPixHeader({
+export function LoveyoutoolsHeader({
   mode,
   activeStep = 1,
   onSelectStep,
   onTriggerUpload,
   onStartOver,
-}: SonuPixHeaderProps) {
+}: LoveyoutoolsHeaderProps) {
   const [copiedShare, setCopiedShare] = useState(false);
+  const [isNavOpen, setIsNavOpen] = useState(false);
+  const navMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNavOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (navMenuRef.current && !navMenuRef.current.contains(event.target as Node)) {
+        setIsNavOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isNavOpen]);
 
   const shareUrl =
     typeof window !== 'undefined'
       ? window.location.href
       : 'https://loveyoutools.in/passport-photo-maker';
-  const shareText = 'Create studio passport photos online in seconds';
+  const shareText = 'Create studio passport photos online in seconds on Loveyoutools';
   const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText} - ${shareUrl}`)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
   const xShareUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
@@ -93,7 +112,7 @@ export function SonuPixHeader({
     try {
       if (navigator.share) {
         await navigator.share({
-          title: 'SonuPix Passport Photo Maker',
+          title: 'Loveyoutools Passport Photo Maker',
           text: shareText,
           url: shareUrl,
         });
@@ -113,81 +132,116 @@ export function SonuPixHeader({
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90">
-      <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        {/* SonuPix Brand Logo */}
-        <div className="flex items-center gap-3 shrink-0">
-          {mode === 'editor' && onStartOver ? (
+      <div className="max-w-[1200px] mx-auto px-2.5 sm:px-5 h-12 sm:h-[52px] flex items-center justify-between gap-2">
+        {/* Left: Back to Home + Brand + Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-700 hover:text-[#0F172A] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            title="Back to Loveyoutools Homepage"
+            aria-label="Back to Homepage"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span className="hidden sm:inline">Home</span>
+          </Link>
+
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 shrink-0 group focus:outline-none"
+            aria-label="Loveyoutools Home"
+          >
+            <svg
+              viewBox="0 0 40 32"
+              className="w-7 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path
+                d="M12.5 3.5H23.5L26 7H32.5C34.7091 7 36.5 8.79086 36.5 11V24.5C36.5 26.7091 34.7091 28.5 32.5 28.5H7.5C5.29086 28.5 3.5 26.7091 3.5 24.5V11C3.5 8.79086 5.29086 7 7.5 7H10L12.5 3.5Z"
+                stroke="#0F172A"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+              <circle cx="20" cy="17.5" r="5.2" stroke="#F97316" strokeWidth="2.8" />
+            </svg>
+            <span className="text-[17px] sm:text-[19px] font-extrabold tracking-[-0.03em] leading-none">
+              <span className="text-[#0F172A]">Loveyou</span>
+              <span className="text-[#F97316]">tools</span>
+            </span>
+          </Link>
+
+          {/* Compact Navigation Menu Dropdown */}
+          <div className="relative" ref={navMenuRef}>
             <button
               type="button"
-              onClick={onStartOver}
-              className="inline-flex items-center gap-2 shrink-0 group focus:outline-none cursor-pointer"
-              title="Back to Upload Screen"
-              aria-label="SonuPix Upload Home"
+              onClick={() => setIsNavOpen((prev) => !prev)}
+              aria-expanded={isNavOpen}
+              aria-label="Open navigation menu"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <svg
-                viewBox="0 0 40 32"
-                className="w-8 h-7 shrink-0 transition-transform duration-200 group-hover:scale-105"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12.5 3.5H23.5L26 7H32.5C34.7091 7 36.5 8.79086 36.5 11V24.5C36.5 26.7091 34.7091 28.5 32.5 28.5H7.5C5.29086 28.5 3.5 26.7091 3.5 24.5V11C3.5 8.79086 5.29086 7 7.5 7H10L12.5 3.5Z"
-                  stroke="#0F172A"
-                  strokeWidth="2.8"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M23.2 14.3C22.6 13.1 21.3 12.4 19.6 12.4C17.4 12.4 15.9 13.5 15.9 15.1C15.9 16.7 17.3 17.3 19.7 17.8C22 18.3 23.6 19.1 23.6 21C23.6 23 21.8 24.3 19.3 24.3C17.2 24.3 15.6 23.4 14.9 21.9"
-                  stroke="#0F172A"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-[20px] sm:text-[23px] font-extrabold tracking-[-0.03em] leading-none">
-                <span className="text-[#0F172A]">Sonu</span>
-                <span className="text-[#F97316]">Pix</span>
-              </span>
+              <Menu className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+              <span className="hidden md:inline">Menu</span>
+              <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isNavOpen ? 'rotate-180' : ''}`} />
             </button>
-          ) : (
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 shrink-0 group focus:outline-none"
-              aria-label="SonuPix Home"
-            >
-              <svg
-                viewBox="0 0 40 32"
-                className="w-8 h-7 shrink-0 transition-transform duration-200 group-hover:scale-105"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12.5 3.5H23.5L26 7H32.5C34.7091 7 36.5 8.79086 36.5 11V24.5C36.5 26.7091 34.7091 28.5 32.5 28.5H7.5C5.29086 28.5 3.5 26.7091 3.5 24.5V11C3.5 8.79086 5.29086 7 7.5 7H10L12.5 3.5Z"
-                  stroke="#0F172A"
-                  strokeWidth="2.8"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M23.2 14.3C22.6 13.1 21.3 12.4 19.6 12.4C17.4 12.4 15.9 13.5 15.9 15.1C15.9 16.7 17.3 17.3 19.7 17.8C22 18.3 23.6 19.1 23.6 21C23.6 23 21.8 24.3 19.3 24.3C17.2 24.3 15.6 23.4 14.9 21.9"
-                  stroke="#0F172A"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-[20px] sm:text-[23px] font-extrabold tracking-[-0.03em] leading-none">
-                <span className="text-[#0F172A]">Sonu</span>
-                <span className="text-[#F97316]">Pix</span>
-              </span>
-            </Link>
-          )}
+
+            {isNavOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
+                <Link
+                  to="/"
+                  onClick={() => setIsNavOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-orange-50/70 hover:text-[#EA580C] transition-colors"
+                >
+                  <Home className="w-3.5 h-3.5 text-[#F97316]" />
+                  <span>Go to Homepage</span>
+                </Link>
+                <Link
+                  to="/?c=all"
+                  onClick={() => setIsNavOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <Grid3X3 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>All Loveyoutools</span>
+                </Link>
+                <Link
+                  to="/image-tools"
+                  onClick={() => setIsNavOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Image Tools</span>
+                </Link>
+                <Link
+                  to="/pdf-tools"
+                  onClick={() => setIsNavOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5 text-slate-500" />
+                  <span>PDF Tools</span>
+                </Link>
+                {mode === 'editor' && onStartOver && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNavOpen(false);
+                      onStartOver();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 border-t border-slate-100 mt-1 pt-2 text-left cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Passport Start Screen</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Center 5-Step Progress Tabs on Desktop in Editor Mode */}
         {mode === 'editor' && onSelectStep && (
           <nav
             aria-label="Passport photo five quick steps"
-            className="hidden lg:flex items-center gap-1 bg-slate-100/80 border border-slate-200/80 p-1 rounded-xl"
+            className="hidden lg:flex items-center gap-0.5 bg-slate-100/80 border border-slate-200/80 p-0.5 rounded-lg"
           >
             {STUDIO_STEPS.map((st) => {
               const isCurrent = activeStep === st.id;
@@ -197,7 +251,7 @@ export function SonuPixHeader({
                   key={st.id}
                   type="button"
                   onClick={() => onSelectStep(st.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap flex items-center gap-1 cursor-pointer ${
                     isCurrent
                       ? 'bg-white text-[#EA580C] shadow-xs border border-slate-200/80'
                       : isCompleted
@@ -206,7 +260,7 @@ export function SonuPixHeader({
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                    className={`w-3.5 h-3.5 rounded text-[9px] font-bold flex items-center justify-center shrink-0 ${
                       isCurrent
                         ? 'bg-[#F97316] text-white'
                         : isCompleted
@@ -224,18 +278,18 @@ export function SonuPixHeader({
         )}
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {mode !== 'editor' ? (
-            <div className="hidden min-[440px]:flex items-center gap-1.5 sm:gap-2">
+            <div className="hidden min-[460px]:flex items-center gap-1">
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Share on WhatsApp"
                 title="Share on WhatsApp"
-                className="w-9 h-9 rounded-lg bg-[#EAF9EE] hover:bg-[#D5F3DD] text-[#16A34A] flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-lg bg-[#EAF9EE] hover:bg-[#D5F3DD] text-[#16A34A] flex items-center justify-center transition-colors"
               >
-                <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21" />
                   <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
                 </svg>
@@ -247,9 +301,9 @@ export function SonuPixHeader({
                 rel="noopener noreferrer"
                 aria-label="Share on Facebook"
                 title="Share on Facebook"
-                className="w-9 h-9 rounded-lg bg-[#EDF3FF] hover:bg-[#DCE7FE] text-[#2563EB] flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-lg bg-[#EDF3FF] hover:bg-[#DCE7FE] text-[#2563EB] flex items-center justify-center transition-colors"
               >
-                <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
                 </svg>
               </a>
@@ -260,9 +314,9 @@ export function SonuPixHeader({
                 rel="noopener noreferrer"
                 aria-label="Share on X"
                 title="Share on X"
-                className="w-9 h-9 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] flex items-center justify-center transition-colors"
               >
-                <svg viewBox="0 0 24 24" className="w-[15px] h-[15px]" fill="currentColor" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true">
                   <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                 </svg>
               </a>
@@ -272,12 +326,12 @@ export function SonuPixHeader({
                 onClick={() => void handleInstagramOrCopyShare()}
                 aria-label={copiedShare ? 'Link copied' : 'Share or copy link'}
                 title={copiedShare ? 'Link copied!' : 'Share or copy link'}
-                className="w-9 h-9 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] text-[#DB2777] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] text-[#DB2777] flex items-center justify-center transition-colors cursor-pointer"
               >
                 {copiedShare ? (
-                  <Check className="w-[17px] h-[17px] text-[#16A34A]" />
+                  <Check className="w-4 h-4 text-[#16A34A]" />
                 ) : (
-                  <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
                     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
                     <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
@@ -285,19 +339,18 @@ export function SonuPixHeader({
                 )}
               </button>
 
-              <div className="w-px h-6 bg-slate-200 mx-1" aria-hidden="true" />
+              <div className="w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true" />
             </div>
           ) : (
             onStartOver && (
               <button
                 type="button"
                 onClick={onStartOver}
-                className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs sm:text-sm px-3 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px]"
-                title="Return to landing screen"
+                className="inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[34px]"
+                title="Return to upload screen"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Start Over</span>
-                <span className="sm:hidden">Reset</span>
+                <span className="hidden sm:inline">Reset</span>
               </button>
             )
           )}
@@ -305,9 +358,9 @@ export function SonuPixHeader({
           <button
             type="button"
             onClick={onTriggerUpload}
-            className="inline-flex items-center justify-center gap-2 bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white font-semibold text-xs sm:text-sm px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-lg shadow-xs transition-colors whitespace-nowrap cursor-pointer min-h-[38px] sm:min-h-[40px]"
+            className="inline-flex items-center justify-center gap-1.5 bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white font-semibold text-xs px-3 py-1.5 rounded-lg shadow-xs transition-colors whitespace-nowrap cursor-pointer min-h-[34px]"
           >
-            <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" strokeWidth={2.2} />
+            <Upload className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
             <span>{mode === 'editor' ? 'New Photo' : 'Upload Photo'}</span>
           </button>
         </div>
@@ -317,7 +370,7 @@ export function SonuPixHeader({
       {mode === 'editor' && onSelectStep && (
         <nav
           aria-label="Passport photo steps"
-          className="lg:hidden border-t border-slate-100 bg-slate-50/80 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+          className="lg:hidden border-t border-slate-100 bg-slate-50/80 px-2.5 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar"
         >
           {STUDIO_STEPS.map((st) => {
             const isCurrent = activeStep === st.id;
@@ -327,7 +380,7 @@ export function SonuPixHeader({
                 key={st.id}
                 type="button"
                 onClick={() => onSelectStep(st.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap flex items-center gap-1 shrink-0 cursor-pointer ${
                   isCurrent
                     ? 'bg-white text-[#EA580C] shadow-xs border border-[#F97316]/40'
                     : isCompleted
@@ -336,7 +389,7 @@ export function SonuPixHeader({
                 }`}
               >
                 <span
-                  className={`w-4 h-4 rounded text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                  className={`w-3.5 h-3.5 rounded text-[9px] font-bold flex items-center justify-center shrink-0 ${
                     isCurrent
                       ? 'bg-[#F97316] text-white'
                       : isCompleted
@@ -539,29 +592,29 @@ export default function PassportPhotoLanding({
         }}
       />
 
-      <SonuPixHeader
+      <LoveyoutoolsHeader
         mode="landing"
         onTriggerUpload={() => fileInputRef.current?.click()}
       />
 
-      {/* Main Studio Two-Column Workspace */}
+      {/* Compact Studio Two-Column Workspace */}
       <section className="flex-1 w-full">
-        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-start">
-            {/* Left Column: Headline + Photo Size Card */}
-            <div className="lg:col-span-5 space-y-5 sm:space-y-6">
-              <h1 className="text-[28px] sm:text-[34px] lg:text-[36px] font-extrabold text-[#0F172A] tracking-[-0.025em] leading-[1.15]">
+        <div className="max-w-[1040px] mx-auto px-3 sm:px-5 py-4 sm:py-6 lg:py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+            {/* Left Column: Compact Headline + Photo Size Card */}
+            <div className="lg:col-span-5 space-y-3.5">
+              <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#0F172A] tracking-[-0.025em] leading-[1.15]">
                 Studio passport photos
                 <br />
                 in five quick steps.
               </h1>
 
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <label htmlFor="passport-size-select" className="text-sm font-bold text-slate-900">
+              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label htmlFor="passport-size-select" className="text-xs sm:text-sm font-bold text-slate-900">
                     Photo Size
                   </label>
-                  <span className="text-xs font-medium text-slate-500 tabular-nums">
+                  <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                     {dimensionLabel}
                   </span>
                 </div>
@@ -574,7 +627,7 @@ export default function PassportPhotoLanding({
                       const nextPreset = presets.find((p) => p.id === e.target.value);
                       if (nextPreset) onSelectPreset(nextPreset);
                     }}
-                    className="w-full appearance-none bg-slate-50/70 hover:bg-slate-50 border border-slate-200 focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 focus:bg-white rounded-xl pl-3.5 pr-10 py-2.5 text-sm font-medium text-slate-800 outline-none transition-all cursor-pointer min-h-[44px]"
+                    className="w-full appearance-none bg-slate-50/70 hover:bg-slate-50 border border-slate-200 focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 focus:bg-white rounded-lg pl-3 pr-9 py-2 text-xs sm:text-sm font-medium text-slate-800 outline-none transition-all cursor-pointer min-h-[38px]"
                   >
                     {presets.map((preset) => (
                       <option key={preset.id} value={preset.id}>
@@ -583,16 +636,16 @@ export default function PassportPhotoLanding({
                     ))}
                   </select>
                   <ChevronDown
-                    className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
+                    className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                     aria-hidden="true"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Upload Dropzone Card + Try a Sample */}
+            {/* Right Column: Compact Upload Dropzone Card + Try a Sample */}
             <div className="lg:col-span-7">
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                 {/* Dashed Dropzone */}
                 <div
                   onDragOver={(e) => {
@@ -605,64 +658,64 @@ export default function PassportPhotoLanding({
                     setIsDragging(false);
                     handlePickedFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`border-[1.5px] border-dashed rounded-xl px-5 py-9 sm:py-11 flex flex-col items-center justify-center text-center transition-colors ${
+                  className={`border-[1.5px] border-dashed rounded-lg px-4 py-5 sm:py-6 flex flex-col items-center justify-center text-center transition-colors ${
                     isDragging
                       ? 'border-[#F97316] bg-orange-50/40'
                       : 'border-slate-300 bg-white hover:border-slate-400/80'
                   }`}
                 >
-                  <div className="w-11 h-11 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center mb-3.5">
-                    <Upload className="w-5 h-5" strokeWidth={2} />
+                  <div className="w-9 h-9 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center mb-2.5">
+                    <Upload className="w-4 h-4" strokeWidth={2} />
                   </div>
 
-                  <h2 className="text-[17px] sm:text-lg font-bold text-slate-900 mb-4 tracking-tight">
+                  <h2 className="text-[15px] sm:text-base font-bold text-slate-900 mb-3 tracking-tight">
                     {isDragging ? 'Drop photo to open' : 'Upload portrait photo'}
                   </h2>
 
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-2 bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white font-semibold text-sm px-4 py-2.5 rounded-lg shadow-xs transition-colors min-h-[42px] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-lg shadow-xs transition-colors min-h-[36px] cursor-pointer whitespace-nowrap"
                     >
-                      <Upload className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                      <Upload className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                       <span>Choose Photo</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setIsCameraOpen(true)}
-                      className="inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 font-semibold text-sm px-4 py-2.5 rounded-lg transition-colors min-h-[42px] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-lg transition-colors min-h-[36px] cursor-pointer whitespace-nowrap"
                     >
-                      <Camera className="w-4 h-4 shrink-0 text-slate-600" strokeWidth={2} />
+                      <Camera className="w-3.5 h-3.5 shrink-0 text-slate-600" strokeWidth={2} />
                       <span>Camera</span>
                     </button>
                   </div>
 
                   {uploadError && (
-                    <div className="mt-4 inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{uploadError}</span>
                     </div>
                   )}
                 </div>
 
                 {/* Hairline Divider */}
-                <div className="border-t border-slate-100 my-5" />
+                <div className="border-t border-slate-100 my-3.5" />
 
                 {/* Try a Sample */}
                 <div>
-                  <p className="text-xs font-semibold text-slate-600 mb-3">Try a sample</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <p className="text-[11px] font-semibold text-slate-600 mb-2">Try a sample</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {STUDIO_SAMPLES.map((sample) => (
                       <button
                         key={sample.id}
                         type="button"
                         disabled={loadingSampleId !== null}
                         onClick={() => void handleSelectSample(sample)}
-                        className="group flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#F97316]/60 hover:bg-orange-50/20 transition-all text-left disabled:opacity-60 cursor-pointer"
+                        className="group flex items-center gap-2.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-[#F97316]/60 hover:bg-orange-50/20 transition-all text-left disabled:opacity-60 cursor-pointer"
                       >
-                        <div className="w-12 h-12 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200/80">
+                        <div className="w-10 h-10 rounded-md overflow-hidden bg-slate-100 shrink-0 border border-slate-200/80">
                           <img
                             src={sample.src}
                             alt={sample.title}
@@ -674,7 +727,7 @@ export default function PassportPhotoLanding({
                           <div className="text-xs font-bold text-slate-900 group-hover:text-[#EA580C] transition-colors truncate">
                             {sample.title}
                           </div>
-                          <div className="text-[11px] font-medium text-slate-500 mt-0.5 flex items-center gap-1">
+                          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
                             {loadingSampleId === sample.id ? (
                               <>
                                 <Loader2 className="w-3 h-3 animate-spin text-[#F97316]" />
@@ -698,39 +751,39 @@ export default function PassportPhotoLanding({
       {/* Live Camera Capture Modal */}
       {isCameraOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3"
           role="dialog"
           aria-modal="true"
           aria-label="Capture portrait photo"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-[#F97316]" />
-                <h3 className="text-sm font-bold text-slate-900">Take Portrait Photo</h3>
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900">Take Portrait Photo</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCameraOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Close camera"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
-              <div className="relative aspect-square bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center">
+            <div className="p-3.5 space-y-3">
+              <div className="relative aspect-square bg-slate-900 rounded-lg overflow-hidden flex items-center justify-center">
                 {cameraError ? (
-                  <div className="p-6 text-center space-y-3">
-                    <AlertCircle className="w-8 h-8 text-orange-400 mx-auto" />
+                  <div className="p-5 text-center space-y-2.5">
+                    <AlertCircle className="w-7 h-7 text-orange-400 mx-auto" />
                     <p className="text-xs text-slate-200 leading-relaxed">{cameraError}</p>
                     <button
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold px-4 py-2.5 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
                     >
-                      <Camera className="w-4 h-4" />
+                      <Camera className="w-3.5 h-3.5" />
                       <span>Open Device Camera</span>
                     </button>
                   </div>
@@ -748,7 +801,7 @@ export default function PassportPhotoLanding({
                     </div>
                     {isCameraStarting && (
                       <div className="absolute inset-0 bg-slate-900/75 flex flex-col items-center justify-center gap-2 text-white text-xs">
-                        <Loader2 className="w-6 h-6 animate-spin text-[#F97316]" />
+                        <Loader2 className="w-5 h-5 animate-spin text-[#F97316]" />
                         <span>Starting camera...</span>
                       </div>
                     )}
@@ -756,23 +809,23 @@ export default function PassportPhotoLanding({
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() =>
                     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'))
                   }
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Flip</span>
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload</span>
@@ -783,10 +836,10 @@ export default function PassportPhotoLanding({
                       type="button"
                       disabled={isCameraStarting}
                       onClick={handleCaptureCameraFrame}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
                     >
-                      <Camera className="w-4 h-4" />
-                      <span>Capture Photo</span>
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Capture</span>
                     </button>
                   )}
                 </div>

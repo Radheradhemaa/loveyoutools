@@ -32,7 +32,7 @@ export function preloadPassportSegmentation(): Promise<void> {
   passportPreloadPromise = (async () => {
     try {
       await Promise.allSettled([
-        fetch("/api/health", { method: "GET" }).catch(() => null),
+        fetch("/api/remove-bg/warmup", { method: "POST" }).catch(() => null),
         preloadAutoAlignDetector().catch(() => null),
         (async () => {
           if (typeof document !== "undefined") {

@@ -2,11 +2,6 @@ import express from "express";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
-import {
-  runModnetMask,
-  runRmbgMask,
-  warmupSegmentationModels,
-} from "./server/segmentation.ts";
 
 dotenv.config();
 
@@ -15,6 +10,17 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.DEFAULT_APP_PORT) || 3000;
 const MAX_BASE64_LENGTH = 14 * 1024 * 1024;
+
+let segmentationModulePromise: Promise<typeof import("./server/segmentation.ts")> | null = null;
+function getSegmentationModule() {
+  if (!segmentationModulePromise) {
+    segmentationModulePromise = import("./server/segmentation.ts").catch((err) => {
+      segmentationModulePromise = null;
+      throw err;
+    });
+  }
+  return segmentationModulePromise;
+}
 
 function extractValidImagePayload(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
@@ -40,6 +46,15 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post("/api/remove-bg/warmup", (_req, res) => {
+    void getSegmentationModule()
+      .then((mod) => mod.warmupSegmentationModels())
+      .catch((err) => {
+        console.error("Segmentation warmup error:", err);
+      });
+    res.json({ ok: true });
+  });
+
   app.post("/api/remove-bg/modnet", async (req, res) => {
     try {
       const imagePngBase64 = extractValidImagePayload(req.body);
@@ -47,6 +62,7 @@ async function startServer() {
         res.status(400).json({ error: "Missing or invalid PNG image payload." });
         return;
       }
+      const { runModnetMask } = await getSegmentationModule();
       const maskPng = await runModnetMask(imagePngBase64);
       res.setHeader("Content-Type", "image/png");
       res.setHeader("Cache-Control", "no-store");
@@ -73,6 +89,7 @@ async function startServer() {
         res.status(400).json({ error: "Missing or invalid PNG image payload." });
         return;
       }
+      const { runRmbgMask } = await getSegmentationModule();
       const maskPng = await runRmbgMask(imagePngBase64);
       res.setHeader("Content-Type", "image/png");
       res.setHeader("Cache-Control", "no-store");
@@ -108,8 +125,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`SonuPix Passport Photo Maker server running on http://0.0.0.0:${PORT}`);
-    warmupSegmentationModels();
+    console.log(`Loveyoutools server running on http://0.0.0.0:${PORT}`);
   });
 }
 

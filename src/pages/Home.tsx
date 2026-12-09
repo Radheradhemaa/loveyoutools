@@ -2,19 +2,22 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categories, tools } from '../data/tools';
 import { getRankedTools, getTrendingTools } from '../utils/toolRanking';
-import { Sparkles, Zap, CheckCircle2, History, TrendingUp, ArrowUpRight, Trash2 } from 'lucide-react';
+import { Sparkles, Zap, CheckCircle2, History, TrendingUp, ArrowUpRight, Trash2, Search, X } from 'lucide-react';
 import SEO from '../components/SEO';
 import AdSlot from '../components/AdSlot';
 
 export default function Home({ categoryProp }: { categoryProp?: string }) {
   const [searchParams] = useSearchParams();
   const categoryParam = categoryProp || searchParams.get('c') || 'all';
+  const urlSearchParam = searchParams.get('search') || '';
   const [activeCategory, setActiveCategory] = useState(categoryParam);
+  const [toolSearch, setToolSearch] = useState(urlSearchParam);
   const [recentToolIds, setRecentToolIds] = useState<string[]>([]);
 
   useEffect(() => {
     setActiveCategory(categoryParam);
-  }, [categoryParam]);
+    setToolSearch(urlSearchParam);
+  }, [categoryParam, urlSearchParam]);
 
   useEffect(() => {
     try {
@@ -40,6 +43,15 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   };
 
   const rankedTools = getRankedTools(activeCategory);
+  const trimmedSearch = toolSearch.trim().toLowerCase();
+  const displayedTools = trimmedSearch
+    ? getRankedTools('all').filter(
+        (t) =>
+          t.n.toLowerCase().includes(trimmedSearch) ||
+          t.d.toLowerCase().includes(trimmedSearch) ||
+          t.c.toLowerCase().includes(trimmedSearch)
+      )
+    : rankedTools;
   const trendingTools = getTrendingTools(activeCategory, 8);
   const activeCategoryName = categories.find(c => c.id === activeCategory)?.name || 'All';
 
@@ -177,6 +189,32 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           <div className="flex items-center gap-1 sm:gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-success" /> Zero Signup</div>
           <div className="flex items-center gap-1 sm:gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-success" /> 100% Private</div>
         </div>
+
+        {/* Mobile Homepage Tool Search */}
+        <div className="mt-3 md:hidden max-w-md mx-auto">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4 pointer-events-none" />
+            <input
+              type="text"
+              inputMode="search"
+              value={toolSearch}
+              onChange={(e) => setToolSearch(e.target.value)}
+              placeholder="Search 100+ tools..."
+              aria-label="Search tools"
+              className="w-full min-h-[44px] bg-surface border border-border rounded-xl py-2.5 pl-10 pr-10 text-base text-text-primary placeholder:text-text-muted shadow-xs focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-all"
+            />
+            {toolSearch && (
+              <button
+                type="button"
+                onClick={() => setToolSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
       </section>
 
       <AdSlot adSlot="home-top-section" />
@@ -190,11 +228,15 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
               <h2 className="text-base sm:text-xl font-bold flex items-center gap-1.5 sm:gap-2 text-text-primary">
                 <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-accent shrink-0" />
                 <span className="truncate">
-                  {activeCategory === 'all' ? 'All Tools (Ranked)' : `${activeCategoryName} Tools (Ranked)`}
+                  {trimmedSearch
+                    ? `Results for "${toolSearch.trim()}"`
+                    : activeCategory === 'all'
+                      ? 'All Tools (Ranked)'
+                      : `${activeCategoryName} Tools (Ranked)`}
                 </span>
               </h2>
               <span className="text-xs font-mono tabular-nums text-text-muted shrink-0">
-                {rankedTools.length} tools
+                {displayedTools.length} {displayedTools.length === 1 ? 'tool' : 'tools'}
               </span>
             </div>
 
@@ -217,7 +259,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3.5 mb-6 sm:mb-10">
-            {rankedTools.map((tool, idx) => {
+            {displayedTools.map((tool, idx) => {
               const catLabel = categories.find(c => c.id === tool.c)?.name || tool.c;
               const isTopRanked = idx < 3;
               return (
@@ -261,9 +303,22 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
             })}
           </div>
           
-          {rankedTools.length === 0 && (
-            <div className="text-center py-12 text-text-muted text-sm bg-surface border border-border rounded-xl">
-              No tools found for this category.
+          {displayedTools.length === 0 && (
+            <div className="text-center py-10 px-4 text-text-muted text-sm bg-surface border border-border rounded-xl mb-6">
+              <p className="mb-3">
+                {trimmedSearch
+                  ? `No tools found matching "${toolSearch.trim()}".`
+                  : 'No tools found for this category.'}
+              </p>
+              {trimmedSearch && (
+                <button
+                  type="button"
+                  onClick={() => setToolSearch('')}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent text-white hover:opacity-90 transition-opacity"
+                >
+                  Clear Search
+                </button>
+              )}
             </div>
           )}
         </section>
