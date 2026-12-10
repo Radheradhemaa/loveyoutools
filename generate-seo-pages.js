@@ -39,7 +39,7 @@ function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList }) 
         .join(' &rsaquo; ')}</nav>`
     : '';
 
-  return `<div id="root">
+  return `
     <header>
       <a href="/">LoveYouTools</a>
       <nav aria-label="Primary">
@@ -64,7 +64,7 @@ function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList }) 
         <a href="/disclaimer">Disclaimer</a>
       </nav>
     </footer>
-  </div>`;
+  `;
 }
 
 function buildHtmlPage({
@@ -110,7 +110,7 @@ function buildHtmlPage({
     );
   }
 
-  html = html.replace(/<div\s+id="root"><\/div>/i, () => rootHtml);
+  html = html.replace(/<div\s+id="root"><\/div>/i, () => `<div id="root"></div>\n    <noscript>${rootHtml}</noscript>`);
   return html;
 }
 

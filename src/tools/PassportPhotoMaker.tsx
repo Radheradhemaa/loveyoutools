@@ -720,14 +720,14 @@ export default function PassportPhotoMaker() {
 
   const getFitCropImgDims = useCallback((natW: number, natH: number) => {
     const isNarrow = previewViewport.width < 640 || (typeof window !== 'undefined' && window.innerWidth < 768);
-    const padX = isNarrow ? 16 : 36;
-    const padY = isNarrow ? 16 : 36;
-    const availW = Math.max(160, (previewViewport.width || 320) - padX);
-    const availH = Math.max(160, (previewViewport.height || 260) - padY);
+    const padX = isNarrow ? 16 : 28;
+    const padY = isNarrow ? 16 : 28;
+    const availW = Math.min(isNarrow ? 250 : 340, Math.max(140, (previewViewport.width || 260) - padX));
+    const availH = Math.min(isNarrow ? 200 : 270, Math.max(140, (previewViewport.height || 210) - padY));
     const fitScale = Math.min(availW / Math.max(1, natW), availH / Math.max(1, natH));
     return {
-      baseW: Math.max(60, Math.round(natW * fitScale)),
-      baseH: Math.max(60, Math.round(natH * fitScale)),
+      baseW: Math.max(56, Math.round(natW * fitScale)),
+      baseH: Math.max(56, Math.round(natH * fitScale)),
       availW,
       availH,
     };
@@ -735,16 +735,16 @@ export default function PassportPhotoMaker() {
 
   const getManualCanvasCssDims = (dims: { width: number; height: number } | null) => {
     const isNarrow = previewViewport.width < 640 || (typeof window !== 'undefined' && window.innerWidth < 768);
-    const padX = isNarrow ? 16 : 36;
-    const padY = isNarrow ? 16 : 36;
-    const availW = Math.max(150, (previewViewport.width || (isNarrow ? 320 : 620)) - padX);
-    const availH = Math.max(150, (previewViewport.height || (isNarrow ? 230 : 420)) - padY);
+    const padX = isNarrow ? 16 : 28;
+    const padY = isNarrow ? 16 : 28;
+    const availW = Math.min(isNarrow ? 240 : 340, Math.max(140, (previewViewport.width || (isNarrow ? 260 : 380)) - padX));
+    const availH = Math.min(isNarrow ? 200 : 270, Math.max(140, (previewViewport.height || (isNarrow ? 200 : 280)) - padY));
     const presetRatio = selectedPreset.id !== 'free'
       ? selectedPreset.width / selectedPreset.height
       : (dims ? dims.width / dims.height : (completedCrop && completedCrop.height ? completedCrop.width / completedCrop.height : 35 / 45));
     const clampedBaseH = Math.min(availH, Math.round(availW / Math.max(0.2, presetRatio)));
-    const frameH = Math.max(60, Math.round(clampedBaseH * zoom));
-    const frameW = Math.max(60, Math.round(frameH * presetRatio));
+    const frameH = Math.max(56, Math.round(clampedBaseH * zoom));
+    const frameW = Math.max(56, Math.round(frameH * presetRatio));
 
     let canvasCssW = frameW;
     let canvasCssH = frameH;
@@ -3641,12 +3641,12 @@ export default function PassportPhotoMaker() {
     if (!finalImageSrc) return null;
     const layout = computePrintLayout();
 
-    const availW = Math.max(220, previewViewport.width - 56);
-    const availH = Math.max(200, previewViewport.height - 110);
+    const availW = Math.min(380, Math.max(190, previewViewport.width - 36));
+    const availH = Math.min(270, Math.max(160, previewViewport.height - 76));
 
     if (layout.isSingle) {
       const targetPreset = selectedPreset.id === 'free' ? PRESETS[1] : selectedPreset;
-      const singleBaseH = Math.min(availH, 420);
+      const singleBaseH = Math.min(availH, 250);
       return (
         <div className="p-2 flex flex-col items-center">
           <div className="mb-2.5 text-[11px] font-bold text-gray-600 bg-white/90 px-3 py-1 rounded-full border border-gray-200 shadow-xs">
@@ -5180,7 +5180,7 @@ export default function PassportPhotoMaker() {
             </aside>
 
             {/* --- RIGHT COLUMN: COMPACT STUDIO PREVIEW CARD --- */}
-            <main className="lg:col-span-7 order-1 lg:order-2 bg-white border border-slate-200/90 rounded-xl p-2.5 sm:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+            <main className="lg:col-span-7 order-1 lg:order-2 lg:max-w-[560px] w-full mx-auto bg-white border border-slate-200/90 rounded-xl p-2 sm:p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
               
               {/* Top Preview Controls Bar (Zoom + Print/Download + Contextual Actions) */}
               <div className="relative pb-2 mb-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
@@ -6036,16 +6036,16 @@ export default function PassportPhotoMaker() {
               </div>
 
               {/* Preview Stage with Left Back Button and Right Next Button */}
-              <div className="flex items-stretch gap-1.5 sm:gap-2.5 flex-1">
+              <div className="flex items-stretch gap-1.5 sm:gap-2 flex-1">
                 <button
                   type="button"
                   onClick={handleStudioBack}
-                  className="self-center flex flex-col items-center justify-center gap-1 w-11 sm:w-[64px] py-3 sm:py-4 px-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 text-slate-700 hover:text-[#0F172A] transition-all shrink-0 cursor-pointer shadow-xs"
+                  className="self-center flex flex-col items-center justify-center gap-0.5 w-10 sm:w-[54px] py-2.5 sm:py-3 px-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 text-slate-700 hover:text-[#0F172A] transition-all shrink-0 cursor-pointer shadow-xs"
                   title={activeStudioStep === 1 ? 'Cancel and return to upload' : 'Go to previous step'}
                   aria-label={activeStudioStep === 1 ? 'Cancel' : 'Back'}
                 >
-                  <ArrowLeft className="w-4 h-4 shrink-0" />
-                  <span className="text-[10px] sm:text-[11px] font-bold leading-tight whitespace-nowrap">
+                  <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="text-[10px] font-bold leading-tight whitespace-nowrap">
                     {activeStudioStep === 1 ? 'Cancel' : 'Back'}
                   </span>
                 </button>
@@ -6060,7 +6060,7 @@ export default function PassportPhotoMaker() {
                     applyZoom(zoom > 1.35 ? 1 : 2, e.clientX, e.clientY);
                   }}
                   style={{ touchAction: isManualMode ? 'none' : 'pan-x pan-y' }}
-                  className="flex-1 min-w-0 h-[35dvh] min-h-[230px] sm:h-[400px] lg:h-[calc(100dvh-160px)] lg:min-h-[390px] overflow-auto p-2.5 sm:p-4 bg-[#F1F5F9] border border-slate-200/80 rounded-lg overscroll-contain"
+                  className="flex-1 min-w-0 h-[27dvh] min-h-[190px] max-h-[250px] sm:h-[290px] sm:max-h-[310px] lg:h-[325px] lg:min-h-[300px] lg:max-h-[340px] overflow-auto p-2 sm:p-3 bg-[#F1F5F9] border border-slate-200/80 rounded-lg overscroll-contain"
                 >
                   <div className="min-h-full flex items-center justify-center m-auto w-max min-w-full">
                   
@@ -6409,16 +6409,16 @@ export default function PassportPhotoMaker() {
                   type="button"
                   onClick={handleStudioNext}
                   disabled={isStudioNextDisabled}
-                  className="self-center flex flex-col items-center justify-center gap-1 w-11 sm:w-[64px] py-3 sm:py-4 px-1 rounded-xl bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white transition-all shrink-0 cursor-pointer shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="self-center flex flex-col items-center justify-center gap-0.5 w-10 sm:w-[54px] py-2.5 sm:py-3 px-1 rounded-xl bg-[#F97316] hover:bg-[#EA580C] active:bg-[#C2410C] text-white transition-all shrink-0 cursor-pointer shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
                   title={studioNextTitle}
                   aria-label={studioNextTitle}
                 >
                   {activeStudioStep === 5 ? (
-                    <Download className="w-4 h-4 shrink-0" />
+                    <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                   ) : (
-                    <ArrowRight className="w-4 h-4 shrink-0" />
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                   )}
-                  <span className="text-[10px] sm:text-[11px] font-bold leading-tight whitespace-nowrap">
+                  <span className="text-[10px] font-bold leading-tight whitespace-nowrap">
                     {activeStudioStep === 5 ? (paperSize.id === 'single' ? 'Save' : 'Export') : 'Next'}
                   </span>
                 </button>

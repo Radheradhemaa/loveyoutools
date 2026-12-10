@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categories, tools } from '../data/tools';
-import { getRankedTools, getTrendingTools } from '../utils/toolRanking';
-import { Sparkles, Zap, CheckCircle2, History, TrendingUp, ArrowUpRight, Trash2, Search, X } from 'lucide-react';
+import { getRankedTools } from '../utils/toolRanking';
+import { Zap, CheckCircle2, ArrowUpRight, Search, X } from 'lucide-react';
 import SEO from '../components/SEO';
 import AdSlot from '../components/AdSlot';
 
@@ -12,35 +12,11 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const urlSearchParam = searchParams.get('search') || '';
   const [activeCategory, setActiveCategory] = useState(categoryParam);
   const [toolSearch, setToolSearch] = useState(urlSearchParam);
-  const [recentToolIds, setRecentToolIds] = useState<string[]>([]);
 
   useEffect(() => {
     setActiveCategory(categoryParam);
     setToolSearch(urlSearchParam);
   }, [categoryParam, urlSearchParam]);
-
-  useEffect(() => {
-    try {
-      const recent = JSON.parse(localStorage.getItem('recent-tools') || '[]');
-      if (Array.isArray(recent)) {
-        setRecentToolIds(recent);
-      } else {
-        setRecentToolIds([]);
-      }
-    } catch (e) {
-      console.error("Error parsing recent tools", e);
-      setRecentToolIds([]);
-    }
-  }, []);
-
-  const clearRecentTools = () => {
-    try {
-      localStorage.removeItem('recent-tools');
-    } catch {
-      // Ignore storage errors
-    }
-    setRecentToolIds([]);
-  };
 
   const rankedTools = getRankedTools(activeCategory);
   const trimmedSearch = toolSearch.trim().toLowerCase();
@@ -52,7 +28,6 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           t.c.toLowerCase().includes(trimmedSearch)
       )
     : rankedTools;
-  const trendingTools = getTrendingTools(activeCategory, 8);
   const activeCategoryName = categories.find(c => c.id === activeCategory)?.name || 'All';
 
   const isCategoryRoute = Boolean(categoryProp);
@@ -72,10 +47,6 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         ? `Browse all ${tools.length}+ free online tools on LoveYouTools including ${sampleNames}. Fast, private, browser-based tools with zero signup.`
         : `Explore ${rankedTools.length} free online ${activeCategoryName.toLowerCase()} tools on LoveYouTools: ${sampleNames}, and more. 100% browser-based with zero signup.`)
     : "LoveYouTools (Love You Tools) is India's leading 100% free online utility suite with 100+ browser-based tools for PDF editing, background removal, passport photos, resume maker, AI text humanizer, and calculators with zero signup.";
-
-  const recentTools = recentToolIds
-    .map(id => tools.find(t => t.id === id))
-    .filter(Boolean) as typeof tools;
 
   const pageSchema = isCategoryRoute
     ? [
@@ -219,46 +190,44 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
       <AdSlot adSlot="home-top-section" />
 
-      {/* Main Front Ranked Tools Grid (Left) + Recent & Trending Sidebar (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-        {/* Front / Left Main Content: Selected Category Tools Ranking-Wise */}
-        <section id="tools-grid" className="lg:col-span-8 xl:col-span-9 order-1 min-w-0 scroll-mt-16 sm:scroll-mt-24">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2.5 sm:mb-4 gap-2 sm:gap-3">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <h2 className="text-base sm:text-xl font-bold flex items-center gap-1.5 sm:gap-2 text-text-primary">
-                <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-accent shrink-0" />
-                <span className="truncate">
-                  {trimmedSearch
-                    ? `Results for "${toolSearch.trim()}"`
-                    : activeCategory === 'all'
-                      ? 'All Tools (Ranked)'
-                      : `${activeCategoryName} Tools (Ranked)`}
-                </span>
-              </h2>
-              <span className="text-xs font-mono tabular-nums text-text-muted shrink-0">
-                {displayedTools.length} {displayedTools.length === 1 ? 'tool' : 'tools'}
+      {/* Main Ranked Tools Grid */}
+      <section id="tools-grid" className="min-w-0 scroll-mt-16 sm:scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2.5 sm:mb-4 gap-2 sm:gap-3">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h2 className="text-base sm:text-xl font-bold flex items-center gap-1.5 sm:gap-2 text-text-primary">
+              <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-accent shrink-0" />
+              <span className="truncate">
+                {trimmedSearch
+                  ? `Results for "${toolSearch.trim()}"`
+                  : activeCategory === 'all'
+                    ? 'All Tools (Ranked)'
+                    : `${activeCategoryName} Tools (Ranked)`}
               </span>
-            </div>
-
-            {/* Interactive Category Filter Controls */}
-            <div className="flex gap-1 sm:gap-1.5 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto no-scrollbar">
-              {categories.map(cat => (
-                <Link
-                  key={cat.id}
-                  to={cat.id === 'all' && !categoryProp ? '/' : `/${cat.id}`}
-                  className={`whitespace-nowrap shrink-0 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    activeCategory === cat.id 
-                      ? 'bg-accent text-white shadow-xs' 
-                      : 'bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-accent/40'
-                  }`}
-                >
-                  {cat.name}
-                </Link>
-              ))}
-            </div>
+            </h2>
+            <span className="text-xs font-mono tabular-nums text-text-muted shrink-0">
+              {displayedTools.length} {displayedTools.length === 1 ? 'tool' : 'tools'}
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3.5 mb-6 sm:mb-10">
+          {/* Interactive Category Filter Controls */}
+          <div className="flex gap-1 sm:gap-1.5 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto no-scrollbar">
+            {categories.map(cat => (
+              <Link
+                key={cat.id}
+                to={cat.id === 'all' && !categoryProp ? '/' : `/${cat.id}`}
+                className={`whitespace-nowrap shrink-0 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  activeCategory === cat.id 
+                    ? 'bg-accent text-white shadow-xs' 
+                    : 'bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-accent/40'
+                }`}
+              >
+                {cat.name}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5 mb-6 sm:mb-10">
             {displayedTools.map((tool, idx) => {
               const catLabel = categories.find(c => c.id === tool.c)?.name || tool.c;
               const isTopRanked = idx < 3;
@@ -321,111 +290,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
               )}
             </div>
           )}
-        </section>
-
-        {/* Right Side Sidebar: Recently Used + Trending Tools */}
-        <aside className="lg:col-span-4 xl:col-span-3 order-2 space-y-3.5 sm:space-y-5 lg:sticky lg:top-20 min-w-0">
-          {/* Recently Used Tools List */}
-          <section className="bg-surface border border-border rounded-xl p-3 sm:p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-border">
-              <h2 className="text-sm sm:text-base font-bold flex items-center gap-1.5 text-text-primary">
-                <History className="w-4 h-4 text-accent shrink-0" />
-                <span>Recently Used</span>
-              </h2>
-              {recentTools.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearRecentTools}
-                  className="text-[11px] font-medium text-text-muted hover:text-red-500 transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                  title="Clear recent history"
-                >
-                  <Trash2 className="w-3 h-3" /> Clear
-                </button>
-              )}
-            </div>
-
-            {recentTools.length > 0 ? (
-              <div className="divide-y divide-border/60">
-                {recentTools.slice(0, 6).map((tool) => {
-                  const catLabel = categories.find(c => c.id === tool.c)?.name || tool.c;
-                  return (
-                    <Link
-                      key={tool.id}
-                      to={`/${tool.id}`}
-                      className="group flex items-center gap-2.5 py-2 first:pt-0 last:pb-0 hover:bg-bg-secondary/50 -mx-1.5 px-1.5 rounded-lg transition-colors min-w-0"
-                    >
-                      <div
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0"
-                        style={{ backgroundColor: tool.b }}
-                      >
-                        {tool.i}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-xs sm:text-sm text-text-primary group-hover:text-accent transition-colors truncate">
-                          {tool.n}
-                        </div>
-                        <div className="text-[11px] text-text-muted truncate">{catLabel}</div>
-                      </div>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent shrink-0" />
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-text-muted leading-relaxed py-2">
-                No recent tools yet. Open any tool to keep it pinned here for quick access.
-              </p>
-            )}
-          </section>
-
-          {/* Trending Tools List */}
-          <section id="trending-section" className="bg-surface border border-border rounded-xl p-3 sm:p-4 shadow-sm scroll-mt-16 sm:scroll-mt-24">
-            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-border">
-              <h2 className="text-sm sm:text-base font-bold flex items-center gap-1.5 text-text-primary min-w-0">
-                <TrendingUp className="w-4 h-4 text-accent shrink-0" />
-                <span className="truncate">
-                  {activeCategory === 'all' ? 'Trending Tools' : `Trending · ${activeCategoryName}`}
-                </span>
-              </h2>
-              <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
-            </div>
-
-            <div className="divide-y divide-border/60">
-              {trendingTools.map((tool, idx) => {
-                const catLabel = categories.find(c => c.id === tool.c)?.name || tool.c;
-                return (
-                  <Link
-                    key={tool.id}
-                    to={`/${tool.id}`}
-                    className="group flex items-center gap-2.5 py-2 first:pt-0 last:pb-0 hover:bg-bg-secondary/50 -mx-1.5 px-1.5 rounded-lg transition-colors min-w-0"
-                  >
-                    <span
-                      className={`font-mono tabular-nums text-[11px] font-bold w-5 shrink-0 ${
-                        idx < 3 ? 'text-accent' : 'text-text-muted'
-                      }`}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0"
-                      style={{ backgroundColor: tool.b }}
-                    >
-                      {tool.i}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-xs sm:text-sm text-text-primary group-hover:text-accent transition-colors truncate">
-                        {tool.n}
-                      </div>
-                      <div className="text-[11px] text-text-muted truncate">{catLabel}</div>
-                    </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent shrink-0" />
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
-      </div>
+      </section>
 
       <AdSlot adSlot="home-middle-section" />
 

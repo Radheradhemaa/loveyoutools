@@ -1,7 +1,7 @@
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Share2, Copy, Twitter, Info, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen, History, TrendingUp, ArrowUpRight } from 'lucide-react';
+import { ChevronRight, Share2, Copy, Twitter, Info, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
 import { tools, categories } from '../data/tools';
-import { getRankedTools, getTrendingTools } from '../utils/toolRanking';
+import { getRankedTools } from '../utils/toolRanking';
 import { blogPosts } from '../data/blog';
 import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react';
 import SEO from '../components/SEO';
@@ -98,7 +98,6 @@ export default function ToolPage() {
   const resolvedId = cleanId === 'pdf-to-text' ? 'pdf-to-word' : cleanId;
   const tool = tools.find(t => t.id.toLowerCase() === resolvedId);
   const [copied, setCopied] = useState(false);
-  const [recentToolIds, setRecentToolIds] = useState<string[]>([]);
   const toolRef = useRef<HTMLDivElement>(null);
   const { isFocusMode } = useFocusMode();
 
@@ -107,20 +106,6 @@ export default function ToolPage() {
       toolRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
       window.scrollTo(0, 0);
-    }
-
-    if (tool) {
-      try {
-        const parsed = JSON.parse(localStorage.getItem('recent-tools') || '[]');
-        const recent = Array.isArray(parsed) ? parsed : [];
-        const updated = [tool.id, ...recent.filter((itemId: string) => itemId !== tool.id)].slice(0, 8);
-        localStorage.setItem('recent-tools', JSON.stringify(updated));
-        setRecentToolIds(updated);
-      } catch (e) {
-        console.error("Error updating recent tools", e);
-        localStorage.setItem('recent-tools', JSON.stringify([tool.id]));
-        setRecentToolIds([tool.id]);
-      }
     }
   }, [id, tool]);
 
@@ -142,11 +127,6 @@ export default function ToolPage() {
 
   const category = categories.find(c => c.id === tool.c);
   const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 4);
-  const recentTools = recentToolIds
-    .map(rid => tools.find(t => t.id === rid))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t))
-    .slice(0, 5);
-  const trendingTools = getTrendingTools('all', 6);
   const blogPost = blogPosts.find(p => p.toolId === tool.id);
 
   const handleCopyLink = () => {
@@ -561,70 +541,6 @@ export default function ToolPage() {
         {/* Sidebar */}
         {!isFocusMode && (
           <div className="lg:col-span-3 space-y-4 sm:space-y-5 min-w-0">
-            {/* Recently Used Tools */}
-            <div className="bg-surface border border-border rounded-xl sm:rounded-[14px] p-3.5 sm:p-5 shadow-sm">
-              <h3 className="font-bold text-sm sm:text-base mb-2.5 pb-2 border-b border-border flex items-center gap-1.5">
-                <History className="w-4 h-4 text-accent shrink-0" /> Recently Used
-              </h3>
-              {recentTools.length > 0 ? (
-                <div className="divide-y divide-border/60">
-                  {recentTools.map(rt => (
-                    <Link
-                      key={rt.id}
-                      to={`/${rt.id}`}
-                      className="flex items-center gap-2.5 py-2 first:pt-0 last:pb-0 group min-w-0"
-                    >
-                      <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0" style={{ backgroundColor: rt.b }}>
-                        {rt.i}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className={`font-semibold text-xs sm:text-sm truncate transition-colors ${rt.id === tool.id ? 'text-accent' : 'group-hover:text-accent'}`}>
-                          {rt.n}
-                        </div>
-                        <div className="text-[11px] text-text-muted truncate">
-                          {categories.find(c => c.id === rt.c)?.name || rt.c}
-                        </div>
-                      </div>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent shrink-0" />
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-text-muted">Open tools to see your recent history here.</p>
-              )}
-            </div>
-
-            {/* Trending Tools */}
-            <div className="bg-surface border border-border rounded-xl sm:rounded-[14px] p-3.5 sm:p-5 shadow-sm">
-              <h3 className="font-bold text-sm sm:text-base mb-2.5 pb-2 border-b border-border flex items-center gap-1.5">
-                <TrendingUp className="w-4 h-4 text-accent shrink-0" /> Trending Tools
-              </h3>
-              <div className="divide-y divide-border/60">
-                {trendingTools.map((tt, idx) => (
-                  <Link
-                    key={tt.id}
-                    to={`/${tt.id}`}
-                    className="flex items-center gap-2 py-2 first:pt-0 last:pb-0 group min-w-0"
-                  >
-                    <span className={`font-mono tabular-nums text-[11px] font-bold w-5 shrink-0 ${idx < 3 ? 'text-accent' : 'text-text-muted'}`}>
-                      #{idx + 1}
-                    </span>
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0" style={{ backgroundColor: tt.b }}>
-                      {tt.i}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-xs sm:text-sm group-hover:text-accent transition-colors truncate">
-                        {tt.n}
-                      </div>
-                      <div className="text-[11px] text-text-muted truncate">
-                        {categories.find(c => c.id === tt.c)?.name || tt.c}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
             {/* Related Tools in Category */}
             {relatedTools.length > 0 && (
               <div className="bg-surface border border-border rounded-xl sm:rounded-[14px] p-3.5 sm:p-5 shadow-sm">
