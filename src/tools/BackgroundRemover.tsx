@@ -6,7 +6,6 @@ import ToolLayout from '../components/tool-system/ToolLayout';
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPoint, BgRemovalOptions } from '../lib/bgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
-import { reconstructLeftShoulder } from '../lib/shoulderReconstruction';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
 
 function ToolFileSync({
@@ -50,13 +49,6 @@ export default function BackgroundRemover() {
   const [objectStrictness, setObjectStrictness] = useState(82);
   const [removeBackgroundNoise, setRemoveBackgroundNoise] = useState(true);
   const [decontaminateHalos, setDecontaminateHalos] = useState(true);
-
-  // AI Shoulder Restoration State
-  const [extendAmount, setExtendAmount] = useState(50);
-  const [shoulderHeightRatio, setShoulderHeightRatio] = useState(0.52);
-  const [clothingSlope, setClothingSlope] = useState(0.18);
-  const [shoulderCurve, setShoulderCurve] = useState(0.50);
-  const [isExtendingShoulder, setIsExtendingShoulder] = useState(false);
 
   // Manual Touchup & Magic Eraser State
   const [isManualMode, setIsManualMode] = useState(false);
@@ -1903,128 +1895,6 @@ export default function BackgroundRemover() {
                               ))}
                             </div>
                           </div>
-
-                        {/* AI Shoulder Restoration Section */}
-                        <div className="pt-4 border-t border-border space-y-4">
-                          <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
-                            <Sparkles className="w-5 h-5 text-accent animate-pulse" /> AI Shoulder Restoration
-                          </h3>
-                          <p className="text-[10px] text-text-muted leading-relaxed">
-                            Extend and preserve the left shoulder boundary seamlessly. Reconstructs missing shoulder portions naturally with pristine anti-aliased edges, keeping the original shirt texture, folds, and red background intact.
-                          </p>
-
-                          <div className="space-y-4 p-3 bg-accent/5 border border-accent/10 rounded-2xl animate-in slide-in-from-top-2">
-                            <div className="space-y-3">
-                              <div className="flex justify-between text-xs font-bold text-text-primary">
-                                <span>Extension Width</span>
-                                <span className="text-accent">{extendAmount}px</span>
-                              </div>
-                              <input 
-                                type="range" 
-                                min="20" max="150" 
-                                value={extendAmount} 
-                                onChange={(e) => setExtendAmount(Number(e.target.value))}
-                                className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
-                              />
-                            </div>
-
-                            <div className="space-y-3">
-                              <div className="flex justify-between text-xs font-bold text-text-primary">
-                                <span>Shoulder Start Height</span>
-                                <span className="text-accent">{Math.round((1 - shoulderHeightRatio) * 100)}%</span>
-                              </div>
-                              <input 
-                                type="range" 
-                                min="42" max="68" 
-                                value={Math.round(shoulderHeightRatio * 100)} 
-                                onChange={(e) => setShoulderHeightRatio(Number(e.target.value) / 100)}
-                                className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
-                              />
-                            </div>
-
-                            <div className="space-y-3">
-                              <div className="flex justify-between text-xs font-bold text-text-primary">
-                                <span>Fabric Texture Slope</span>
-                                <span className="text-accent">{Math.round(clothingSlope * 100)}%</span>
-                              </div>
-                              <input 
-                                type="range" 
-                                min="0" max="60" 
-                                value={Math.round(clothingSlope * 100)} 
-                                onChange={(e) => setClothingSlope(Number(e.target.value) / 100)}
-                                className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
-                              />
-                            </div>
-
-                            <div className="space-y-3">
-                              <div className="flex justify-between text-xs font-bold text-text-primary">
-                                <span>Shoulder Curve Roundness</span>
-                                <span className="text-accent">{Math.round(shoulderCurve * 100)}%</span>
-                              </div>
-                              <input 
-                                type="range" 
-                                min="25" max="75" 
-                                value={Math.round(shoulderCurve * 100)} 
-                                onChange={(e) => setShoulderCurve(Number(e.target.value) / 100)}
-                                className="w-full h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-accent"
-                              />
-                            </div>
-
-                            <div className="flex flex-col gap-2 pt-2">
-                              <button
-                                type="button"
-                                disabled={isProcessing || isExtendingShoulder}
-                                onClick={async () => {
-                                  if (!originalUploadedSrc) return;
-                                  setIsExtendingShoulder(true);
-                                  setProcessingError(null);
-                                  try {
-                                    const restored = await reconstructLeftShoulder(
-                                      originalUploadedSrc,
-                                      extendAmount,
-                                      shoulderHeightRatio,
-                                      clothingSlope,
-                                      shoulderCurve
-                                    );
-                                    setImageSrc(restored);
-                                    // Trigger background removal on the reconstructed source image immediately
-                                    await removeBackground(restored);
-                                  } catch (err) {
-                                    console.error(err);
-                                    setProcessingError("Failed to reconstruct the shoulder naturally.");
-                                  } finally {
-                                    setIsExtendingShoulder(false);
-                                  }
-                                }}
-                                className="w-full btn bp py-2.5 rounded-xl font-bold text-xs gap-2 flex items-center justify-center bg-accent text-white hover:bg-accent/90 transition-all disabled:opacity-50"
-                              >
-                                {isExtendingShoulder ? (
-                                  <>
-                                    <Loader2 className="w-4 h-4 animate-spin" /> Reconstructing...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Wand2 className="w-4 h-4" /> Reconstruct Left Shoulder
-                                  </>
-                                )}
-                              </button>
-
-                              {imageSrc !== originalUploadedSrc && originalUploadedSrc && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setImageSrc(originalUploadedSrc);
-                                    setResultImage(null);
-                                    removeBackground(originalUploadedSrc);
-                                  }}
-                                  className="w-full py-2 border border-border hover:bg-bg-secondary rounded-xl text-[10px] font-bold text-text-muted hover:text-text-primary transition-all flex items-center justify-center gap-1.5"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Original Photo
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
                       </div>
                     )}
                   </>
