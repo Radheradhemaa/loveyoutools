@@ -257,7 +257,7 @@ export function LoveyoutoolsHeader({
                   <span>Go to Homepage</span>
                 </Link>
                 <Link
-                  to="/?c=all"
+                  to="/all"
                   onClick={() => setIsNavOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                 >
@@ -265,7 +265,7 @@ export function LoveyoutoolsHeader({
                   <span>All Loveyoutools</span>
                 </Link>
                 <Link
-                  to="/image-tools"
+                  to="/image"
                   onClick={() => setIsNavOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                 >
@@ -273,7 +273,7 @@ export function LoveyoutoolsHeader({
                   <span>Image Tools</span>
                 </Link>
                 <Link
-                  to="/pdf-tools"
+                  to="/pdf"
                   onClick={() => setIsNavOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                 >

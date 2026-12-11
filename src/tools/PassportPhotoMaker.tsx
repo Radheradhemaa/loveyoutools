@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Download, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square } from 'lucide-react';
+import { Download, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square, CircleDot, Smile } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -7,18 +7,20 @@ import PassportPhotoLanding, { LoveyoutoolsHeader, PassportSocialShareIcons, isS
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
-import { drawSteppedHighQuality } from '../lib/touchupCanvas';
+import { drawSteppedHighQuality, applyAcneHealAt, applySkinGlowAt } from '../lib/touchupCanvas';
 import {
   SUIT_CATALOG,
   DEFAULT_SUIT_TRANSFORM,
   loadProcessedSuit,
   detectAutoSuitPlacement,
+  analyzeSubjectSuitLandmarks,
   compositeSubjectWithSuit,
   renderSuitLayerToCanvas,
   getSuitFrameBox,
   type SuitCategory,
   type SuitTransform,
   type ProcessedSuit,
+  type SubjectSuitLandmarks,
 } from '../lib/suitOverlay';
 
 // --- Configuration ---
@@ -135,6 +137,8 @@ export default function PassportPhotoMaker() {
   const [showSuitHandles, setShowSuitHandles] = useState(true);
   const [isDraggingSuit, setIsDraggingSuit] = useState(false);
   const hasAutoFittedSuitRef = useRef(false);
+  const suitLandmarksRef = useRef<SubjectSuitLandmarks | null>(null);
+  const suitLandmarksPromiseRef = useRef<Promise<SubjectSuitLandmarks | null> | null>(null);
 
   // Fast Two-Stage Composite Refs (instant 60fps suit adjustment + background switch)
   const refinedSubjectCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -612,7 +616,7 @@ export default function PassportPhotoMaker() {
   const [statusText, setStatusText] = useState('');
 
   // Manual Touchup State
-  type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch';
+  type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch' | 'acne-remove' | 'skin-glow';
   const [isManualMode, setIsManualMode] = useState(false);
   const [touchupTool, setTouchupTool] = useState<TouchupToolId>('erase');
   const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
@@ -1542,6 +1546,24 @@ export default function PassportPhotoMaker() {
       return;
     }
 
+    if (touchupTool === 'acne-remove') {
+      const modified = applyAcneHealAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity);
+      if (modified) {
+        didTouchupModifyRef.current = true;
+        syncFastWorkToDisplay(workCanvas, displayCanvas);
+      }
+      return;
+    }
+
+    if (touchupTool === 'skin-glow') {
+      const modified = applySkinGlowAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity);
+      if (modified) {
+        didTouchupModifyRef.current = true;
+        syncFastWorkToDisplay(workCanvas, displayCanvas);
+      }
+      return;
+    }
+
     if (touchupTool === 'smooth' || touchupTool === 'dehalo' || touchupTool === 'retouch') {
       const modified = applyPixelTouchupAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity, touchupTool);
       if (modified) {
@@ -1624,19 +1646,30 @@ export default function PassportPhotoMaker() {
       return;
     }
 
-    if (touchupTool === 'smooth' || touchupTool === 'dehalo' || touchupTool === 'retouch') {
+    if (
+      touchupTool === 'smooth' ||
+      touchupTool === 'dehalo' ||
+      touchupTool === 'retouch' ||
+      touchupTool === 'acne-remove' ||
+      touchupTool === 'skin-glow'
+    ) {
       const anchor = lastPixelStampPosRef.current || lastPosRef.current;
       const dist = Math.hypot(currentPos.x - anchor.x, currentPos.y - anchor.y);
-      const minStep = Math.max(3, brushSize * 0.24);
+      const minStep = Math.max(3, brushSize * (touchupTool === 'acne-remove' ? 0.36 : 0.24));
       if (dist >= minStep) {
-        const modified = applyPixelTouchupAt(
-          workCanvas,
-          currentPos.x,
-          currentPos.y,
-          brushSize / 2,
-          brushOpacity,
-          touchupTool
-        );
+        const modified =
+          touchupTool === 'acne-remove'
+            ? applyAcneHealAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
+            : touchupTool === 'skin-glow'
+              ? applySkinGlowAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
+              : applyPixelTouchupAt(
+                  workCanvas,
+                  currentPos.x,
+                  currentPos.y,
+                  brushSize / 2,
+                  brushOpacity,
+                  touchupTool
+                );
         if (modified) {
           didTouchupModifyRef.current = true;
           syncFastWorkToDisplay(workCanvas, displayCanvas);
@@ -1728,14 +1761,14 @@ export default function PassportPhotoMaker() {
   }, []);
 
   const applyTiltAngle = useCallback(async (nextAngle: number, customCropPercent?: CropType) => {
-    const clamped = Math.max(-20, Math.min(20, Math.round(nextAngle * 2) / 2));
+    const clamped = Math.max(-20, Math.min(20, Math.round(nextAngle * 10) / 10));
     setAlignAngle(clamped);
 
     const rawImg = rawCropImageRef.current || imgRef.current;
     const rawUrl = rawCropUrlRef.current;
     if (!rawImg || !rawUrl) return;
 
-    if (Math.abs(clamped) < 0.25) {
+    if (Math.abs(clamped) < 0.15) {
       if (alignedBlobUrlRef.current) {
         const staleUrl = alignedBlobUrlRef.current;
         alignedBlobUrlRef.current = null;
@@ -1792,7 +1825,7 @@ export default function PassportPhotoMaker() {
       setZoom(targetZoom);
 
       await applyTiltAngle(result.angleDeg, result.cropPercent);
-      if (Math.abs(result.angleDeg) < 0.25) {
+      if (Math.abs(result.angleDeg) < 0.15) {
         centerPreviewOnCrop(result.cropPercent);
       }
     } catch (err) {
@@ -1982,7 +2015,18 @@ export default function PassportPhotoMaker() {
     setStep(nextStudioStep === 5 ? 'print' : 'edit');
     setZoom(1);
 
-    // Kick off 3-model AI removal IMMEDIATELY from the in-memory canvas (0ms PNG-encode wait)
+    // Kick off 3-model AI removal + anatomical suit landmark scan immediately from the in-memory canvas
+    const landmarkSessionToken = uploadSessionRef.current;
+    suitLandmarksRef.current = null;
+    const landmarksPromise = analyzeSubjectSuitLandmarks(canvas)
+      .then((lm) => {
+        if (uploadSessionRef.current === landmarkSessionToken && lm) {
+          suitLandmarksRef.current = lm;
+        }
+        return lm;
+      })
+      .catch(() => null);
+    suitLandmarksPromiseRef.current = landmarksPromise;
     void removeBackgroundFromSrc(canvas);
 
     canvas.toBlob((blob) => {
@@ -2131,7 +2175,7 @@ export default function PassportPhotoMaker() {
     let cancelled = false;
     SUIT_CATALOG.forEach((item) => {
       if (suitThumbs[item.id]) return;
-      loadProcessedSuit(item.id, item.src, item.isChromaKey)
+      loadProcessedSuit(item.id, item.src, item.isChromaKey, item.hollowDarkCollar)
         .then((res) => {
           if (cancelled) return;
           setSuitThumbs((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: res.thumbDataUrl }));
@@ -2168,15 +2212,24 @@ export default function PassportPhotoMaker() {
       return;
     }
 
-    loadProcessedSuit(selectedSuitId, src, forceKey)
-      .then((loaded) => {
+    loadProcessedSuit(selectedSuitId, src, forceKey, catalogItem?.hollowDarkCollar)
+      .then(async (loaded) => {
         if (cancelled) return;
         setProcessedSuit(loaded);
         setIsLoadingSuit(false);
         setShowSuitHandles(true);
         if (!hasAutoFittedSuitRef.current) {
           hasAutoFittedSuitRef.current = true;
-          const autoFit = detectAutoSuitPlacement(refinedSubjectCanvasRef.current, loaded);
+          let landmarks = suitLandmarksRef.current;
+          if (!landmarks && suitLandmarksPromiseRef.current) {
+            landmarks = await suitLandmarksPromiseRef.current;
+            if (cancelled) return;
+          } else if (!landmarks && refinedSubjectCanvasRef.current) {
+            landmarks = await analyzeSubjectSuitLandmarks(refinedSubjectCanvasRef.current).catch(() => null);
+            if (cancelled) return;
+            if (landmarks) suitLandmarksRef.current = landmarks;
+          }
+          const autoFit = detectAutoSuitPlacement(refinedSubjectCanvasRef.current, loaded, landmarks);
           setSuitTransform((prev) => ({
             ...prev,
             ...autoFit,
@@ -2195,9 +2248,20 @@ export default function PassportPhotoMaker() {
     };
   }, [selectedSuitId, customSuitSrc]);
 
-  const handleAutoFitSuit = () => {
+  const handleAutoFitSuit = async () => {
     if (!processedSuit) return;
-    const autoFit = detectAutoSuitPlacement(refinedSubjectCanvasRef.current, processedSuit);
+    let landmarks = suitLandmarksRef.current;
+    if (!landmarks && suitLandmarksPromiseRef.current) {
+      landmarks = await suitLandmarksPromiseRef.current;
+    }
+    if (!landmarks && (refinedSubjectCanvasRef.current || origImgRef.current)) {
+      const source = refinedSubjectCanvasRef.current || origImgRef.current;
+      if (source) {
+        landmarks = await analyzeSubjectSuitLandmarks(source).catch(() => null);
+        if (landmarks) suitLandmarksRef.current = landmarks;
+      }
+    }
+    const autoFit = detectAutoSuitPlacement(refinedSubjectCanvasRef.current, processedSuit, landmarks);
     setSuitTransform((prev) => ({
       ...prev,
       ...autoFit,
@@ -3806,6 +3870,8 @@ export default function PassportPhotoMaker() {
     setProcessedSuit(null);
     setSuitTransform(DEFAULT_SUIT_TRANSFORM);
     hasAutoFittedSuitRef.current = false;
+    suitLandmarksRef.current = null;
+    suitLandmarksPromiseRef.current = null;
     refinedSubjectCanvasRef.current = null;
     clearSuitEraseMask();
     setTouchupTarget('photo');
@@ -4123,6 +4189,579 @@ export default function PassportPhotoMaker() {
     );
   }
 
+  const renderLightingPopoverCard = () => (
+    <div
+      data-lighting-popover="true"
+      className="bg-slate-50/70 lg:bg-white border border-slate-200/90 rounded-xl lg:shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2.5 sm:p-3 space-y-2.5 text-left"
+    >
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 lg:border-slate-100">
+        <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+          <Sun className="w-3.5 h-3.5 text-[#F97316]" />
+          Lighting Adjustment
+        </span>
+        <div className="flex items-center gap-1">
+          {(!selectedSuitId || lightingPopoverTarget === 'photo') && (
+            <button
+              type="button"
+              onClick={() => {
+                setBrightness(102);
+                setContrast(108);
+                setSaturation(108);
+              }}
+              className="px-1.5 py-0.5 text-[10px] font-semibold text-[#EA580C] bg-orange-50 hover:bg-orange-100 rounded transition-colors cursor-pointer"
+              title="Apply balanced studio lighting"
+            >
+              Auto
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedSuitId && lightingPopoverTarget === 'suit') {
+                setSuitTransform((prev) => ({
+                  ...prev,
+                  brightness: 100,
+                  contrast: 100,
+                  saturation: 100,
+                }));
+              } else {
+                setBrightness(100);
+                setContrast(100);
+                setSaturation(100);
+              }
+            }}
+            className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsPreviewLightingOpen(false)}
+            className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+            aria-label="Close Lighting Adjustment"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {selectedSuitId && (
+        <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-lg border border-slate-200/70">
+          <button
+            type="button"
+            onClick={() => setLightingPopoverTarget('photo')}
+            className={`py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
+              lightingPopoverTarget === 'photo'
+                ? 'bg-white text-[#EA580C] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Photo Lighting
+          </button>
+          <button
+            type="button"
+            onClick={() => setLightingPopoverTarget('suit')}
+            className={`py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
+              lightingPopoverTarget === 'suit'
+                ? 'bg-white text-[#EA580C] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Suit Lighting
+          </button>
+        </div>
+      )}
+
+      {selectedSuitId && lightingPopoverTarget === 'suit' ? (
+        <div className="space-y-2">
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Suit Brightness</span>
+              <span className="tabular-nums text-[#EA580C]">{suitTransform.brightness}%</span>
+            </div>
+            <input
+              type="range"
+              min="60"
+              max="140"
+              value={suitTransform.brightness}
+              onChange={(e) =>
+                setSuitTransform((prev) => ({ ...prev, brightness: Number(e.target.value) }))
+              }
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Suit Contrast</span>
+              <span className="tabular-nums text-[#EA580C]">{suitTransform.contrast}%</span>
+            </div>
+            <input
+              type="range"
+              min="60"
+              max="140"
+              value={suitTransform.contrast}
+              onChange={(e) =>
+                setSuitTransform((prev) => ({ ...prev, contrast: Number(e.target.value) }))
+              }
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Suit Saturation</span>
+              <span className="tabular-nums text-[#EA580C]">{suitTransform.saturation}%</span>
+            </div>
+            <input
+              type="range"
+              min="50"
+              max="150"
+              value={suitTransform.saturation}
+              onChange={(e) =>
+                setSuitTransform((prev) => ({ ...prev, saturation: Number(e.target.value) }))
+              }
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Brightness</span>
+              <span className="tabular-nums text-[#EA580C]">{brightness}%</span>
+            </div>
+            <input
+              type="range"
+              min="50"
+              max="150"
+              value={brightness}
+              onChange={(e) => setBrightness(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Contrast</span>
+              <span className="tabular-nums text-[#EA580C]">{contrast}%</span>
+            </div>
+            <input
+              type="range"
+              min="50"
+              max="150"
+              value={contrast}
+              onChange={(e) => setContrast(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>Saturation</span>
+              <span className="tabular-nums text-[#EA580C]">{saturation}%</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="200"
+              value={saturation}
+              onChange={(e) => setSaturation(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderDpiPopoverCard = () => (
+    <div
+      data-dpi-popover="true"
+      className="bg-slate-50/70 lg:bg-white border border-slate-200/90 rounded-xl lg:shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2.5 sm:p-3 space-y-2.5 text-left"
+    >
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 lg:border-slate-100">
+        <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+          <Gauge className="w-3.5 h-3.5 text-[#F97316]" />
+          Print Resolution (DPI)
+        </span>
+        <div className="flex items-center gap-1">
+          {dpi !== 300 && (
+            <button
+              type="button"
+              onClick={() => setDpi(300)}
+              className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsPreviewDpiOpen(false)}
+            className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+            aria-label="Close DPI Settings"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex justify-between text-[11px] font-semibold text-slate-700">
+          <span>Resolution</span>
+          <span className="tabular-nums text-[#EA580C]">{dpi} DPI</span>
+        </div>
+        <input
+          type="range"
+          min="150"
+          max="600"
+          step="1"
+          value={dpi}
+          onChange={(e) => setDpi(Number(e.target.value))}
+          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+          aria-label="Print Resolution Slider"
+        />
+        <div className="grid grid-cols-4 gap-1">
+          {[150, 300, 450, 600].map((presetDpi) => (
+            <button
+              key={presetDpi}
+              type="button"
+              onClick={() => setDpi(presetDpi)}
+              className={`py-1 px-1 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
+                dpi === presetDpi
+                  ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              {presetDpi}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderBorderPopoverCard = () => (
+    <div
+      data-border-popover="true"
+      className="bg-slate-50/70 lg:bg-white border border-slate-200/90 rounded-xl lg:shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2.5 sm:p-3 space-y-2.5 text-left"
+    >
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 lg:border-slate-100">
+        <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+          <Square className="w-3.5 h-3.5 text-[#F97316]" />
+          Photo Border
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsPreviewBorderOpen(false)}
+          className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+          aria-label="Close Photo Border Settings"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <label className="flex items-center justify-between p-2 bg-white lg:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-100/70 transition-colors">
+        <span className="text-[11px] font-semibold text-slate-700">Add Photo Border</span>
+        <input
+          type="checkbox"
+          checked={hasBorder}
+          onChange={(e) => setHasBorder(e.target.checked)}
+          className="accent-[#F97316] w-3.5 h-3.5"
+        />
+      </label>
+
+      {hasBorder && (
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-[11px] font-semibold text-slate-700">
+            <span>Border Thickness</span>
+            <span className="tabular-nums text-[#EA580C]">{borderThickness}px</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {[1, 2, 3, 4].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setBorderThickness(val)}
+                className={`py-1 px-1 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
+                  borderThickness === val
+                    ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                {val}px
+              </button>
+            ))}
+          </div>
+          {bgColor === 'transparent' && (
+            <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
+              Pick a studio background color to show border on export.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderTouchupPopoverCard = () => (
+    <div
+      data-touchup-popover="true"
+      data-touchup-keep-open="true"
+      className="bg-slate-50/70 lg:bg-white border border-slate-200/90 rounded-xl lg:shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2.5 sm:p-3 space-y-2.5 text-left"
+    >
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 lg:border-slate-100">
+        <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+          <Scissors className="w-3.5 h-3.5 text-[#F97316]" />
+          Manual Touchup
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowTouchupChecker((v) => !v)}
+            className={`p-1 rounded border transition-colors cursor-pointer ${
+              showTouchupChecker
+                ? 'bg-[#F97316] text-white border-[#F97316]'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-[#F97316] hover:text-[#EA580C]'
+            }`}
+            title="Toggle transparent grid edges"
+            aria-label="Toggle Transparent Grid Edges"
+          >
+            <Grid className="w-3.5 h-3.5" />
+          </button>
+          {bgRemovedImageSrc && (
+            <button
+              type="button"
+              onClick={handleResetCutout}
+              className="p-1 rounded bg-white border border-slate-200 text-slate-600 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
+              title="Restore original cutout"
+              aria-label="Restore Original Cutout"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsPreviewTouchupOpen(false)}
+            className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+            aria-label="Close Manual Touchup"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {processedSuit && (
+        <div className="p-2 bg-white lg:bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase">Target</span>
+            <div className="flex items-center gap-1.5">
+              {suitMaskHistoryIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearSuitEraseMask();
+                    setTimeout(() => syncTouchupSuitOverlays(), 0);
+                  }}
+                  className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
+                >
+                  Reset Suit
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSuitInTouchup((v) => !v)}
+                className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-white border border-slate-200 text-slate-700 hover:border-[#F97316] flex items-center gap-1 cursor-pointer"
+              >
+                {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#F97316]" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
+                {showSuitInTouchup ? 'Suit On' : 'Suit Off'}
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-200/70 rounded-md">
+            <button
+              type="button"
+              onClick={() => setTouchupTarget('photo')}
+              className={`py-1 px-2 text-[11px] font-semibold rounded transition-all cursor-pointer ${
+                touchupTarget === 'photo'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Photo / Neck
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTouchupTarget('suit');
+                setShowSuitInTouchup(true);
+                if (touchupTool !== 'erase' && touchupTool !== 'restore') {
+                  setTouchupTool('erase');
+                  setBrushMode('erase');
+                }
+              }}
+              className={`py-1 px-2 text-[11px] font-semibold rounded transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                touchupTarget === 'suit'
+                  ? 'bg-white text-[#EA580C] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Shirt className="w-3 h-3" /> Suit Layer
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-semibold text-slate-600">Tools</span>
+          <span className="font-bold text-[#EA580C]">
+            {touchupTool === 'erase' && 'Erase'}
+            {touchupTool === 'restore' && 'Restore'}
+            {touchupTool === 'magic-erase' && 'Magic Erase'}
+            {touchupTool === 'smooth' && 'Edge Smooth'}
+            {touchupTool === 'dehalo' && 'Edge Clean'}
+            {touchupTool === 'retouch' && 'Skin Smooth'}
+            {touchupTool === 'acne-remove' && 'Acne Remove'}
+            {touchupTool === 'skin-glow' && 'Skin Glow'}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {(
+            [
+              { id: 'erase', label: 'Erase', shortLabel: 'Erase', icon: Eraser, desc: 'Erase background or stray cloth edges', suitSupported: true },
+              { id: 'restore', label: 'Restore', shortLabel: 'Restore', icon: Paintbrush, desc: 'Paint back original photo details', suitSupported: true },
+              { id: 'magic-erase', label: 'Magic Erase', shortLabel: 'Magic', icon: Wand2, desc: 'Tap matching background area to erase', suitSupported: false },
+              { id: 'smooth', label: 'Edge Smooth', shortLabel: 'Smooth', icon: Droplets, desc: 'Soften rough shoulder or hair edges', suitSupported: false },
+              { id: 'dehalo', label: 'Edge Clean', shortLabel: 'Clean', icon: Sparkles, desc: 'Clean background colour leak on borders', suitSupported: false },
+              { id: 'acne-remove', label: 'Acne Remove', shortLabel: 'Acne', icon: CircleDot, desc: 'Tap or brush acne/pimples — matches face skin perfectly', suitSupported: false },
+              { id: 'retouch', label: 'Skin Smooth', shortLabel: 'Skin', icon: Sun, desc: 'Gently smooth skin texture & glare', suitSupported: false },
+              { id: 'skin-glow', label: 'Skin Glow', shortLabel: 'Glow', icon: Smile, desc: 'Even dark under-eye shadows & skin tone naturally', suitSupported: false },
+            ] as const
+          ).map((tool) => {
+            const Icon = tool.icon;
+            const isActive = touchupTool === tool.id;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => {
+                  setActiveEditTool('touchup');
+                  setIsManualMode(true);
+                  setTouchupTool(tool.id);
+                  if (tool.id === 'restore') setBrushMode('restore');
+                  else if (tool.id === 'erase') setBrushMode('erase');
+                  if (!tool.suitSupported && touchupTarget === 'suit') {
+                    setTouchupTarget('photo');
+                  }
+                  setIsPreviewTouchupOpen(false);
+                }}
+                className={`py-1.5 px-1 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-orange-50 border-[#F97316] text-[#EA580C] shadow-xs'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+                title={`${tool.label} — ${tool.desc}`}
+                aria-label={tool.label}
+                aria-pressed={isActive}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[9px] font-semibold leading-none">{tool.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-slate-500 leading-snug">
+          {touchupTool === 'erase' && (touchupTarget === 'suit' ? 'Brush over suit collar/edges so hair or beard stays visible.' : 'Brush to erase unwanted background or stray shoulder edges.')}
+          {touchupTool === 'restore' && (touchupTarget === 'suit' ? 'Brush to bring back erased parts of the formal suit.' : 'Brush to bring back missing hair, ears, or original shirt areas.')}
+          {touchupTool === 'magic-erase' && 'Tap any leftover background spot to erase matching colour.'}
+          {touchupTool === 'smooth' && 'Brush along jagged hair or shoulder edges to smooth them.'}
+          {touchupTool === 'dehalo' && 'Brush over white/colour fringe along hair and shirt borders.'}
+          {touchupTool === 'acne-remove' && 'Tap or brush directly on pimples, acne, or dark spots to remove & match surrounding face skin.'}
+          {touchupTool === 'retouch' && 'Brush gently over skin spots or shine while preserving detail.'}
+          {touchupTool === 'skin-glow' && 'Brush over under-eye shadows or uneven patches to brighten & match natural skin.'}
+        </p>
+      </div>
+
+      {touchupTool === 'magic-erase' ? (
+        <div className="space-y-1.5 pt-1 border-t border-slate-200/70 lg:border-slate-100">
+          <div className="flex justify-between text-[11px] font-semibold text-slate-700">
+            <span>Colour Tolerance</span>
+            <span className="text-[#EA580C] tabular-nums">{magicTolerance}</span>
+          </div>
+          <input
+            type="range"
+            min="5"
+            max="75"
+            value={magicTolerance}
+            onChange={(e) => setMagicTolerance(Number(e.target.value))}
+            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+          />
+          <div className="grid grid-cols-3 gap-1">
+            {[
+              { label: 'Gentle (15)', val: 15 },
+              { label: 'Normal (28)', val: 28 },
+              { label: 'Wide (48)', val: 48 },
+            ].map((p) => (
+              <button
+                key={p.val}
+                type="button"
+                onClick={() => setMagicTolerance(p.val)}
+                className={`py-1 px-1 text-[10px] font-semibold rounded-md border transition-all cursor-pointer ${
+                  magicTolerance === p.val
+                    ? 'bg-[#F97316] text-white border-[#F97316]'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2 pt-1 border-t border-slate-200/70 lg:border-slate-100">
+          {(touchupTool === 'erase' || touchupTool === 'restore') && touchupTarget === 'photo' && (
+            <div>
+              <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+                <span>Brush Softness (Feather)</span>
+                <span className="text-[#EA580C] tabular-nums">{brushSoftness}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={brushSoftness}
+                onChange={(e) => setBrushSoftness(Number(e.target.value))}
+                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+              />
+            </div>
+          )}
+          <div>
+            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
+              <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
+              <span className="text-[#EA580C] tabular-nums">{brushOpacity}%</span>
+            </div>
+            <input
+              type="range"
+              min="15"
+              max="100"
+              value={brushOpacity}
+              onChange={(e) => setBrushOpacity(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const previewSettingsPanel =
+    step === 'edit' && isPreviewTouchupOpen
+      ? renderTouchupPopoverCard()
+      : step === 'edit' && isPreviewLightingOpen
+        ? renderLightingPopoverCard()
+        : (step === 'edit' || step === 'print') && isPreviewDpiOpen
+          ? renderDpiPopoverCard()
+          : (step === 'edit' || step === 'print') && isPreviewBorderOpen
+            ? renderBorderPopoverCard()
+            : null;
+
   return (
     <div className="min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A] flex flex-col">
       {hiddenHeaderFileInput}
@@ -4133,11 +4772,11 @@ export default function PassportPhotoMaker() {
         onTriggerUpload={() => headerFileInputRef.current?.click()}
         onStartOver={onReset}
       />
-      <div className="flex-1 max-w-[1200px] w-full mx-auto px-2.5 sm:px-5 py-2.5 sm:py-3.5">
+      <div className="flex-1 max-w-[1360px] w-full mx-auto px-2.5 sm:px-5 py-2.5 sm:py-3.5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
             
             {/* --- LEFT COLUMN: COMPACT STUDIO CONTROLS CARD --- */}
-            <aside className="lg:col-span-5 order-2 lg:order-1 bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:max-h-[calc(100dvh-76px)] overflow-hidden">
+            <aside className="lg:col-span-4 order-2 lg:order-1 bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:max-h-[calc(100dvh-76px)] overflow-hidden">
               
               {/* Controls Card Header */}
               <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
@@ -4243,10 +4882,12 @@ export default function PassportPhotoMaker() {
                       )}
                       <button
                         type="button"
+                        data-touchup-popover="true"
                         data-touchup-keep-open="true"
                         onClick={() => {
                           setActiveEditTool('touchup');
                           setIsManualMode(true);
+                          setIsPreviewTouchupOpen(true);
                         }}
                         className="py-2 px-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         title="Open Manual Touchup tools"
@@ -4411,7 +5052,11 @@ export default function PassportPhotoMaker() {
                                     ? 'rgba(16, 185, 129, 0.45)'
                                     : touchupTool === 'retouch'
                                       ? 'rgba(245, 158, 11, 0.45)'
-                                      : 'rgba(239, 68, 68, 0.45)',
+                                      : touchupTool === 'acne-remove'
+                                        ? 'rgba(244, 63, 94, 0.45)'
+                                        : touchupTool === 'skin-glow'
+                                          ? 'rgba(234, 179, 8, 0.45)'
+                                          : 'rgba(239, 68, 68, 0.45)',
                           }}
                         >
                           <div className="w-1 h-1 rounded-full bg-white shadow-xs" />
@@ -4506,7 +5151,7 @@ export default function PassportPhotoMaker() {
                       </div>
 
                       {/* Suit Gallery Grid */}
-                      <div className="grid grid-cols-3 gap-1.5" data-suit-keep-open="true">
+                      <div className="grid grid-cols-3 gap-1.5 max-h-[252px] overflow-y-auto pr-0.5" data-suit-keep-open="true">
                         {/* None Option */}
                         <button
                           type="button"
@@ -4612,7 +5257,7 @@ export default function PassportPhotoMaker() {
                           <div className="grid grid-cols-4 gap-1">
                             <button
                               type="button"
-                              onClick={handleAutoFitSuit}
+                              onClick={() => void handleAutoFitSuit()}
                               className="py-1 px-1 bg-[#F97316] text-white rounded-md text-[10px] font-semibold hover:bg-[#EA580C] transition-colors flex items-center justify-center gap-1 cursor-pointer"
                               title="Automatically align suit collar to neck and shoulders"
                             >
@@ -5179,8 +5824,9 @@ export default function PassportPhotoMaker() {
               </div>
             </aside>
 
-            {/* --- RIGHT COLUMN: COMPACT STUDIO PREVIEW CARD --- */}
-            <main className="lg:col-span-7 order-1 lg:order-2 lg:max-w-[560px] w-full mx-auto bg-white border border-slate-200/90 rounded-xl p-2 sm:p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+            {/* --- RIGHT COLUMN: STUDIO PREVIEW CARD + RIGHT-SIDE SETTINGS PANEL ON DESKTOP --- */}
+            <div className="lg:col-span-8 order-1 lg:order-2 flex flex-col lg:flex-row items-stretch lg:items-start justify-center gap-3 min-w-0">
+            <main className="w-full max-w-[560px] mx-auto lg:mx-0 lg:flex-1 min-w-0 bg-white border border-slate-200/90 rounded-xl p-2 sm:p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
               
               {/* Top Preview Controls Bar (Zoom + Print/Download + Contextual Actions) */}
               <div className="relative pb-2 mb-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
@@ -5281,7 +5927,7 @@ export default function PassportPhotoMaker() {
                         {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
                         <span>Auto Align</span>
                       </button>
-                      {Math.abs(alignAngle) >= 0.25 && (
+                      {Math.abs(alignAngle) >= 0.15 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -5301,7 +5947,7 @@ export default function PassportPhotoMaker() {
                     <div className="flex items-center gap-1" data-suit-keep-open="true">
                       <button
                         type="button"
-                        onClick={handleAutoFitSuit}
+                        onClick={() => void handleAutoFitSuit()}
                         className="px-2 py-1 bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         title="Auto-align suit to neck and shoulders"
                       >
@@ -5479,560 +6125,6 @@ export default function PassportPhotoMaker() {
                       : `${selectedPreset.width} × ${selectedPreset.height} mm`}
                   </span>
                 </div>
-
-                {step === 'edit' && isPreviewLightingOpen && (
-                  <div
-                    data-lighting-popover="true"
-                    className="absolute right-0 top-full mt-1.5 z-40 w-64 sm:w-72 max-w-full bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                      <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                        <Sun className="w-3.5 h-3.5 text-[#F97316]" />
-                        Lighting Adjustment
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {(!selectedSuitId || lightingPopoverTarget === 'photo') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBrightness(102);
-                              setContrast(108);
-                              setSaturation(108);
-                            }}
-                            className="px-1.5 py-0.5 text-[10px] font-semibold text-[#EA580C] bg-orange-50 hover:bg-orange-100 rounded transition-colors cursor-pointer"
-                            title="Apply balanced studio lighting"
-                          >
-                            Auto
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (selectedSuitId && lightingPopoverTarget === 'suit') {
-                              setSuitTransform((prev) => ({
-                                ...prev,
-                                brightness: 100,
-                                contrast: 100,
-                                saturation: 100,
-                              }));
-                            } else {
-                              setBrightness(100);
-                              setContrast(100);
-                              setSaturation(100);
-                            }
-                          }}
-                          className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsPreviewLightingOpen(false)}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-                          aria-label="Close Lighting Adjustment"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {selectedSuitId && (
-                      <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-lg border border-slate-200/70">
-                        <button
-                          type="button"
-                          onClick={() => setLightingPopoverTarget('photo')}
-                          className={`py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
-                            lightingPopoverTarget === 'photo'
-                              ? 'bg-white text-[#EA580C] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          Photo Lighting
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLightingPopoverTarget('suit')}
-                          className={`py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
-                            lightingPopoverTarget === 'suit'
-                              ? 'bg-white text-[#EA580C] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          Suit Lighting
-                        </button>
-                      </div>
-                    )}
-
-                    {selectedSuitId && lightingPopoverTarget === 'suit' ? (
-                      <div className="space-y-2">
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Suit Brightness</span>
-                            <span className="tabular-nums text-[#EA580C]">{suitTransform.brightness}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="60"
-                            max="140"
-                            value={suitTransform.brightness}
-                            onChange={(e) =>
-                              setSuitTransform((prev) => ({ ...prev, brightness: Number(e.target.value) }))
-                            }
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Suit Contrast</span>
-                            <span className="tabular-nums text-[#EA580C]">{suitTransform.contrast}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="60"
-                            max="140"
-                            value={suitTransform.contrast}
-                            onChange={(e) =>
-                              setSuitTransform((prev) => ({ ...prev, contrast: Number(e.target.value) }))
-                            }
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Suit Saturation</span>
-                            <span className="tabular-nums text-[#EA580C]">{suitTransform.saturation}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="50"
-                            max="150"
-                            value={suitTransform.saturation}
-                            onChange={(e) =>
-                              setSuitTransform((prev) => ({ ...prev, saturation: Number(e.target.value) }))
-                            }
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Brightness</span>
-                            <span className="tabular-nums text-[#EA580C]">{brightness}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="50"
-                            max="150"
-                            value={brightness}
-                            onChange={(e) => setBrightness(Number(e.target.value))}
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Contrast</span>
-                            <span className="tabular-nums text-[#EA580C]">{contrast}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="50"
-                            max="150"
-                            value={contrast}
-                            onChange={(e) => setContrast(Number(e.target.value))}
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>Saturation</span>
-                            <span className="tabular-nums text-[#EA580C]">{saturation}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="200"
-                            value={saturation}
-                            onChange={(e) => setSaturation(Number(e.target.value))}
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {(step === 'edit' || step === 'print') && isPreviewDpiOpen && (
-                  <div
-                    data-dpi-popover="true"
-                    className="absolute right-0 top-full mt-1.5 z-40 w-64 sm:w-72 max-w-full bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                      <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                        <Gauge className="w-3.5 h-3.5 text-[#F97316]" />
-                        Print Resolution (DPI)
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {dpi !== 300 && (
-                          <button
-                            type="button"
-                            onClick={() => setDpi(300)}
-                            className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                          >
-                            Reset
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setIsPreviewDpiOpen(false)}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-                          aria-label="Close DPI Settings"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-[11px] font-semibold text-slate-700">
-                        <span>Resolution</span>
-                        <span className="tabular-nums text-[#EA580C]">{dpi} DPI</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="150"
-                        max="600"
-                        step="1"
-                        value={dpi}
-                        onChange={(e) => setDpi(Number(e.target.value))}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                        aria-label="Print Resolution Slider"
-                      />
-                      <div className="grid grid-cols-4 gap-1">
-                        {[150, 300, 450, 600].map((presetDpi) => (
-                          <button
-                            key={presetDpi}
-                            type="button"
-                            onClick={() => setDpi(presetDpi)}
-                            className={`py-1 px-1 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
-                              dpi === presetDpi
-                                ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
-                                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                            }`}
-                          >
-                            {presetDpi}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {(step === 'edit' || step === 'print') && isPreviewBorderOpen && (
-                  <div
-                    data-border-popover="true"
-                    className="absolute right-0 top-full mt-1.5 z-40 w-64 sm:w-72 max-w-full bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                      <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                        <Square className="w-3.5 h-3.5 text-[#F97316]" />
-                        Photo Border
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsPreviewBorderOpen(false)}
-                        className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-                        aria-label="Close Photo Border Settings"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <label className="flex items-center justify-between p-2 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-100/70 transition-colors">
-                      <span className="text-[11px] font-semibold text-slate-700">Add Photo Border</span>
-                      <input
-                        type="checkbox"
-                        checked={hasBorder}
-                        onChange={(e) => setHasBorder(e.target.checked)}
-                        className="accent-[#F97316] w-3.5 h-3.5"
-                      />
-                    </label>
-
-                    {hasBorder && (
-                      <div className="space-y-1.5">
-                        <div className="flex justify-between text-[11px] font-semibold text-slate-700">
-                          <span>Border Thickness</span>
-                          <span className="tabular-nums text-[#EA580C]">{borderThickness}px</span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {[1, 2, 3, 4].map((val) => (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => setBorderThickness(val)}
-                              className={`py-1 px-1 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
-                                borderThickness === val
-                                  ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                              }`}
-                            >
-                              {val}px
-                            </button>
-                          ))}
-                        </div>
-                        {bgColor === 'transparent' && (
-                          <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
-                            Pick a studio background color to show border on export.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {step === 'edit' && isPreviewTouchupOpen && (
-                  <div
-                    data-touchup-popover="true"
-                    data-touchup-keep-open="true"
-                    className="absolute right-0 top-full mt-1.5 z-40 w-64 sm:w-72 max-w-full bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                      <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                        <Scissors className="w-3.5 h-3.5 text-[#F97316]" />
-                        Manual Touchup
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setShowTouchupChecker((v) => !v)}
-                          className={`p-1 rounded border transition-colors cursor-pointer ${
-                            showTouchupChecker
-                              ? 'bg-[#F97316] text-white border-[#F97316]'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-[#F97316] hover:text-[#EA580C]'
-                          }`}
-                          title="Toggle transparent grid edges"
-                          aria-label="Toggle Transparent Grid Edges"
-                        >
-                          <Grid className="w-3.5 h-3.5" />
-                        </button>
-                        {bgRemovedImageSrc && (
-                          <button
-                            type="button"
-                            onClick={handleResetCutout}
-                            className="p-1 rounded bg-white border border-slate-200 text-slate-600 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
-                            title="Restore original cutout"
-                            aria-label="Restore Original Cutout"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setIsPreviewTouchupOpen(false)}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-                          aria-label="Close Manual Touchup"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {processedSuit && (
-                      <div className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase">Target</span>
-                          <div className="flex items-center gap-1.5">
-                            {suitMaskHistoryIndex > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  clearSuitEraseMask();
-                                  setTimeout(() => syncTouchupSuitOverlays(), 0);
-                                }}
-                                className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
-                              >
-                                Reset Suit
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setShowSuitInTouchup((v) => !v)}
-                              className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-white border border-slate-200 text-slate-700 hover:border-[#F97316] flex items-center gap-1 cursor-pointer"
-                            >
-                              {showSuitInTouchup ? <Eye className="w-3 h-3 text-[#F97316]" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
-                              {showSuitInTouchup ? 'Suit On' : 'Suit Off'}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-200/70 rounded-md">
-                          <button
-                            type="button"
-                            onClick={() => setTouchupTarget('photo')}
-                            className={`py-1 px-2 text-[11px] font-semibold rounded transition-all cursor-pointer ${
-                              touchupTarget === 'photo'
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            Photo / Neck
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTouchupTarget('suit');
-                              setShowSuitInTouchup(true);
-                              if (touchupTool !== 'erase' && touchupTool !== 'restore') {
-                                setTouchupTool('erase');
-                                setBrushMode('erase');
-                              }
-                            }}
-                            className={`py-1 px-2 text-[11px] font-semibold rounded transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                              touchupTarget === 'suit'
-                                ? 'bg-white text-[#EA580C] shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            <Shirt className="w-3 h-3" /> Suit Layer
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-slate-600">Tools</span>
-                        <span className="font-bold text-[#EA580C]">
-                          {touchupTool === 'erase' && 'Erase'}
-                          {touchupTool === 'restore' && 'Restore'}
-                          {touchupTool === 'magic-erase' && 'Magic Erase'}
-                          {touchupTool === 'smooth' && 'Edge Smooth'}
-                          {touchupTool === 'dehalo' && 'Edge Clean'}
-                          {touchupTool === 'retouch' && 'Skin Smooth'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-6 gap-1.5">
-                        {(
-                          [
-                            { id: 'erase', label: 'Erase', icon: Eraser, desc: 'Erase background or stray cloth edges', suitSupported: true },
-                            { id: 'restore', label: 'Restore', icon: Paintbrush, desc: 'Paint back original photo details', suitSupported: true },
-                            { id: 'magic-erase', label: 'Magic Erase', icon: Wand2, desc: 'Tap matching background area to erase', suitSupported: false },
-                            { id: 'smooth', label: 'Edge Smooth', icon: Droplets, desc: 'Soften rough shoulder or hair edges', suitSupported: false },
-                            { id: 'dehalo', label: 'Edge Clean', icon: Sparkles, desc: 'Clean background colour leak on borders', suitSupported: false },
-                            { id: 'retouch', label: 'Skin Smooth', icon: Sun, desc: 'Gently smooth skin spots & glare', suitSupported: false },
-                          ] as const
-                        ).map((tool) => {
-                          const Icon = tool.icon;
-                          const isActive = touchupTool === tool.id;
-                          return (
-                            <button
-                              key={tool.id}
-                              type="button"
-                              onClick={() => {
-                                setActiveEditTool('touchup');
-                                setIsManualMode(true);
-                                setTouchupTool(tool.id);
-                                if (tool.id === 'restore') setBrushMode('restore');
-                                else if (tool.id === 'erase') setBrushMode('erase');
-                                if (!tool.suitSupported && touchupTarget === 'suit') {
-                                  setTouchupTarget('photo');
-                                }
-                              }}
-                              className={`h-9 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                                isActive
-                                  ? 'bg-orange-50 border-[#F97316] text-[#EA580C] shadow-xs'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                              }`}
-                              title={`${tool.label} — ${tool.desc}`}
-                              aria-label={tool.label}
-                              aria-pressed={isActive}
-                            >
-                              <Icon className="w-4 h-4" />
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-[10px] text-slate-500 leading-snug">
-                        {touchupTool === 'erase' && (touchupTarget === 'suit' ? 'Brush over suit collar/edges so hair or beard stays visible.' : 'Brush to erase unwanted background or stray shoulder edges.')}
-                        {touchupTool === 'restore' && (touchupTarget === 'suit' ? 'Brush to bring back erased parts of the formal suit.' : 'Brush to bring back missing hair, ears, or original shirt areas.')}
-                        {touchupTool === 'magic-erase' && 'Tap any leftover background spot to erase matching colour.'}
-                        {touchupTool === 'smooth' && 'Brush along jagged hair or shoulder edges to smooth them.'}
-                        {touchupTool === 'dehalo' && 'Brush over white/colour fringe along hair and shirt borders.'}
-                        {touchupTool === 'retouch' && 'Brush gently over skin spots or shine while preserving detail.'}
-                      </p>
-                    </div>
-
-                    {touchupTool === 'magic-erase' ? (
-                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                        <div className="flex justify-between text-[11px] font-semibold text-slate-700">
-                          <span>Colour Tolerance</span>
-                          <span className="text-[#EA580C] tabular-nums">{magicTolerance}</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="5"
-                          max="75"
-                          value={magicTolerance}
-                          onChange={(e) => setMagicTolerance(Number(e.target.value))}
-                          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                        />
-                        <div className="grid grid-cols-3 gap-1">
-                          {[
-                            { label: 'Gentle (15)', val: 15 },
-                            { label: 'Normal (28)', val: 28 },
-                            { label: 'Wide (48)', val: 48 },
-                          ].map((p) => (
-                            <button
-                              key={p.val}
-                              type="button"
-                              onClick={() => setMagicTolerance(p.val)}
-                              className={`py-1 px-1 text-[10px] font-semibold rounded-md border transition-all cursor-pointer ${
-                                magicTolerance === p.val
-                                  ? 'bg-[#F97316] text-white border-[#F97316]'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                              }`}
-                            >
-                              {p.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 pt-1 border-t border-slate-100">
-                        {(touchupTool === 'erase' || touchupTool === 'restore') && touchupTarget === 'photo' && (
-                          <div>
-                            <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                              <span>Brush Softness (Feather)</span>
-                              <span className="text-[#EA580C] tabular-nums">{brushSoftness}%</span>
-                            </div>
-                            <input
-                              type="range"
-                              min="0"
-                              max="100"
-                              value={brushSoftness}
-                              onChange={(e) => setBrushSoftness(Number(e.target.value))}
-                              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                            />
-                          </div>
-                        )}
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-0.5">
-                            <span>{touchupTool === 'erase' || touchupTool === 'restore' ? 'Opacity' : 'Strength'}</span>
-                            <span className="text-[#EA580C] tabular-nums">{brushOpacity}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="15"
-                            max="100"
-                            value={brushOpacity}
-                            onChange={(e) => setBrushOpacity(Number(e.target.value))}
-                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
 
               {/* Preview Stage with Left Back Button and Right Next Button */}
@@ -6461,7 +6553,11 @@ export default function PassportPhotoMaker() {
                                 ? 'rgba(16, 185, 129, 0.35)'
                                 : touchupTool === 'retouch'
                                   ? 'rgba(245, 158, 11, 0.35)'
-                                  : 'rgba(239, 68, 68, 0.35)',
+                                  : touchupTool === 'acne-remove'
+                                    ? 'rgba(244, 63, 94, 0.35)'
+                                    : touchupTool === 'skin-glow'
+                                      ? 'rgba(234, 179, 8, 0.35)'
+                                      : 'rgba(239, 68, 68, 0.35)',
                     }}
                   >
                     <div className="absolute inset-0 m-auto w-1.5 h-1.5 rounded-full bg-white shadow-xs ring-1 ring-black/70" />
@@ -6480,7 +6576,22 @@ export default function PassportPhotoMaker() {
                 )
               )}
 
+              {/* Mobile & Tablet Inline Settings Window (cleanly below photo preview so preview is never covered) */}
+              {previewSettingsPanel && (
+                <div className="lg:hidden mt-2.5 pt-2.5 border-t border-slate-100">
+                  {previewSettingsPanel}
+                </div>
+              )}
+
             </main>
+
+            {/* Desktop Right-Side Settings Window (opens neatly to the right of the photo preview) */}
+            {previewSettingsPanel && (
+              <div className="hidden lg:block lg:w-[264px] xl:w-[290px] shrink-0">
+                {previewSettingsPanel}
+              </div>
+            )}
+            </div>
 
           </div>
 

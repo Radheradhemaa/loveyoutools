@@ -15,9 +15,10 @@ export default function Layout() {
   const categoryIds = categories.map(c => c.id);
   const pathSlug = location.pathname.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
   const resolvedSlug = pathSlug.startsWith('tool/') ? pathSlug.slice(5) : pathSlug;
-  const isCategoryPath = categoryIds.includes(pathSlug);
+  const categorySlug = pathSlug.endsWith('-tools') ? pathSlug.slice(0, -6) : pathSlug;
+  const isCategoryPath = categoryIds.includes(categorySlug);
   const currentTool = tools.find(t => t.id.toLowerCase() === (resolvedSlug === 'pdf-to-text' ? 'pdf-to-word' : resolvedSlug));
-  const activeCategory = isCategoryPath ? pathSlug : currentTool ? currentTool.c : (searchParams.get('c') || 'all');
+  const activeCategory = isCategoryPath ? categorySlug : currentTool ? currentTool.c : (searchParams.get('c') || 'all');
   const { isFocusMode } = useFocusMode();
   const isStaticPage = ['about', 'contact', 'privacy', 'terms', 'disclaimer', 'blog'].includes(pathSlug) || pathSlug.startsWith('blog/');
   const isStandaloneToolView = resolvedSlug === 'passport-photo-maker';

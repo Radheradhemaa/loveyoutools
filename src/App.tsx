@@ -71,6 +71,13 @@ export default function App() {
                     element={<Home categoryProp={cat.id} />}
                   />
                 ))}
+                {categories.map((cat) => (
+                  <Route
+                    key={`${cat.id}-tools`}
+                    path={`${cat.id}-tools`}
+                    element={<Home categoryProp={cat.id} />}
+                  />
+                ))}
                 <Route path="about" element={<About />} />
                 <Route path="contact" element={<Contact />} />
                 <Route path="privacy" element={<Privacy />} />

@@ -89,7 +89,7 @@ export function renderAlignedCanvas(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  if (Math.abs(angleDeg) < 0.25) {
+  if (Math.abs(angleDeg) < 0.15) {
     ctx.drawImage(source, 0, 0, w, h);
     return canvas;
   }
@@ -151,6 +151,173 @@ export function renderAlignedCanvas(
   return canvas;
 }
 
+export interface DetectedFaceLandmarks {
+  boxNorm: { minX: number; maxX: number; topY: number; botY: number };
+  eyeLeftNorm: { x: number; y: number } | null;
+  eyeRightNorm: { x: number; y: number } | null;
+  eyeMidNorm: { x: number; y: number } | null;
+  noseNorm: { x: number; y: number } | null;
+  mouthNorm: { x: number; y: number } | null;
+  eyeTiltFixDeg: number | null;
+}
+
+/**
+ * Two-pass MediaPipe FaceDetector helper: runs pass 1 on 512px preview, then zooms into the
+ * padded face ROI when the face is small so eye/nose/mouth keypoints reach sub-degree precision.
+ */
+export async function detectFaceBoxAndKeypoints(
+  source: HTMLImageElement | HTMLCanvasElement
+): Promise<DetectedFaceLandmarks | null> {
+  const natW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const natH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  if (natW < 16 || natH < 16) return null;
+
+  const detector = await Promise.race([
+    ensureFaceDetector(),
+    new Promise<null>((r) => setTimeout(() => r(null), 4500)),
+  ]);
+  if (!detector) return null;
+
+  const detScale = Math.min(1, 512 / Math.max(natW, natH));
+  const dw = Math.max(16, Math.round(natW * detScale));
+  const dh = Math.max(16, Math.round(natH * detScale));
+  const detCanvas = document.createElement("canvas");
+  detCanvas.width = dw;
+  detCanvas.height = dh;
+  const dCtx = detCanvas.getContext("2d", { willReadFrequently: true });
+  if (!dCtx) return null;
+  dCtx.drawImage(source, 0, 0, dw, dh);
+
+  let fdResult;
+  try {
+    fdResult = detector.detect(detCanvas);
+  } catch {
+    return null;
+  }
+
+  if (!fdResult?.detections || fdResult.detections.length === 0) return null;
+
+  let bestDet = fdResult.detections[0];
+  let bestArea = 0;
+  for (const det of fdResult.detections) {
+    const bb = det.boundingBox;
+    if (bb) {
+      const area = bb.width * bb.height;
+      if (area > bestArea) {
+        bestArea = area;
+        bestDet = det;
+      }
+    }
+  }
+  if (!bestDet.boundingBox) return null;
+
+  const bb = bestDet.boundingBox;
+  let boxNorm = {
+    minX: Math.max(0, bb.originX / dw),
+    maxX: Math.min(1, (bb.originX + bb.width) / dw),
+    topY: Math.max(0, bb.originY / dh),
+    botY: Math.min(1, (bb.originY + bb.height) / dh),
+  };
+
+  let bestKps = bestDet.keypoints ? bestDet.keypoints.map((k) => ({ x: k.x, y: k.y })) : [];
+
+  // Second zoomed-in pass around face ROI when face occupies <62% of preview height
+  const faceW = (boxNorm.maxX - boxNorm.minX) * natW;
+  const faceH = (boxNorm.botY - boxNorm.topY) * natH;
+  if (bb.height < dh * 0.62 && faceW >= 24 && faceH >= 24) {
+    const padX = faceW * 0.45;
+    const padY = faceH * 0.45;
+    const sx = Math.max(0, Math.floor(boxNorm.minX * natW - padX));
+    const sy = Math.max(0, Math.floor(boxNorm.topY * natH - padY));
+    const sw = Math.min(natW - sx, Math.ceil(faceW + padX * 2));
+    const sh = Math.min(natH - sy, Math.ceil(faceH + padY * 2));
+
+    if (sw >= 32 && sh >= 32) {
+      const roiScale = Math.min(1, 384 / Math.max(sw, sh));
+      const rw = Math.max(32, Math.round(sw * roiScale));
+      const rh = Math.max(32, Math.round(sh * roiScale));
+      const roiCanvas = document.createElement("canvas");
+      roiCanvas.width = rw;
+      roiCanvas.height = rh;
+      const rCtx = roiCanvas.getContext("2d", { willReadFrequently: true });
+      if (rCtx) {
+        rCtx.drawImage(source, sx, sy, sw, sh, 0, 0, rw, rh);
+        try {
+          const roiRes = detector.detect(roiCanvas);
+          if (roiRes?.detections && roiRes.detections.length > 0) {
+            let rBest = roiRes.detections[0];
+            let rArea = 0;
+            for (const d of roiRes.detections) {
+              if (d.boundingBox) {
+                const a = d.boundingBox.width * d.boundingBox.height;
+                if (a > rArea) {
+                  rArea = a;
+                  rBest = d;
+                }
+              }
+            }
+            if (rBest.boundingBox && rBest.keypoints && rBest.keypoints.length >= 2) {
+              const rb = rBest.boundingBox;
+              boxNorm = {
+                minX: Math.max(0, (sx + (rb.originX / rw) * sw) / natW),
+                maxX: Math.min(1, (sx + ((rb.originX + rb.width) / rw) * sw) / natW),
+                topY: Math.max(0, (sy + (rb.originY / rh) * sh) / natH),
+                botY: Math.min(1, (sy + ((rb.originY + rb.height) / rh) * sh) / natH),
+              };
+              bestKps = rBest.keypoints.map((k) => ({
+                x: (sx + k.x * sw) / natW,
+                y: (sy + k.y * sh) / natH,
+              }));
+            }
+          }
+        } catch {
+          // Keep pass-1 keypoints
+        }
+      }
+    }
+  }
+
+  let eyeLeftNorm: { x: number; y: number } | null = null;
+  let eyeRightNorm: { x: number; y: number } | null = null;
+  let eyeMidNorm: { x: number; y: number } | null = null;
+  let eyeTiltFixDeg: number | null = null;
+
+  if (bestKps.length >= 2) {
+    const k0 = bestKps[0];
+    const k1 = bestKps[1];
+    const leftK = k0.x <= k1.x ? k0 : k1;
+    const rightK = k0.x <= k1.x ? k1 : k0;
+    const dxPx = (rightK.x - leftK.x) * natW;
+    const dyPx = (rightK.y - leftK.y) * natH;
+    if (dxPx >= natW * 0.025) {
+      eyeLeftNorm = leftK;
+      eyeRightNorm = rightK;
+      eyeMidNorm = {
+        x: (leftK.x + rightK.x) * 0.5,
+        y: (leftK.y + rightK.y) * 0.5,
+      };
+      const rawTilt = (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
+      const fixDeg = -rawTilt;
+      if (Math.abs(fixDeg) <= 22) {
+        eyeTiltFixDeg = Math.round(fixDeg * 10) / 10;
+      }
+    }
+  }
+
+  const noseNorm = bestKps.length >= 3 ? bestKps[2] : null;
+  const mouthNorm = bestKps.length >= 4 ? bestKps[3] : null;
+
+  return {
+    boxNorm,
+    eyeLeftNorm,
+    eyeRightNorm,
+    eyeMidNorm,
+    noseNorm,
+    mouthNorm,
+    eyeTiltFixDeg,
+  };
+}
+
 function estimateFallbackYCbCrFace(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -208,7 +375,7 @@ function estimateFallbackYCbCrFace(
   }
   const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
   const rawDeg = (rad * 180) / Math.PI;
-  const angleDeg = Math.abs(rawDeg) >= 2.0 && Math.abs(rawDeg) <= 18 ? Math.round(rawDeg * 2) / 2 : 0;
+  const angleDeg = Math.abs(rawDeg) >= 1.5 && Math.abs(rawDeg) <= 18 ? Math.round(rawDeg * 10) / 10 : 0;
 
   return { minX, maxX, topY, botY, angleDeg };
 }
@@ -247,8 +414,9 @@ function clampAspectCropPx(
 
 /**
  * 100% client-side Auto Align & Crop for passport & portrait photos.
- * Uses MediaPipe FaceDetector eye keypoints + existing MediaPipe Selfie Multiclass masks
- * (with YCbCr skin/moment fallback) to compute exact horizontal eye-level tilt angle and passport framing.
+ * Uses two-pass MediaPipe FaceDetector eye/nose/mouth keypoints + MediaPipe Selfie Multiclass masks
+ * (with YCbCr skin/moment fallback) to compute exact 0.1-degree horizontal eye-level alignment
+ * and biometric passport framing.
  */
 export async function detectAutoAlignAndCrop(
   source: HTMLImageElement | HTMLCanvasElement,
@@ -293,78 +461,35 @@ export async function detectAutoAlignAndCrop(
   if (!dCtx) return fallbackResult();
   dCtx.drawImage(source, 0, 0, dw, dh);
 
-  const mpPromise = segmentHumanPartsForAlign(detCanvas);
-  const fdPromise = (async () => {
-    const detector = await Promise.race([
-      ensureFaceDetector(),
-      new Promise<null>((r) => setTimeout(() => r(null), 4500)),
-    ]);
-    if (!detector) return null;
-    try {
-      return detector.detect(detCanvas);
-    } catch {
-      return null;
-    }
-  })();
-
-  const [mpMasks, fdResult] = await Promise.all([mpPromise, fdPromise]);
+  const [mpMasks, fdLandmarks] = await Promise.all([
+    segmentHumanPartsForAlign(detCanvas),
+    detectFaceBoxAndKeypoints(source),
+  ]);
 
   let angleDeg = 0;
   let eyesDetected = false;
   let eyeMidNorm: { x: number; y: number } | null = null;
+  let noseNorm: { x: number; y: number } | null = null;
+  let mouthNorm: { x: number; y: number } | null = null;
   let fdBoxNorm: { minX: number; maxX: number; topY: number; botY: number } | null = null;
 
-  // 1. Sub-degree eye-line alignment from BlazeFace keypoints
-  if (fdResult?.detections && fdResult.detections.length > 0) {
-    // Pick largest face detection
-    let bestDet = fdResult.detections[0];
-    let bestArea = 0;
-    for (const det of fdResult.detections) {
-      const bb = det.boundingBox;
-      if (bb) {
-        const area = bb.width * bb.height;
-        if (area > bestArea) {
-          bestArea = area;
-          bestDet = det;
-        }
-      }
-    }
-
-    if (bestDet.boundingBox) {
-      const bb = bestDet.boundingBox;
-      fdBoxNorm = {
-        minX: bb.originX / dw,
-        maxX: (bb.originX + bb.width) / dw,
-        topY: bb.originY / dh,
-        botY: (bb.originY + bb.height) / dh,
-      };
-    }
-
-    const kps = bestDet.keypoints;
-    if (kps && kps.length >= 2) {
-      const k0 = kps[0];
-      const k1 = kps[1];
-      const leftK = k0.x <= k1.x ? k0 : k1;
-      const rightK = k0.x <= k1.x ? k1 : k0;
-      const dxPx = (rightK.x - leftK.x) * natW;
-      const dyPx = (rightK.y - leftK.y) * natH;
-      if (dxPx >= natW * 0.03) {
-        eyesDetected = true;
-        eyeMidNorm = {
-          x: (leftK.x + rightK.x) * 0.5,
-          y: (leftK.y + rightK.y) * 0.5,
-        };
-        const rawTilt = (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
-        const fixDeg = -rawTilt;
-        if (Math.abs(fixDeg) >= 0.5 && Math.abs(fixDeg) <= 22) {
-          angleDeg = Math.round(fixDeg * 2) / 2;
-        }
+  // 1. Sub-degree eye-line alignment from two-pass BlazeFace keypoints
+  if (fdLandmarks) {
+    fdBoxNorm = fdLandmarks.boxNorm;
+    eyeMidNorm = fdLandmarks.eyeMidNorm;
+    noseNorm = fdLandmarks.noseNorm;
+    mouthNorm = fdLandmarks.mouthNorm;
+    if (eyeMidNorm && fdLandmarks.eyeTiltFixDeg !== null) {
+      eyesDetected = true;
+      if (Math.abs(fdLandmarks.eyeTiltFixDeg) >= 0.2) {
+        angleDeg = fdLandmarks.eyeTiltFixDeg;
       }
     }
   }
 
   // 2. Semantic face/hair/shoulder bounds from MediaPipe Selfie Multiclass
   let hairTopNorm: number | null = null;
+  let hairTopXNorm: number | null = null;
   let faceCenterXNorm: number | null = null;
   let faceTopNorm: number | null = null;
   let faceBotNorm: number | null = null;
@@ -423,8 +548,8 @@ export async function detectAutoAlignAndCrop(
       }
       const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
       const rawDeg = (rad * 180) / Math.PI;
-      if (Math.abs(rawDeg) >= 1.8 && Math.abs(rawDeg) <= 18) {
-        mpFaceAngleDeg = Math.round(rawDeg * 2) / 2;
+      if (Math.abs(rawDeg) >= 1.2 && Math.abs(rawDeg) <= 20) {
+        mpFaceAngleDeg = Math.round(rawDeg * 10) / 10;
       }
 
       // Hair crown top: scan upward from faceTop stopping if there's a vertical gap with no hair
@@ -432,19 +557,24 @@ export async function detectAutoAlignAndCrop(
       const hScanL = Math.max(0, Math.floor(fMinX - (fMaxX - fMinX) * 0.30));
       const hScanR = Math.min(mw - 1, Math.ceil(fMaxX + (fMaxX - fMinX) * 0.30));
       let hTop = fTop;
+      let hTopXSum = (fMinX + fMaxX) * 0.5;
+      let hTopXCnt = 1;
       let gapRows = 0;
       const maxGapRows = Math.max(3, Math.round(mh * 0.025));
       for (let y = Math.min(mh - 1, fTop + Math.round((fBot - fTop) * 0.15)); y >= 0; y--) {
         const row = y * mw;
-        let hasHairRow = false;
+        let rowSumX = 0;
+        let rowCnt = 0;
         for (let x = hScanL; x <= hScanR; x++) {
           if (hArr[row + x] >= 0.30) {
-            hasHairRow = true;
-            break;
+            rowSumX += x;
+            rowCnt++;
           }
         }
-        if (hasHairRow) {
+        if (rowCnt > 0) {
           hTop = y;
+          hTopXSum = rowSumX;
+          hTopXCnt = rowCnt;
           gapRows = 0;
         } else if (y < fTop) {
           gapRows++;
@@ -453,6 +583,7 @@ export async function detectAutoAlignAndCrop(
       }
       if (hTop < fBot) {
         hairTopNorm = hTop / mh;
+        hairTopXNorm = (hTopXSum / hTopXCnt) / mw;
       }
 
       // Shoulder width envelope just below chin
@@ -494,14 +625,36 @@ export async function detectAutoAlignAndCrop(
   const useTop = faceTopNorm ?? fdBoxNorm?.topY ?? 0.2;
   const useBot = faceBotNorm ?? fdBoxNorm?.botY ?? 0.6;
   const rawFaceH = Math.max(0.08, useBot - useTop);
-  const rawHeadTop = hairTopNorm !== null ? Math.min(hairTopNorm, useTop) : Math.max(0, useTop - rawFaceH * 0.28);
-  const rawChinBot = fdBoxNorm ? Math.max(useBot, fdBoxNorm.botY) : useBot;
+
+  // Guard crown height for bald/short-haired subjects where hair mask stops near forehead
+  const anatomicalCrown =
+    eyeMidNorm && mouthNorm && mouthNorm.y > eyeMidNorm.y
+      ? Math.max(0, eyeMidNorm.y - 1.32 * (mouthNorm.y - eyeMidNorm.y))
+      : Math.max(0, useTop - rawFaceH * 0.24);
+  const rawHeadTop =
+    hairTopNorm !== null && hairTopNorm < useTop - rawFaceH * 0.04
+      ? Math.min(hairTopNorm, useTop)
+      : Math.min(hairTopNorm ?? useTop, anatomicalCrown);
+
+  const anatomicalChin =
+    eyeMidNorm && mouthNorm && mouthNorm.y > eyeMidNorm.y
+      ? Math.min(0.98, mouthNorm.y + 0.68 * (mouthNorm.y - eyeMidNorm.y))
+      : useBot;
+  const rawChinBot = Math.max(
+    useBot,
+    fdBoxNorm ? fdBoxNorm.botY : 0,
+    Math.min(anatomicalChin, useBot + rawFaceH * 0.16)
+  );
+
+  // Center strictly along the eye-nose-mouth facial midline so side hair never pulls center off-axis
   const rawCenterX =
-    eyeMidNorm && faceCenterXNorm !== null
-      ? eyeMidNorm.x * 0.65 + faceCenterXNorm * 0.35
-      : eyeMidNorm
-        ? eyeMidNorm.x
-        : faceCenterXNorm ?? (useLeft + useRight) * 0.5;
+    eyeMidNorm && noseNorm && mouthNorm
+      ? eyeMidNorm.x * 0.55 + noseNorm.x * 0.28 + mouthNorm.x * 0.17
+      : eyeMidNorm && noseNorm
+        ? eyeMidNorm.x * 0.68 + noseNorm.x * 0.32
+        : eyeMidNorm
+          ? eyeMidNorm.x
+          : faceCenterXNorm ?? (useLeft + useRight) * 0.5;
   const rawEyeY = eyeMidNorm ? eyeMidNorm.y : useTop + rawFaceH * 0.36;
 
   // Map landmark points into the aligned (rotated by angleDeg around center) coordinate frame
@@ -517,26 +670,27 @@ export async function detectAutoAlignAndCrop(
     };
   };
 
-  const pHeadTop = mapPt(rawCenterX, rawHeadTop);
+  const crownAnchorX = hairTopXNorm ?? rawCenterX;
+  const pHeadTop = mapPt(crownAnchorX, rawHeadTop);
   const pChin = mapPt(rawCenterX, rawChinBot);
   const pCenter = mapPt(rawCenterX, rawEyeY);
 
   const headHeightPx = Math.max(
     natH * 0.14,
-    Math.hypot(pChin.x - pHeadTop.x, pChin.y - pHeadTop.y),
+    Math.abs(pChin.y - pHeadTop.y),
     (pChin.y - pCenter.y) * 1.85
   );
 
-  // Passport standard framing: head occupies ~55% of frame height with ~10.5% headroom above hair crown
-  let desiredH = headHeightPx / 0.55;
+  // Biometric passport standard framing: head ~57% of frame height, ~10% headroom above hair crown
+  let desiredH = headHeightPx / 0.57;
   const aspect = targetAspect && targetAspect > 0 ? targetAspect : natW / natH;
   let desiredW = desiredH * aspect;
 
-  // Ensure both shoulders fit comfortably when shoulder width is visible without over-zooming out
+  // Gentle guard for ultra-narrow crops without zooming out the head
   if (shLeftNorm !== null && shRightNorm !== null) {
     const shWidthPx = (shRightNorm - shLeftNorm) * natW;
-    if (shWidthPx > desiredW * 0.90 && shWidthPx <= natW * 0.95) {
-      const expandedW = Math.min(natW, desiredW * 1.28, shWidthPx * 1.06);
+    if (shWidthPx > desiredW * 0.94 && shWidthPx <= natW * 0.95) {
+      const expandedW = Math.min(natW, desiredW * 1.08, shWidthPx * 1.02);
       const expandedH = expandedW / aspect;
       if (expandedH <= natH) {
         desiredW = expandedW;
@@ -545,7 +699,7 @@ export async function detectAutoAlignAndCrop(
     }
   }
 
-  const desiredTop = pHeadTop.y - desiredH * 0.105;
+  const desiredTop = pHeadTop.y - desiredH * 0.10;
   const pxCrop = clampAspectCropPx(pCenter.x, desiredTop, desiredW, desiredH, natW, natH, aspect);
 
   const cropPercent: CropType = {
@@ -557,7 +711,7 @@ export async function detectAutoAlignAndCrop(
   };
 
   const label =
-    Math.abs(angleDeg) >= 0.5
+    Math.abs(angleDeg) >= 0.2
       ? `Aligned ${angleDeg > 0 ? "+" : ""}${angleDeg.toFixed(1)}° & Framed`
       : "Face Centered & Framed";
 
@@ -565,7 +719,7 @@ export async function detectAutoAlignAndCrop(
     angleDeg,
     cropPercent,
     eyesDetected,
-    confidence: eyesDetected ? 0.96 : mpMasks ? 0.85 : 0.65,
+    confidence: eyesDetected ? 0.97 : mpMasks ? 0.86 : 0.65,
     label,
   };
 }
