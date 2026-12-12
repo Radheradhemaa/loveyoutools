@@ -213,7 +213,7 @@ export function LoveyoutoolsHeader({
           >
             <svg
               viewBox="0 0 40 32"
-              className="w-7 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className="w-6 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
               aria-hidden="true"
@@ -226,7 +226,7 @@ export function LoveyoutoolsHeader({
               />
               <circle cx="20" cy="17.5" r="5.2" stroke="#F97316" strokeWidth="2.8" />
             </svg>
-            <span className="text-[17px] sm:text-[19px] font-extrabold tracking-[-0.03em] leading-none">
+            <span className="text-[15px] sm:text-[17px] font-extrabold tracking-[-0.03em] leading-none">
               <span className="text-[#0F172A]">Loveyou</span>
               <span className="text-[#F97316]">tools</span>
             </span>

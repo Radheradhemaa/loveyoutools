@@ -24,7 +24,7 @@ let passportPreloadPromise: Promise<void> | null = null;
 
 /**
  * Lightweight pre-warm specifically for Passport Photo Maker:
- * pings the backend health endpoint (which warms MODNet & RMBG-1.4 on the server),
+ * pings the backend warmup endpoint (pre-warming MODNet in memory on the server),
  * warms local MediaPipe multiclass segmentation, and warms BlazeFace eye alignment.
  */
 export function preloadPassportSegmentation(): Promise<void> {
@@ -136,23 +136,52 @@ async function decodeMaskBlobToRawMatte(blob: Blob): Promise<RawMatteResult> {
   }
 }
 
-async function requestServerMask(
+async function requestServerMaskRaw(
   endpoint: "/api/remove-bg/modnet" | "/api/remove-bg/rmbg",
-  imagePngBase64: string,
+  rgbaPixels: Uint8ClampedArray,
+  width: number,
+  height: number,
   timeoutMs: number
 ): Promise<RawMatteResult | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const payload = new Uint8Array(
+      rgbaPixels.buffer,
+      rgbaPixels.byteOffset,
+      rgbaPixels.byteLength
+    );
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imagePngBase64 }),
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Width": String(width),
+        "X-Height": String(height),
+      },
+      body: payload,
       signal: controller.signal,
     });
     if (!res.ok) return null;
-    const blob = await res.blob();
-    return await decodeMaskBlobToRawMatte(blob);
+
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("image/png")) {
+      const blob = await res.blob();
+      return await decodeMaskBlobToRawMatte(blob);
+    }
+
+    const mw = Number(res.headers.get("x-mask-width"));
+    const mh = Number(res.headers.get("x-mask-height"));
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (!Number.isInteger(mw) || !Number.isInteger(mh) || mw <= 0 || mh <= 0 || bytes.length < mw * mh) {
+      return null;
+    }
+    const data = new Float32Array(mw * mh);
+    const inv255 = 1 / 255;
+    for (let i = 0; i < data.length; i++) {
+      data[i] = bytes[i] * inv255;
+    }
+    return { width: mw, height: mh, data };
   } catch {
     return null;
   } finally {
@@ -168,6 +197,69 @@ function cacheBounded<V>(map: Map<string, V>, key: string, val: V): void {
     if (oldest !== undefined) map.delete(oldest);
     else break;
   }
+}
+
+async function encodeRgbaToPngBlob(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  backgroundColor?: string
+): Promise<Blob> {
+  const hasSolidBg = Boolean(backgroundColor && backgroundColor !== "transparent");
+
+  if (typeof OffscreenCanvas !== "undefined") {
+    try {
+      const oc = new OffscreenCanvas(w, h);
+      const octx = oc.getContext("2d");
+      if (octx && typeof oc.convertToBlob === "function") {
+        const imgData = new ImageData(new Uint8ClampedArray(rgba), w, h);
+        octx.putImageData(imgData, 0, 0);
+        if (hasSolidBg) {
+          const bgOc = new OffscreenCanvas(w, h);
+          const bgCtx = bgOc.getContext("2d");
+          if (bgCtx && typeof bgOc.convertToBlob === "function") {
+            bgCtx.fillStyle = backgroundColor!;
+            bgCtx.fillRect(0, 0, w, h);
+            bgCtx.drawImage(oc, 0, 0);
+            return await bgOc.convertToBlob({ type: "image/png" });
+          }
+        }
+        return await oc.convertToBlob({ type: "image/png" });
+      }
+    } catch {
+      // Fallback to standard HTMLCanvas
+    }
+  }
+
+  const fullCanvas = document.createElement("canvas");
+  fullCanvas.width = w;
+  fullCanvas.height = h;
+  const fullCtx = fullCanvas.getContext("2d", { willReadFrequently: true });
+  if (!fullCtx) throw new Error("Canvas context unavailable.");
+  const fullImageData = fullCtx.createImageData(w, h);
+  fullImageData.data.set(rgba);
+  fullCtx.putImageData(fullImageData, 0, 0);
+
+  let outCanvas = fullCanvas;
+  if (hasSolidBg) {
+    const bgCanvas = document.createElement("canvas");
+    bgCanvas.width = w;
+    bgCanvas.height = h;
+    const bgCtx = bgCanvas.getContext("2d");
+    if (bgCtx) {
+      bgCtx.fillStyle = backgroundColor!;
+      bgCtx.fillRect(0, 0, w, h);
+      bgCtx.drawImage(fullCanvas, 0, 0);
+      outCanvas = bgCanvas;
+    }
+  }
+
+  return new Promise<Blob>((resolve, reject) => {
+    outCanvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Failed to encode PNG output."))),
+      "image/png"
+    );
+  });
 }
 
 async function renderMatteBlob(
@@ -187,13 +279,7 @@ async function renderMatteBlob(
     backgroundColor?: string;
   }
 ): Promise<Blob> {
-  const fullCanvas = document.createElement("canvas");
-  fullCanvas.width = w;
-  fullCanvas.height = h;
-  const fullCtx = fullCanvas.getContext("2d", { willReadFrequently: true });
-  if (!fullCtx) throw new Error("Canvas context unavailable.");
-  const fullImageData = fullCtx.createImageData(w, h);
-  fullImageData.data.set(fullPixelsBase);
+  const fullPixels = new Uint8ClampedArray(fullPixelsBase);
 
   processMattePipeline({
     w,
@@ -201,7 +287,7 @@ async function renderMatteBlob(
     workW,
     workH,
     workPixels,
-    fullPixels: fullImageData.data,
+    fullPixels,
     rmbgRes: bundle.rmbgRes,
     modnetRes: bundle.modnetRes,
     mpRes: bundle.mpRes,
@@ -212,28 +298,7 @@ async function renderMatteBlob(
     decontaminateHalos: options.decontaminateHalos,
   });
 
-  fullCtx.putImageData(fullImageData, 0, 0);
-
-  let outCanvas = fullCanvas;
-  if (options.backgroundColor && options.backgroundColor !== "transparent") {
-    const bgCanvas = document.createElement("canvas");
-    bgCanvas.width = w;
-    bgCanvas.height = h;
-    const bgCtx = bgCanvas.getContext("2d");
-    if (bgCtx) {
-      bgCtx.fillStyle = options.backgroundColor;
-      bgCtx.fillRect(0, 0, w, h);
-      bgCtx.drawImage(fullCanvas, 0, 0);
-      outCanvas = bgCanvas;
-    }
-  }
-
-  return new Promise<Blob>((resolve, reject) => {
-    outCanvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Failed to encode PNG output."))),
-      "image/png"
-    );
-  });
+  return await encodeRgbaToPngBlob(fullPixels, w, h, options.backgroundColor);
 }
 
 export interface PassportBgRemovalExtras {
@@ -241,10 +306,10 @@ export interface PassportBgRemovalExtras {
 }
 
 /**
- * Sub-second background remover for Passport Photo Maker:
- * fires server MODNet, server RMBG-1.4, and local MediaPipe concurrently.
- * Delivers an instant high-precision cutout (<1s) using MODNet + MediaPipe (or all 3 if RMBG finishes within budget)
- * and silently upgrades & caches the full 3-model RMBG-1.4 refinement when it completes.
+ * Ultra-fast background remover for Passport Photo Maker (~0.3s - 1.2s):
+ * sends zero-overhead raw RGBA bytes to the pre-warmed MODNet server model concurrently
+ * with local MediaPipe multiclass segmentation, preserving glasses, cheek edges, and
+ * same-color shoulders without heavy RMBG CPU contention.
  */
 export async function removePassportBackground(
   imageInput: string | File | Blob | HTMLCanvasElement,
@@ -252,7 +317,7 @@ export async function removePassportBackground(
   _forceWhiteBackground = false,
   _highPrecisionBoundary = false,
   options: BgRemovalOptions = {},
-  extras: PassportBgRemovalExtras = {}
+  _extras: PassportBgRemovalExtras = {}
 ): Promise<Blob> {
   const {
     isolateMainSubject = true,
@@ -277,7 +342,7 @@ export async function removePassportBackground(
     fullCtx.drawImage(element, 0, 0, w, h);
     const fullPixelsBase = new Uint8ClampedArray(fullCtx.getImageData(0, 0, w, h).data);
 
-    const workScale = Math.min(1, 640 / Math.max(w, h));
+    const workScale = Math.min(1, 512 / Math.max(w, h));
     const workW = Math.max(1, Math.round(w * workScale));
     const workH = Math.max(1, Math.round(h * workScale));
 
@@ -291,19 +356,24 @@ export async function removePassportBackground(
     workCtx.drawImage(element, 0, 0, workW, workH);
     const workPixels = workCtx.getImageData(0, 0, workW, workH).data;
 
-    // Compact <= 448px PNG for ultra-fast API upload & server decode (MODNet runs at <=384px)
-    const apiScale = Math.min(1, 448 / Math.max(w, h));
+    // Raw RGBA at <= 352px matches MODNet's native input cap with zero PNG encode/decode latency
+    const apiScale = Math.min(1, 352 / Math.max(w, h));
     const apiW = Math.max(1, Math.round(w * apiScale));
     const apiH = Math.max(1, Math.round(h * apiScale));
-    const apiCanvas = document.createElement("canvas");
-    apiCanvas.width = apiW;
-    apiCanvas.height = apiH;
-    const apiCtx = apiCanvas.getContext("2d");
-    if (!apiCtx) throw new Error("API canvas context unavailable.");
-    apiCtx.imageSmoothingEnabled = true;
-    apiCtx.imageSmoothingQuality = "high";
-    apiCtx.drawImage(element, 0, 0, apiW, apiH);
-    const pngBase64 = apiCanvas.toDataURL("image/png");
+    let apiPixels: Uint8ClampedArray;
+    if (apiW === workW && apiH === workH) {
+      apiPixels = workPixels;
+    } else {
+      const apiCanvas = document.createElement("canvas");
+      apiCanvas.width = apiW;
+      apiCanvas.height = apiH;
+      const apiCtx = apiCanvas.getContext("2d", { willReadFrequently: true });
+      if (!apiCtx) throw new Error("API canvas context unavailable.");
+      apiCtx.imageSmoothingEnabled = true;
+      apiCtx.imageSmoothingQuality = "high";
+      apiCtx.drawImage(workCanvas, 0, 0, apiW, apiH);
+      apiPixels = apiCtx.getImageData(0, 0, apiW, apiH).data;
+    }
 
     const fingerprint = computeCanvasFingerprint(w, h, workW, workH, workPixels);
     const pipelineOpts = {
@@ -318,7 +388,7 @@ export async function removePassportBackground(
 
     const cachedBundle = passportModelCache.get(fingerprint);
     const cachedBlob = passportBlobCache.get(blobKey);
-    if (cachedBlob && cachedBundle?.rmbgRes) {
+    if (cachedBlob) {
       onProgress?.("Done");
       return cachedBlob;
     }
@@ -327,22 +397,26 @@ export async function removePassportBackground(
     if (!bundle) {
       onProgress?.("Removing background...");
 
-      const modnetPromise = requestServerMask("/api/remove-bg/modnet", pngBase64, 6000);
-      const rmbgPromise = requestServerMask("/api/remove-bg/rmbg", pngBase64, 25000);
+      const modnetPromise = requestServerMaskRaw(
+        "/api/remove-bg/modnet",
+        apiPixels,
+        apiW,
+        apiH,
+        6000
+      );
       const mpPromise = segmentHumanPartsForAlign(workCanvas).catch(() => null);
 
-      // Await fast MODNet + MediaPipe first (~250-400ms total)
       const [modnetRes, mpMasks] = await Promise.all([modnetPromise, mpPromise]);
 
-      // Give RMBG-1.4 a tight 320ms window so total cutout stays strictly under 1 second
-      let rmbgRes = await Promise.race([
-        rmbgPromise,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 320)),
-      ]);
-
-      // If MODNet failed, fall back to waiting on RMBG-1.4 (or full local fallback)
-      if (!modnetRes && !rmbgRes) {
-        rmbgRes = await rmbgPromise;
+      let rmbgRes: RawMatteResult | null = null;
+      if (!modnetRes) {
+        rmbgRes = await requestServerMaskRaw(
+          "/api/remove-bg/rmbg",
+          apiPixels,
+          apiW,
+          apiH,
+          15000
+        );
         if (!rmbgRes) {
           onProgress?.("Switching to local fallback...");
           return await runClientBgRemovalFallback(
@@ -370,35 +444,6 @@ export async function removePassportBackground(
 
       bundle = { rmbgRes, modnetRes, mpRes };
       cacheBounded(passportModelCache, fingerprint, bundle);
-
-      // If RMBG-1.4 is still running in the background, silently upgrade & cache when it lands
-      if (!rmbgRes) {
-        void rmbgPromise.then(async (lateRmbg) => {
-          if (!lateRmbg) return;
-          const upgradedBundle: CachedPassportBundle = {
-            rmbgRes: lateRmbg,
-            modnetRes,
-            mpRes,
-          };
-          cacheBounded(passportModelCache, fingerprint, upgradedBundle);
-          try {
-            const upgradedBlob = await renderMatteBlob(
-              w,
-              h,
-              workW,
-              workH,
-              workPixels,
-              fullPixelsBase,
-              upgradedBundle,
-              pipelineOpts
-            );
-            cacheBounded(passportBlobCache, blobKey, upgradedBlob);
-            extras.onRefinedBlob?.(upgradedBlob);
-          } catch {
-            // Ignore non-fatal background upgrade errors
-          }
-        });
-      }
     }
 
     onProgress?.("Refining edges...");

@@ -41,6 +41,7 @@ async function startServer() {
   const app = express();
 
   app.use(express.json({ limit: "15mb" }));
+  app.use("/api/remove-bg", express.raw({ type: "application/octet-stream", limit: "15mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
@@ -57,6 +58,19 @@ async function startServer() {
 
   app.post("/api/remove-bg/modnet", async (req, res) => {
     try {
+      if (Buffer.isBuffer(req.body)) {
+        const w = Number(req.header("x-width"));
+        const h = Number(req.header("x-height"));
+        const { runModnetRawMask } = await getSegmentationModule();
+        const result = await runModnetRawMask(req.body, w, h);
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("X-Mask-Width", String(result.width));
+        res.setHeader("X-Mask-Height", String(result.height));
+        res.setHeader("Cache-Control", "no-store");
+        res.send(result.maskBytes);
+        return;
+      }
+
       const imagePngBase64 = extractValidImagePayload(req.body);
       if (!imagePngBase64) {
         res.status(400).json({ error: "Missing or invalid PNG image payload." });
@@ -73,6 +87,8 @@ async function startServer() {
       const status =
         message.includes("Empty PNG") ||
         message.includes("Invalid PNG") ||
+        message.includes("Invalid raw") ||
+        message.includes("Incomplete raw") ||
         message.includes("dimensions") ||
         message.includes("PNG")
           ? 400
@@ -84,6 +100,19 @@ async function startServer() {
 
   app.post("/api/remove-bg/rmbg", async (req, res) => {
     try {
+      if (Buffer.isBuffer(req.body)) {
+        const w = Number(req.header("x-width"));
+        const h = Number(req.header("x-height"));
+        const { runRmbgRawMask } = await getSegmentationModule();
+        const result = await runRmbgRawMask(req.body, w, h);
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("X-Mask-Width", String(result.width));
+        res.setHeader("X-Mask-Height", String(result.height));
+        res.setHeader("Cache-Control", "no-store");
+        res.send(result.maskBytes);
+        return;
+      }
+
       const imagePngBase64 = extractValidImagePayload(req.body);
       if (!imagePngBase64) {
         res.status(400).json({ error: "Missing or invalid PNG image payload." });
@@ -100,6 +129,8 @@ async function startServer() {
       const status =
         message.includes("Empty PNG") ||
         message.includes("Invalid PNG") ||
+        message.includes("Invalid raw") ||
+        message.includes("Incomplete raw") ||
         message.includes("dimensions") ||
         message.includes("PNG")
           ? 400
@@ -126,6 +157,9 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Loveyoutools server running on http://0.0.0.0:${PORT}`);
+    void getSegmentationModule()
+      .then((mod) => mod.warmupSegmentationModels())
+      .catch(() => undefined);
   });
 }
 

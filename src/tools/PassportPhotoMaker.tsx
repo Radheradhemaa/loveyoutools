@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Download, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square, CircleDot, Smile } from 'lucide-react';
+import { Download, ImageDown, Layout, Loader2, X, Scissors, Wand2, ArrowRight, ArrowLeft, Sparkles, Printer, Check, ZoomIn, ZoomOut, Maximize2, Undo, Redo, RefreshCw, Upload, FileText, Shirt, RotateCw, RotateCcw, FlipHorizontal2, Move, Eye, EyeOff, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eraser, Paintbrush, Droplets, Sun, Grid, Gauge, Square, CircleDot, Smile } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -643,6 +643,8 @@ export default function PassportPhotoMaker() {
   const [isPreviewDpiOpen, setIsPreviewDpiOpen] = useState(false);
   const [isPreviewBorderOpen, setIsPreviewBorderOpen] = useState(false);
   const [isPreviewTouchupOpen, setIsPreviewTouchupOpen] = useState(false);
+  const [sheetDownloadFormat, setSheetDownloadFormat] = useState<'jpg' | 'png'>('jpg');
+  const [isSheetDownloadMenuOpen, setIsSheetDownloadMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!showSuitHandles || !selectedSuitId || isManualMode || step !== 'edit') return;
@@ -715,6 +717,21 @@ export default function PassportPhotoMaker() {
     document.addEventListener('pointerdown', handleOutsideTouchupPopoverPointerDown, true);
     return () => document.removeEventListener('pointerdown', handleOutsideTouchupPopoverPointerDown, true);
   }, [isPreviewTouchupOpen, step]);
+
+  useEffect(() => {
+    if (!isSheetDownloadMenuOpen) return;
+    if (step === 'crop') {
+      setIsSheetDownloadMenuOpen(false);
+      return;
+    }
+    const handleOutsideSheetDownloadPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('[data-sheet-download-popover]')) return;
+      setIsSheetDownloadMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handleOutsideSheetDownloadPointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleOutsideSheetDownloadPointerDown, true);
+  }, [isSheetDownloadMenuOpen, step]);
 
   useEffect(() => {
     if (!selectedSuitId && lightingPopoverTarget === 'suit') {
@@ -2855,7 +2872,7 @@ export default function PassportPhotoMaker() {
     return out;
   };
 
-  const computePrintLayout = () => {
+  const computePrintLayout = (activePaper = paperSize) => {
     const targetPreset = selectedPreset.id === 'free' ? PRESETS[1] : selectedPreset;
     const isHorizontal = false;
     const baseW = isHorizontal ? targetPreset.height : targetPreset.width;
@@ -2952,7 +2969,7 @@ export default function PassportPhotoMaker() {
       );
     };
 
-    if (paperSize.id === 'single') {
+    if (activePaper.id === 'single') {
       return {
         isSingle: true,
         sheetWidthMm: baseW,
@@ -2976,10 +2993,10 @@ export default function PassportPhotoMaker() {
       };
     }
 
-    let sheetWidthMm = paperSize.id === 'custom' ? Math.max(10, Number(customPaper.width) || 0) : paperSize.width;
-    let sheetHeightMm = paperSize.id === 'custom' ? Math.max(10, Number(customPaper.height) || 0) : paperSize.height;
+    let sheetWidthMm = activePaper.id === 'custom' ? Math.max(10, Number(customPaper.width) || 0) : activePaper.width;
+    let sheetHeightMm = activePaper.id === 'custom' ? Math.max(10, Number(customPaper.height) || 0) : activePaper.height;
 
-    if (paperSize.id === 'a5') {
+    if (activePaper.id === 'a5') {
       // A5 = Half A4 (210 x 148 mm) -> fixed 2 rows x 6 photos (6 + 6 = 12), top-aligned
       sheetWidthMm = 210;
       sheetHeightMm = 148;
@@ -3029,7 +3046,7 @@ export default function PassportPhotoMaker() {
       };
     }
 
-    if (paperSize.id === 'custom-grid') {
+    if (activePaper.id === 'custom-grid') {
       // Anchor Custom Grid on A4 sheet (210 x 297 mm) strictly at the TOP area to avoid paper waste
       sheetWidthMm = 210;
       sheetHeightMm = 297;
@@ -3159,12 +3176,14 @@ export default function PassportPhotoMaker() {
     origPhotoHeightMm: number,
     isHorizontal: boolean,
     targetDpi: number,
-    fillWhiteBg = false
+    fillWhiteBg = false,
+    sourceElOverride?: HTMLCanvasElement | HTMLImageElement | null
   ): HTMLCanvasElement | null => {
-    if (!printImageElement) return null;
+    const srcEl = sourceElOverride || printImageElement;
+    if (!srcEl) return null;
 
-    const srcW = printImageElement.naturalWidth || printImageElement.width;
-    const srcH = printImageElement.naturalHeight || printImageElement.height;
+    const srcW = srcEl instanceof HTMLImageElement ? (srcEl.naturalWidth || srcEl.width) : srcEl.width;
+    const srcH = srcEl instanceof HTMLImageElement ? (srcEl.naturalHeight || srcEl.height) : srcEl.height;
     if (srcW <= 0 || srcH <= 0) return null;
 
     const effectiveTileDpi = Math.max(72, Math.round(targetDpi));
@@ -3173,7 +3192,7 @@ export default function PassportPhotoMaker() {
 
     // Render upright tile at exact selected DPI using stepped high-quality resampling (zero single-pass blur)
     const uprightCanvas = document.createElement('canvas');
-    drawSteppedHighQuality(printImageElement, uprightCanvas, origWPx, origHPx);
+    drawSteppedHighQuality(srcEl, uprightCanvas, origWPx, origHPx);
 
     let finalTile = uprightCanvas;
     if (fillWhiteBg) {
@@ -3278,12 +3297,9 @@ export default function PassportPhotoMaker() {
     };
   }, [step, printImageElement, currentDirectPrintKey]);
 
-  const handleDownloadSinglePhoto = () => {
-    setPrintError(null);
-
-    // Determine the freshest source canvas/image so clicking Single Photo while in Manual Touchup
+  const getLatestExportSourceElement = (): HTMLCanvasElement | HTMLImageElement | null => {
+    // Determine the freshest source canvas/image so downloading during Manual Touchup
     // or right after adjusting a suit always includes the latest touchup + suit + suit mask
-    let sourceEl: HTMLCanvasElement | HTMLImageElement | null = null;
     if (isManualMode && workCanvasRef.current && workCanvasRef.current.width > 0) {
       const work = workCanvasRef.current;
       const subj = document.createElement('canvas');
@@ -3337,14 +3353,21 @@ export default function PassportPhotoMaker() {
           cCtx.lineWidth = thickness;
           cCtx.strokeRect(thickness / 2, thickness / 2, comp.width - thickness, comp.height - thickness);
         }
-        sourceEl = comp;
+        return comp;
       }
-    } else if (compositeCanvasRef.current && compositeCanvasRef.current.width > 0) {
-      sourceEl = compositeCanvasRef.current;
-    } else if (printImageElement) {
-      sourceEl = printImageElement;
     }
+    if (compositeCanvasRef.current && compositeCanvasRef.current.width > 0) {
+      return compositeCanvasRef.current;
+    }
+    if (printImageElement) {
+      return printImageElement;
+    }
+    return null;
+  };
 
+  const handleDownloadSinglePhoto = () => {
+    setPrintError(null);
+    const sourceEl = getLatestExportSourceElement();
     if (!sourceEl) return;
 
     const exportDpi = Math.max(72, Math.round(dpi));
@@ -3378,9 +3401,10 @@ export default function PassportPhotoMaker() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const renderSheetCanvas = () => {
-    if (!finalImageSrc || !printImageElement) return null;
-    const layout = computePrintLayout();
+  const renderSheetCanvas = (activePaper = paperSize) => {
+    const sourceEl = getLatestExportSourceElement();
+    if (!sourceEl) return null;
+    const layout = computePrintLayout(activePaper);
     if (!layout.isValid) {
       setPrintError('Paper size is too small for even one photo at this preset size.');
       return null;
@@ -3410,7 +3434,8 @@ export default function PassportPhotoMaker() {
       layout.origPhotoHeightMm,
       layout.isHorizontal,
       effectiveDpi,
-      true
+      true,
+      sourceEl
     );
     if (!masterTile) return null;
 
@@ -3448,29 +3473,45 @@ export default function PassportPhotoMaker() {
     return { canvas, layout, effectiveDpi };
   };
 
-  // --- 5. Generate Print Layout (Exact selected DPI JPG with embedded physical DPI) ---
-  const handleDownload = () => {
-    if (!finalImageSrc || !printImageElement) return;
-    if (paperSize.id === 'single') {
-      handleDownloadSinglePhoto();
-      return;
-    }
-
-    const rendered = renderSheetCanvas();
+  // --- 5. Generate Print Sheet Layout (PNG or JPG with embedded physical DPI) ---
+  const handleDownloadSheet = (format: 'png' | 'jpg') => {
+    const targetPaper = paperSize.id === 'single' ? PAPER_SIZES[1] : paperSize;
+    const rendered = renderSheetCanvas(targetPaper);
     if (!rendered) return;
 
-    const dataUrl = rendered.canvas.toDataURL('image/jpeg', 1.0);
+    setSheetDownloadFormat(format);
+    setIsSheetDownloadMenuOpen(false);
+
+    const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+    const dataUrl = format === 'png'
+      ? rendered.canvas.toDataURL('image/png')
+      : rendered.canvas.toDataURL('image/jpeg', 1.0);
     const { bytes } = dataURLtoBytes(dataUrl);
-    const dpiBytes = injectJpegDpiBytes(bytes, rendered.effectiveDpi);
-    const blob = new Blob([dpiBytes], { type: 'image/jpeg' });
+    const dpiBytes = format === 'png'
+      ? injectPngDpiBytes(bytes, rendered.effectiveDpi)
+      : injectJpegDpiBytes(bytes, rendered.effectiveDpi);
+    const blob = new Blob([dpiBytes], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `passport-print-${paperSize.id}-${rendered.effectiveDpi}dpi.jpg`;
+    link.download = `passport-sheet-${targetPaper.id}-${rendered.effectiveDpi}dpi.${format}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownload = (formatOverride?: 'png' | 'jpg') => {
+    if (formatOverride) {
+      handleDownloadSheet(formatOverride);
+      return;
+    }
+    if (!finalImageSrc && !getLatestExportSourceElement()) return;
+    if (paperSize.id === 'single') {
+      handleDownloadSinglePhoto();
+      return;
+    }
+    handleDownloadSheet(sheetDownloadFormat);
   };
 
   // --- 6. Exact-Size Lossless Vector PDF Download at Selected DPI ---
@@ -4084,7 +4125,7 @@ export default function PassportPhotoMaker() {
             ? 'Next: Print'
             : paperSize.id === 'single'
               ? 'Download single PNG'
-              : 'Download sheet JPG with physical DPI metadata';
+              : `Download sheet ${sheetDownloadFormat.toUpperCase()} with physical DPI metadata`;
 
   if (editorState === 'BEFORE') {
     return (
@@ -4149,14 +4190,31 @@ export default function PassportPhotoMaker() {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={handleDownload}
+                onClick={() => handleDownloadSheet('jpg')}
                 className="inline-flex items-center justify-center gap-1.5 bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm shadow-xs w-full sm:w-auto cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>Download Again</span>
+                <span>Download Sheet JPG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadSheet('png')}
+                className="inline-flex items-center justify-center gap-1.5 bg-[#0F172A] hover:bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm shadow-xs w-full sm:w-auto cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Sheet PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSinglePhoto}
+                className="inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-semibold h-9 w-9 rounded-lg shadow-xs shrink-0 cursor-pointer"
+                title="Download Single Photo (PNG)"
+                aria-label="Download Single Photo (PNG)"
+              >
+                <ImageDown className="w-4 h-4 text-[#F97316]" />
               </button>
               <button
                 type="button"
@@ -5555,16 +5613,38 @@ export default function PassportPhotoMaker() {
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={handleDownloadSinglePhoto}
-                        disabled={isProcessing}
-                        className="w-full py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                        title="Download single photo directly"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download Single Photo</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSheet('png')}
+                          disabled={isProcessing}
+                          className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-[11px] transition-colors flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          title="Download printable sheet as PNG"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                          <span>Sheet PNG</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSheet('jpg')}
+                          disabled={isProcessing}
+                          className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-[11px] transition-colors flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          title="Download printable sheet as JPG"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                          <span>Sheet JPG</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadSinglePhoto}
+                          disabled={isProcessing}
+                          className="w-8 h-8 shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50 cursor-pointer"
+                          title="Download Single Photo (PNG)"
+                          aria-label="Download Single Photo (PNG)"
+                        >
+                          <ImageDown className="w-4 h-4 text-[#F97316]" />
+                        </button>
+                      </div>
                     </div>
                     )}
 
@@ -5728,17 +5808,38 @@ export default function PassportPhotoMaker() {
                           <FileText className="w-3.5 h-3.5 text-[#F97316]" /> Download PDF
                         </button>
                       </div>
-                      {paperSize.id !== 'single' && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSheet('png')}
+                          disabled={!finalImageSrc || !printImageElement}
+                          className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          title="Download sheet as lossless PNG (with exact DPI)"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                          <span>Sheet PNG</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSheet('jpg')}
+                          disabled={!finalImageSrc || !printImageElement}
+                          className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          title="Download sheet as high-res JPG (with exact DPI)"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                          <span>Sheet JPG</span>
+                        </button>
                         <button
                           type="button"
                           onClick={handleDownloadSinglePhoto}
                           disabled={!finalImageSrc || !printImageElement}
-                          className="w-full py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                          title="Download single passport photo (with exact DPI)"
+                          className="w-8 h-8 shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50 cursor-pointer"
+                          title="Download Single Photo (PNG)"
+                          aria-label="Download Single Photo (PNG)"
                         >
-                          <Download className="w-3.5 h-3.5" /> Single Photo PNG
+                          <ImageDown className="w-4 h-4 text-[#F97316]" />
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -5749,251 +5850,252 @@ export default function PassportPhotoMaker() {
             <div className="lg:col-span-8 order-1 lg:order-2 flex flex-col lg:flex-row items-stretch lg:items-start justify-center gap-3 min-w-0">
             <main className="w-full max-w-[560px] mx-auto lg:mx-0 lg:flex-1 min-w-0 bg-white border border-slate-200/90 rounded-xl p-2 sm:p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
               
-              {/* Top Preview Controls Bar (Zoom + Print/Download + Contextual Actions) */}
-              <div className="relative pb-2 mb-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
-                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-                  <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-50 border border-slate-200/80 px-1 sm:px-1.5 py-0.5 rounded-lg shrink-0" data-touchup-keep-open="true">
-                    <button
-                      type="button"
-                      onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))}
-                      disabled={zoom <= 0.31}
-                      className="min-w-[24px] sm:min-w-[26px] min-h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
-                      title="Zoom Out (-)"
-                      aria-label="Zoom Out"
-                    >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-
-                    <input
-                      type="range"
-                      min="0.3"
-                      max="4"
-                      step="0.05"
-                      value={zoom}
-                      onChange={(e) => applyZoom(parseFloat(e.target.value))}
-                      className="w-16 sm:w-28 h-4 bg-transparent rounded-lg appearance-none cursor-pointer accent-[#F97316] touch-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-lg [&::-webkit-slider-runnable-track]:bg-slate-200 [&::-webkit-slider-thumb]:-mt-1"
-                      aria-label="Zoom Level"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))}
-                      disabled={zoom >= 3.99}
-                      className="min-w-[24px] sm:min-w-[26px] min-h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
-                      title="Zoom In (+)"
-                      aria-label="Zoom In"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </button>
-
-                    <div className="w-px h-3.5 bg-slate-300 mx-0.5" />
-
-                    <button
-                      type="button"
-                      onClick={() => applyZoom(1)}
-                      className="text-[10.5px] sm:text-[11px] font-semibold px-1 sm:px-1.5 py-0.5 rounded hover:bg-slate-200/70 text-slate-700 tabular-nums transition-colors touch-manipulation cursor-pointer"
-                      title="Click to reset zoom to 100% Fit (Ctrl+Scroll or 2-finger pinch also works)"
-                    >
-                      {Math.round(zoom * 100)}%
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => applyZoom(1)}
-                      className="min-w-[24px] sm:min-w-[26px] min-h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-600 transition-colors touch-manipulation cursor-pointer"
-                      title="Fit Preview (100%)"
-                      aria-label="Fit Preview"
-                    >
-                      <Maximize2 className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  {(step === 'edit' || step === 'print') && (
-                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Top Preview Controls Bar (Row 1: Zoom + Print/Download Sheet right beside Zoom; Row 2: Contextual Tools) */}
+              <div className="relative pb-2 mb-2 border-b border-slate-100 flex flex-col gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                  <div className="flex flex-wrap min-[380px]:flex-nowrap items-center gap-1 sm:gap-1.5 min-w-0">
+                    <div className="flex items-center gap-0.5 bg-slate-50 border border-slate-200/80 px-1 py-0.5 rounded-lg shrink-0" data-touchup-keep-open="true">
                       <button
                         type="button"
-                        onClick={handlePrintSheet}
-                        disabled={!finalImageSrc || !printImageElement || isProcessing}
-                        className="h-8 sm:h-auto w-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-md text-[11px] font-semibold bg-[#0F172A] hover:bg-slate-800 text-white border border-[#0F172A] flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        title="Print sheet at exact millimeter size"
-                        aria-label="Print Sheet"
+                        onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))}
+                        disabled={zoom <= 0.31}
+                        className="w-6 h-6 sm:w-[24px] sm:h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
+                        title="Zoom Out (-)"
+                        aria-label="Zoom Out"
                       >
-                        <Printer className="w-3.5 h-3.5 shrink-0" />
-                        <span className="hidden sm:inline">Print Sheet</span>
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+
+                      <input
+                        type="range"
+                        min="0.3"
+                        max="4"
+                        step="0.05"
+                        value={zoom}
+                        onChange={(e) => applyZoom(parseFloat(e.target.value))}
+                        className="w-12 sm:w-20 lg:w-14 xl:w-20 h-4 bg-transparent rounded-lg appearance-none cursor-pointer accent-[#F97316] touch-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-lg [&::-webkit-slider-runnable-track]:bg-slate-200 [&::-webkit-slider-thumb]:-mt-1"
+                        aria-label="Zoom Level"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))}
+                        disabled={zoom >= 3.99}
+                        className="w-6 h-6 sm:w-[24px] sm:h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
+                        title="Zoom In (+)"
+                        aria-label="Zoom In"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+
+                      <div className="w-px h-3.5 bg-slate-300 mx-0.5" />
+
+                      <button
+                        type="button"
+                        onClick={() => applyZoom(1)}
+                        className="text-[10px] sm:text-[11px] font-semibold px-1 py-0.5 rounded hover:bg-slate-200/70 text-slate-700 tabular-nums transition-colors touch-manipulation cursor-pointer"
+                        title="Click to reset zoom to 100% Fit (Ctrl+Scroll or 2-finger pinch also works)"
+                      >
+                        {Math.round(zoom * 100)}%
                       </button>
 
                       <button
                         type="button"
-                        onClick={handleDownloadSinglePhoto}
-                        disabled={isProcessing}
-                        className="h-8 sm:h-auto w-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-md text-[11px] font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        title="Download single passport photo (with exact DPI)"
-                        aria-label="Single Photo Download"
+                        onClick={() => applyZoom(1)}
+                        className="hidden xl:flex w-[24px] h-[26px] items-center justify-center hover:bg-slate-200/70 rounded text-slate-600 transition-colors touch-manipulation cursor-pointer"
+                        title="Fit Preview (100%)"
+                        aria-label="Fit Preview"
                       >
-                        <Download className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                        <span className="hidden sm:inline">Single Photo</span>
+                        <Maximize2 className="w-3 h-3" />
                       </button>
                     </div>
-                  )}
 
-                  {step === 'crop' && imageSrc && !isPreparingImage && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={isAutoAligning}
-                        onClick={() => void handleAutoAlignAndCrop()}
-                        className="px-2 py-1 bg-orange-50 hover:bg-orange-100 disabled:opacity-50 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        title="Auto align eye tilt and frame passport crop"
-                      >
-                        {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                        <span>Auto Align</span>
-                      </button>
-                      {Math.abs(alignAngle) >= 0.15 && (
+                    {(step === 'edit' || step === 'print') && (
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            void applyTiltAngle(0);
-                          }}
-                          className="p-1 hover:bg-slate-100 rounded-md border border-slate-200 text-slate-600 transition-colors cursor-pointer"
-                          title="Reset tilt to 0°"
-                          aria-label="Reset Tilt"
+                          onClick={handlePrintSheet}
+                          disabled={!finalImageSrc || !printImageElement || isProcessing}
+                          className="h-7 sm:h-[28px] px-1.5 sm:px-2 rounded-md text-[10.5px] sm:text-[11px] font-semibold bg-[#0F172A] hover:bg-slate-800 text-white border border-[#0F172A] flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                          title="Print sheet at exact millimeter size"
+                          aria-label="Print Sheet"
                         >
-                          <RotateCcw className="w-3 h-3" />
+                          <Printer className="w-3.5 h-3.5 shrink-0" />
+                          <span>Print<span className="hidden min-[420px]:inline"> Sheet</span></span>
                         </button>
-                      )}
-                    </div>
-                  )}
 
-                  {step === 'edit' && selectedSuitId && !isManualMode && (
-                    <div className="flex items-center gap-1" data-suit-keep-open="true">
-                      <button
-                        type="button"
-                        onClick={() => void handleAutoFitSuit()}
-                        className="px-2 py-1 bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        title="Auto-align suit to neck and shoulders"
-                      >
-                        <Sparkles className="w-3 h-3" /> Auto-Fit
-                      </button>
-                      <button
-                        type="button"
-                        data-touchup-keep-open="true"
-                        onClick={() => openSuitEraseTouchup('erase')}
-                        className="px-2 py-1 bg-slate-100 hover:bg-orange-50 hover:text-[#EA580C] text-slate-800 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        title="Erase suit collar/edges while keeping subject neck visible"
-                      >
-                        <Eraser className="w-3 h-3" /> Erase Suit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowSuitHandles((v) => !v)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          showSuitHandles
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                            : 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-xs'
-                        }`}
-                        title="Show or hide suit adjustment handles"
-                      >
-                        {showSuitHandles ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        {showSuitHandles ? 'Hide Box' : 'Show Box'}
-                      </button>
-                    </div>
-                  )}
+                        <div className="relative" data-sheet-download-popover="true">
+                          <button
+                            type="button"
+                            onClick={() => setIsSheetDownloadMenuOpen((prev) => !prev)}
+                            disabled={isProcessing || isPreparingImage || (!croppedImageSrc && !finalImageSrc && !printImageElement)}
+                            className={`h-7 sm:h-[28px] px-1.5 sm:px-2 rounded-md text-[10.5px] sm:text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSheetDownloadMenuOpen
+                                ? 'bg-orange-50 text-[#EA580C] border-[#F97316]'
+                                : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
+                            }`}
+                            title="Download Printable Sheet (PNG or JPG)"
+                            aria-label="Download Sheet PNG or JPG"
+                            aria-expanded={isSheetDownloadMenuOpen}
+                          >
+                            <Download className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+                            <span><span className="hidden min-[420px]:inline">Download </span>Sheet</span>
+                            <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+                          </button>
 
-                  {step === 'edit' && isManualMode && touchupTarget === 'suit' && processedSuit && (
-                    <div className="flex items-center gap-1">
-                      <span className="px-2 py-0.5 bg-orange-50 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[10px] font-semibold whitespace-nowrap">
-                        Suit Erase Mode (Neck Protected)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTouchupTarget('photo');
-                          setTouchupCursor(null);
-                          setActiveEditTool('clothes');
-                          setIsManualMode(false);
-                        }}
-                        className="px-2 py-0.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Check className="w-3 h-3" /> Done
-                      </button>
-                    </div>
+                          {isSheetDownloadMenuOpen && (
+                            <div className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-lg shadow-lg p-1 z-40">
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadSheet('png')}
+                                className="w-full px-2.5 py-1.5 rounded-md text-left text-xs font-semibold text-slate-800 hover:bg-orange-50 hover:text-[#EA580C] flex items-center justify-between transition-colors cursor-pointer"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                                  Sheet PNG
+                                </span>
+                                <span className="text-[10px] font-medium text-slate-400">Lossless</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadSheet('jpg')}
+                                className="w-full px-2.5 py-1.5 rounded-md text-left text-xs font-semibold text-slate-800 hover:bg-orange-50 hover:text-[#EA580C] flex items-center justify-between transition-colors cursor-pointer"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                                  Sheet JPG
+                                </span>
+                                <span className="text-[10px] font-medium text-slate-400">{dpi} DPI</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleDownloadSinglePhoto}
+                          disabled={isProcessing || isPreparingImage || (!croppedImageSrc && !finalImageSrc && !printImageElement)}
+                          className="h-7 w-7 sm:h-[28px] sm:w-[28px] rounded-md bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 flex items-center justify-center transition-colors shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                          title="Download Single Photo (PNG)"
+                          aria-label="Download Single Photo (PNG)"
+                        >
+                          <ImageDown className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+                        </button>
+                      </div>
+                    )}
+
+                    {step === 'crop' && imageSrc && !isPreparingImage && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isAutoAligning}
+                          onClick={() => void handleAutoAlignAndCrop()}
+                          className="px-2 py-1 bg-orange-50 hover:bg-orange-100 disabled:opacity-50 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          title="Auto align eye tilt and frame passport crop"
+                        >
+                          {isAutoAligning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                          <span>Auto Align</span>
+                        </button>
+                        {Math.abs(alignAngle) >= 0.15 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void applyTiltAngle(0);
+                            }}
+                            className="p-1 hover:bg-slate-100 rounded-md border border-slate-200 text-slate-600 transition-colors cursor-pointer"
+                            title="Reset tilt to 0°"
+                            aria-label="Reset Tilt"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {step === 'crop' && (
+                    <span className="text-[11px] font-medium text-slate-500 hidden sm:inline tabular-nums whitespace-nowrap shrink-0">
+                      {selectedPreset.id === 'free'
+                        ? 'Free Ratio'
+                        : `${selectedPreset.width} × ${selectedPreset.height} mm`}
+                    </span>
                   )}
                 </div>
 
-                <div className="w-full sm:w-auto sm:ml-auto min-w-0 flex flex-wrap items-center justify-start sm:justify-end gap-1 sm:gap-1.5">
-                  {step === 'edit' && (
-                    <>
-                      <button
-                        type="button"
-                        data-touchup-popover="true"
-                        data-touchup-keep-open="true"
-                        onClick={() => {
-                          setIsPreviewLightingOpen(false);
-                          setIsPreviewDpiOpen(false);
-                          setIsPreviewBorderOpen(false);
-                          setIsPreviewTouchupOpen((open) => {
-                            const next = !open;
-                            if (next) {
-                              setActiveEditTool('touchup');
-                              setIsManualMode(true);
-                            }
-                            return next;
-                          });
-                        }}
-                        className={`h-8 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          isPreviewTouchupOpen || isManualMode || activeEditTool === 'touchup'
-                            ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                        title="Manual Touchup Tools"
-                        aria-label="Manual Touchup Tools"
-                        aria-expanded={isPreviewTouchupOpen}
-                      >
-                        <Scissors className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                        <span>Touchup</span>
-                      </button>
+                {(step === 'edit' || step === 'print') && (
+                  <div className="w-full min-w-0 flex flex-wrap items-center justify-between gap-1 sm:gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                      {step === 'edit' && (
+                        <>
+                          <button
+                            type="button"
+                            data-touchup-popover="true"
+                            data-touchup-keep-open="true"
+                            onClick={() => {
+                              setIsPreviewLightingOpen(false);
+                              setIsPreviewDpiOpen(false);
+                              setIsPreviewBorderOpen(false);
+                              setIsPreviewTouchupOpen((open) => {
+                                const next = !open;
+                                if (next) {
+                                  setActiveEditTool('touchup');
+                                  setIsManualMode(true);
+                                }
+                                return next;
+                              });
+                            }}
+                            className={`h-7 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              isPreviewTouchupOpen || isManualMode || activeEditTool === 'touchup'
+                                ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                            title="Manual Touchup Tools"
+                            aria-label="Manual Touchup Tools"
+                            aria-expanded={isPreviewTouchupOpen}
+                          >
+                            <Scissors className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+                            <span>Touchup</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        data-lighting-popover="true"
-                        onClick={() => {
-                          setIsPreviewTouchupOpen(false);
-                          setIsPreviewDpiOpen(false);
-                          setIsPreviewBorderOpen(false);
-                          setIsPreviewLightingOpen((open) => {
-                            const next = !open;
-                            if (next) {
-                              setLightingPopoverTarget(
-                                selectedSuitId && activeEditTool === 'clothes' ? 'suit' : 'photo',
-                              );
-                            }
-                            return next;
-                          });
-                        }}
-                        className={`h-8 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          isPreviewLightingOpen ||
-                          brightness !== 100 ||
-                          contrast !== 100 ||
-                          saturation !== 100 ||
-                          (selectedSuitId &&
-                            (suitTransform.brightness !== 100 ||
-                              suitTransform.contrast !== 100 ||
-                              suitTransform.saturation !== 100))
-                            ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                        title="Adjust Photo & Suit Lighting"
-                        aria-label="Lighting Adjustment"
-                        aria-expanded={isPreviewLightingOpen}
-                      >
-                        <Sun className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                        <span>Lighting</span>
-                      </button>
-                    </>
-                  )}
+                          <button
+                            type="button"
+                            data-lighting-popover="true"
+                            onClick={() => {
+                              setIsPreviewTouchupOpen(false);
+                              setIsPreviewDpiOpen(false);
+                              setIsPreviewBorderOpen(false);
+                              setIsPreviewLightingOpen((open) => {
+                                const next = !open;
+                                if (next) {
+                                  setLightingPopoverTarget(
+                                    selectedSuitId && activeEditTool === 'clothes' ? 'suit' : 'photo',
+                                  );
+                                }
+                                return next;
+                              });
+                            }}
+                            className={`h-7 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              isPreviewLightingOpen ||
+                              brightness !== 100 ||
+                              contrast !== 100 ||
+                              saturation !== 100 ||
+                              (selectedSuitId &&
+                                (suitTransform.brightness !== 100 ||
+                                  suitTransform.contrast !== 100 ||
+                                  suitTransform.saturation !== 100))
+                                ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                            title="Adjust Photo & Suit Lighting"
+                            aria-label="Lighting Adjustment"
+                            aria-expanded={isPreviewLightingOpen}
+                          >
+                            <Sun className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+                            <span>Lighting</span>
+                          </button>
+                        </>
+                      )}
 
-                  {(step === 'edit' || step === 'print') && (
-                    <>
                       <button
                         type="button"
                         data-dpi-popover="true"
@@ -6003,7 +6105,7 @@ export default function PassportPhotoMaker() {
                           setIsPreviewBorderOpen(false);
                           setIsPreviewDpiOpen((open) => !open);
                         }}
-                        className={`h-8 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
+                        className={`h-7 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
                           isPreviewDpiOpen || dpi !== 300
                             ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
                             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -6025,7 +6127,7 @@ export default function PassportPhotoMaker() {
                           setIsPreviewDpiOpen(false);
                           setIsPreviewBorderOpen((open) => !open);
                         }}
-                        className={`h-8 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
+                        className={`h-7 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
                           isPreviewBorderOpen || hasBorder
                             ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
                             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -6037,15 +6139,70 @@ export default function PassportPhotoMaker() {
                         <Square className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
                         <span>Border {hasBorder ? `${borderThickness}px` : 'Off'}</span>
                       </button>
-                    </>
-                  )}
 
-                  <span className="text-[11px] font-medium text-slate-500 hidden sm:inline tabular-nums whitespace-nowrap shrink-0">
-                    {selectedPreset.id === 'free'
-                      ? 'Free Ratio'
-                      : `${selectedPreset.width} × ${selectedPreset.height} mm`}
-                  </span>
-                </div>
+                      {step === 'edit' && selectedSuitId && !isManualMode && (
+                        <div className="flex items-center gap-1" data-suit-keep-open="true">
+                          <button
+                            type="button"
+                            onClick={() => void handleAutoFitSuit()}
+                            className="h-7 sm:h-auto px-2 py-1 bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            title="Auto-align suit to neck and shoulders"
+                          >
+                            <Sparkles className="w-3 h-3" /> Auto-Fit
+                          </button>
+                          <button
+                            type="button"
+                            data-touchup-keep-open="true"
+                            onClick={() => openSuitEraseTouchup('erase')}
+                            className="h-7 sm:h-auto px-2 py-1 bg-slate-100 hover:bg-orange-50 hover:text-[#EA580C] text-slate-800 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            title="Erase suit collar/edges while keeping subject neck visible"
+                          >
+                            <Eraser className="w-3 h-3" /> Erase Suit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowSuitHandles((v) => !v)}
+                            className={`h-7 sm:h-auto px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              showSuitHandles
+                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                : 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-xs'
+                            }`}
+                            title="Show or hide suit adjustment handles"
+                          >
+                            {showSuitHandles ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                            {showSuitHandles ? 'Hide Box' : 'Show Box'}
+                          </button>
+                        </div>
+                      )}
+
+                      {step === 'edit' && isManualMode && touchupTarget === 'suit' && processedSuit && (
+                        <div className="flex items-center gap-1">
+                          <span className="px-2 py-0.5 bg-orange-50 text-[#EA580C] border border-[#F97316]/25 rounded-md text-[10px] font-semibold whitespace-nowrap">
+                            Suit Erase Mode (Neck Protected)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTouchupTarget('photo');
+                              setTouchupCursor(null);
+                              setActiveEditTool('clothes');
+                              setIsManualMode(false);
+                            }}
+                            className="px-2 py-0.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" /> Done
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <span className="text-[11px] font-medium text-slate-500 hidden sm:inline tabular-nums whitespace-nowrap shrink-0 ml-auto">
+                      {selectedPreset.id === 'free'
+                        ? 'Free Ratio'
+                        : `${selectedPreset.width} × ${selectedPreset.height} mm`}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Preview Stage with Left Back Button and Right Next Button */}
