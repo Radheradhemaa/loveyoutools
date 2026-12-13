@@ -776,6 +776,7 @@ export default function ImageToText() {
   const lastDownloadUrlRef = useRef<string | null>(null);
   const workerRef = useRef<{ worker: Tesseract.Worker; key: string } | null>(null);
   const scanGenRef = useRef(0);
+  const serverOcrUnavailableRef = useRef(false);
 
   const effectiveLangString = useCallback(
     (baseLang: string, mixEng: boolean) => {
@@ -1173,32 +1174,22 @@ export default function ImageToText() {
       );
       setScanProgress(58);
 
-      const response = await fetch('/api/ocr/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageDataUrl,
-          language: baseLang,
-          includeEnglish: mixEng,
-          layoutMode: layout,
-          deepVerify,
-        }),
-      });
+      const parseValidWords = (rawWords: unknown): RecognizedWord[] =>
+        Array.isArray(rawWords)
+          ? rawWords.filter(
+              (w): w is RecognizedWord =>
+                Boolean(w) &&
+                typeof w.text === 'string' &&
+                Boolean(w.bbox) &&
+                typeof w.bbox.x0 === 'number' &&
+                typeof w.bbox.y0 === 'number' &&
+                typeof w.bbox.x1 === 'number' &&
+                typeof w.bbox.y1 === 'number'
+            )
+          : [];
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        text?: string;
-        confidence?: number;
-        detectedLanguage?: string;
-        words?: RecognizedWord[];
-        unsupportedByLocalAi?: boolean;
-        error?: string;
-      };
-
-      if (!response.ok) {
-        throw new Error(payload.error || `OCR failed (HTTP ${response.status}).`);
-      }
-
-      if (payload.unsupportedByLocalAi) {
+      const runTesseractFallback = async () => {
+        setScanStatus('Finishing with local multi-pass OCR...');
         const langStr = effectiveLangString(baseLang, mixEng);
         const fallbackRes = await runOcrOnItem(
           item,
@@ -1215,34 +1206,84 @@ export default function ImageToText() {
           detectedLanguage: OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang,
           words: fallbackRes?.words || [],
         };
+      };
+
+      const runBrowserNeuralAi = async () => {
+        setScanStatus('Running Local AI Vision directly in browser...');
+        setScanProgress(64);
+        const { extractTextWithClientAi } = await import('../lib/clientAiOcr');
+        const clientRes = await extractTextWithClientAi({
+          imageDataUrl,
+          language: baseLang,
+          layoutMode: layout,
+          deepVerify,
+        });
+        if (clientRes.unsupportedByLocalAi) {
+          return runTesseractFallback();
+        }
+        setScanProgress(96);
+        return {
+          text: clientRes.text.replace(/\r\n/g, '\n').replace(/[\u200B-\u200D\uFEFF]/g, '').trim(),
+          confidence: clientRes.confidence,
+          detectedLanguage: clientRes.detectedLanguage,
+          words: parseValidWords(clientRes.words),
+        };
+      };
+
+      if (!serverOcrUnavailableRef.current) {
+        try {
+          const response = await fetch('/api/ocr/extract', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              imageDataUrl,
+              language: baseLang,
+              includeEnglish: mixEng,
+              layoutMode: layout,
+              deepVerify,
+            }),
+          });
+
+          const contentType = response.headers.get('content-type') || '';
+          const isJsonResponse = contentType.toLowerCase().includes('application/json');
+
+          if (response.ok && isJsonResponse) {
+            const payload = (await response.json()) as {
+              text?: string;
+              confidence?: number;
+              detectedLanguage?: string;
+              words?: RecognizedWord[];
+              unsupportedByLocalAi?: boolean;
+            };
+            if (payload.unsupportedByLocalAi) {
+              return runTesseractFallback();
+            }
+            setScanProgress(96);
+            const clean = (typeof payload.text === 'string' ? payload.text : '')
+              .replace(/\r\n/g, '\n')
+              .replace(/[\u200B-\u200D\uFEFF]/g, '')
+              .trim();
+            return {
+              text: clean,
+              confidence: typeof payload.confidence === 'number' ? payload.confidence : 96,
+              detectedLanguage: payload.detectedLanguage || 'Detected',
+              words: parseValidWords(payload.words),
+            };
+          }
+
+          if (response.status === 404 || response.status === 405 || response.status === 501 || !isJsonResponse) {
+            serverOcrUnavailableRef.current = true;
+          }
+        } catch {
+          // Server OCR unavailable; fall through seamlessly to browser AI Vision
+        }
       }
 
-      setScanProgress(96);
-      const rawText = typeof payload.text === 'string' ? payload.text : '';
-      const clean = rawText
-        .replace(/\r\n/g, '\n')
-        .replace(/[\u200B-\u200D\uFEFF]/g, '')
-        .trim();
-
-      const validWords = Array.isArray(payload.words)
-        ? payload.words.filter(
-            (w) =>
-              w &&
-              typeof w.text === 'string' &&
-              w.bbox &&
-              typeof w.bbox.x0 === 'number' &&
-              typeof w.bbox.y0 === 'number' &&
-              typeof w.bbox.x1 === 'number' &&
-              typeof w.bbox.y1 === 'number'
-          )
-        : [];
-
-      return {
-        text: clean,
-        confidence: typeof payload.confidence === 'number' ? payload.confidence : 96,
-        detectedLanguage: payload.detectedLanguage || 'Detected',
-        words: validWords,
-      };
+      try {
+        return await runBrowserNeuralAi();
+      } catch {
+        return await runTesseractFallback();
+      }
     },
     [effectiveLangString, ensureLoadedImage, runOcrOnItem]
   );

@@ -128,6 +128,15 @@ async function startServer() {
     }
   });
 
+  app.post("/api/ocr/warmup", (_req, res) => {
+    void getOcrModule()
+      .then((mod) => mod.warmupLocalOcrModel())
+      .catch((err) => {
+        console.error("OCR warmup error:", err);
+      });
+    res.json({ ok: true });
+  });
+
   app.post("/api/remove-bg/warmup", (_req, res) => {
     void getSegmentationModule()
       .then((mod) => mod.warmupSegmentationModels())
@@ -222,12 +231,20 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
+    const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: "spa",
+      })
+    );
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
     app.use(express.static(distPath));
@@ -238,13 +255,10 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Loveyoutools server running on http://0.0.0.0:${PORT}`);
-    void getSegmentationModule()
-      .then((mod) => mod.warmupSegmentationModels())
-      .catch(() => undefined);
-    void getOcrModule()
-      .then((mod) => mod.warmupLocalOcrModel())
-      .catch(() => undefined);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});
