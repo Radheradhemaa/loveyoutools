@@ -22,6 +22,17 @@ function getSegmentationModule() {
   return segmentationModulePromise;
 }
 
+let ocrModulePromise: Promise<typeof import("./server/ocr.ts")> | null = null;
+function getOcrModule() {
+  if (!ocrModulePromise) {
+    ocrModulePromise = import("./server/ocr.ts").catch((err) => {
+      ocrModulePromise = null;
+      throw err;
+    });
+  }
+  return ocrModulePromise;
+}
+
 function extractValidImagePayload(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
   const payload = (body as { imagePngBase64?: unknown }).imagePngBase64;
@@ -37,6 +48,25 @@ function extractValidImagePayload(body: unknown): string | null {
   return trimmed;
 }
 
+function parseOcrDataUrl(
+  raw: unknown
+): { mimeType: "image/png" | "image/jpeg" | "image/webp"; base64: string } | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_BASE64_LENGTH) return null;
+  const match = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (match) {
+    const rawMime = match[1].toLowerCase();
+    const mimeType =
+      rawMime === "image/jpg" ? "image/jpeg" : (rawMime as "image/png" | "image/jpeg" | "image/webp");
+    return { mimeType, base64: match[2] };
+  }
+  if (/^[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return { mimeType: "image/png", base64: trimmed };
+  }
+  return null;
+}
+
 async function startServer() {
   const app = express();
 
@@ -45,6 +75,57 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post("/api/ocr/extract", async (req, res) => {
+    try {
+      const body = req.body as {
+        imageDataUrl?: unknown;
+        language?: unknown;
+        includeEnglish?: unknown;
+        layoutMode?: unknown;
+        deepVerify?: unknown;
+      };
+      const parsedImage = parseOcrDataUrl(body?.imageDataUrl);
+      if (!parsedImage) {
+        res.status(400).json({ error: "Missing or invalid image payload for OCR." });
+        return;
+      }
+
+      const allowedLayouts = new Set(["auto", "block", "sparse", "line"]);
+      const layoutMode =
+        typeof body.layoutMode === "string" && allowedLayouts.has(body.layoutMode)
+          ? (body.layoutMode as "auto" | "block" | "sparse" | "line")
+          : "auto";
+
+      const language =
+        typeof body.language === "string" && body.language.length <= 20
+          ? body.language
+          : "auto";
+      const includeEnglish = body.includeEnglish !== false;
+      const deepVerify = body.deepVerify !== false;
+
+      const { extractTextWithGemini } = await getOcrModule();
+      const result = await extractTextWithGemini({
+        imageBase64: parsedImage.base64,
+        mimeType: parsedImage.mimeType,
+        language,
+        includeEnglish,
+        layoutMode,
+        deepVerify,
+      });
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json(result);
+    } catch (err: unknown) {
+      const statusCode =
+        err && typeof err === "object" && typeof (err as { statusCode?: unknown }).statusCode === "number"
+          ? ((err as { statusCode: number }).statusCode)
+          : 500;
+      const message = err instanceof Error ? err.message : "OCR extraction failed.";
+      console.error("Error in /api/ocr/extract:", message);
+      res.status(statusCode).json({ error: message });
+    }
   });
 
   app.post("/api/remove-bg/warmup", (_req, res) => {
