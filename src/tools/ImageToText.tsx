@@ -479,10 +479,28 @@ function buildAiUploadDataUrl(
   mode: EnhanceMode
 ): string {
   if (mode === 'bw' || mode === 'invert') {
+    // Strip the quiet border pad before encoding so server word boxes stay 1:1 aligned to [0..1]
     const prep = buildPreprocessedCanvas(img, rotation, crop, mode);
-    const pngUrl = prep.canvas.toDataURL('image/png');
-    if (pngUrl.length <= 4_500_000) return pngUrl;
-    return prep.canvas.toDataURL('image/jpeg', 0.94);
+    const trimmed = document.createElement('canvas');
+    trimmed.width = prep.innerW;
+    trimmed.height = prep.innerH;
+    const tCtx = trimmed.getContext('2d');
+    if (tCtx) {
+      tCtx.drawImage(
+        prep.canvas,
+        prep.pad,
+        prep.pad,
+        prep.innerW,
+        prep.innerH,
+        0,
+        0,
+        prep.innerW,
+        prep.innerH
+      );
+      const pngUrl = trimmed.toDataURL('image/png');
+      if (pngUrl.length <= 4_500_000) return pngUrl;
+      return trimmed.toDataURL('image/jpeg', 0.94);
+    }
   }
 
   const natW = img.naturalWidth || img.width;
@@ -814,14 +832,27 @@ export default function ImageToText() {
       }
     };
 
-    const worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
-      cachePath: 'tessdata-v7-best-int',
-      cacheMethod: 'write',
-      logger: loggerFn,
-      errorHandler: (err) => {
-        console.error('OCR Worker error:', err);
-      },
-    });
+    let worker: Tesseract.Worker;
+    try {
+      worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
+        langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
+        cachePath: 'tessdata-v7-best-4',
+        cacheMethod: 'write',
+        logger: loggerFn,
+        errorHandler: (err) => {
+          console.error('OCR Worker error:', err);
+        },
+      });
+    } catch {
+      worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
+        cachePath: 'tessdata-v7-best-int',
+        cacheMethod: 'write',
+        logger: loggerFn,
+        errorHandler: (err) => {
+          console.error('OCR Worker error:', err);
+        },
+      });
+    }
 
     workerRef.current = { worker, key: workerKey };
     return worker;
@@ -1107,6 +1138,26 @@ export default function ImageToText() {
       cropOverride?: CropRect | null,
       rotationOverride?: 0 | 90 | 180 | 270
     ): Promise<{ text: string; confidence: number; detectedLanguage: string; words: RecognizedWord[] }> => {
+      const regionalFallbackLangs = new Set(['ben', 'guj', 'pan', 'urd']);
+      if (regionalFallbackLangs.has(baseLang)) {
+        const langStr = effectiveLangString(baseLang, mixEng);
+        const fallbackRes = await runOcrOnItem(
+          item,
+          langStr,
+          enhance,
+          layout,
+          deepVerify,
+          cropOverride,
+          rotationOverride
+        );
+        return {
+          text: fallbackRes?.text || '',
+          confidence: fallbackRes?.confidence ?? 0,
+          detectedLanguage: OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang,
+          words: fallbackRes?.words || [],
+        };
+      }
+
       const img = await ensureLoadedImage(item);
       if (!img) throw new Error('Could not decode image.');
 
@@ -1118,7 +1169,7 @@ export default function ImageToText() {
       const imageDataUrl = buildAiUploadDataUrl(img, effectiveRot, effectiveCrop, enhance);
 
       setScanStatus(
-        deepVerify ? 'Scanning & verifying every character...' : 'Extracting text with AI Vision...'
+        deepVerify ? 'Scanning & verifying with Local AI Vision...' : 'Extracting text with Local AI Vision...'
       );
       setScanProgress(58);
 
@@ -1138,11 +1189,32 @@ export default function ImageToText() {
         text?: string;
         confidence?: number;
         detectedLanguage?: string;
+        words?: RecognizedWord[];
+        unsupportedByLocalAi?: boolean;
         error?: string;
       };
 
       if (!response.ok) {
         throw new Error(payload.error || `OCR failed (HTTP ${response.status}).`);
+      }
+
+      if (payload.unsupportedByLocalAi) {
+        const langStr = effectiveLangString(baseLang, mixEng);
+        const fallbackRes = await runOcrOnItem(
+          item,
+          langStr,
+          enhance,
+          layout,
+          deepVerify,
+          cropOverride,
+          rotationOverride
+        );
+        return {
+          text: fallbackRes?.text || '',
+          confidence: fallbackRes?.confidence ?? 0,
+          detectedLanguage: OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang,
+          words: fallbackRes?.words || [],
+        };
       }
 
       setScanProgress(96);
@@ -1152,63 +1224,27 @@ export default function ImageToText() {
         .replace(/[\u200B-\u200D\uFEFF]/g, '')
         .trim();
 
+      const validWords = Array.isArray(payload.words)
+        ? payload.words.filter(
+            (w) =>
+              w &&
+              typeof w.text === 'string' &&
+              w.bbox &&
+              typeof w.bbox.x0 === 'number' &&
+              typeof w.bbox.y0 === 'number' &&
+              typeof w.bbox.x1 === 'number' &&
+              typeof w.bbox.y1 === 'number'
+          )
+        : [];
+
       return {
         text: clean,
-        confidence: typeof payload.confidence === 'number' ? payload.confidence : 98,
+        confidence: typeof payload.confidence === 'number' ? payload.confidence : 96,
         detectedLanguage: payload.detectedLanguage || 'Detected',
-        words: [],
+        words: validWords,
       };
     },
-    [ensureLoadedImage]
-  );
-
-  const locateWordBoxesInBackground = useCallback(
-    async (
-      item: OcrImageItem,
-      myGen: number,
-      baseLang: string,
-      mixEng: boolean,
-      enhance: EnhanceMode,
-      cropOverride?: CropRect | null,
-      rotationOverride?: 0 | 90 | 180 | 270
-    ) => {
-      if (!showBoxes || (baseLang !== 'auto' && baseLang !== 'eng')) return;
-      try {
-        const img = await ensureLoadedImage(item);
-        if (!img || myGen !== scanGenRef.current) return;
-        const effectiveCrop = cropOverride !== undefined ? cropOverride : item.crop;
-        const effectiveRot = rotationOverride !== undefined ? rotationOverride : item.rotation;
-        const prep = buildPreprocessedCanvas(img, effectiveRot, effectiveCrop, enhance);
-        const langStr = effectiveLangString(baseLang, mixEng);
-        const worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
-          cachePath: 'tessdata-v7-best-int',
-          cacheMethod: 'write',
-          errorHandler: () => {},
-        });
-        try {
-          if (myGen !== scanGenRef.current) return;
-          await worker.setParameters({
-            tessedit_pageseg_mode: PSM.AUTO,
-            user_defined_dpi: '300',
-          });
-          const res = await worker.recognize(prep.canvas, {}, { blocks: true });
-          if (myGen !== scanGenRef.current) return;
-          if (Math.abs(res.data.rotateRadians || 0) <= 0.03) {
-            const parsed = extractLinesAndWords(res.data.blocks, prep.pad, prep.innerW, prep.innerH);
-            if (parsed.words.length > 0) {
-              setItems((prev) =>
-                prev.map((it) => (it.id === item.id ? { ...it, words: parsed.words } : it))
-              );
-            }
-          }
-        } finally {
-          await worker.terminate().catch(() => {});
-        }
-      } catch {
-        // Background word-box locator is purely optional enhancement
-      }
-    },
-    [effectiveLangString, ensureLoadedImage, showBoxes]
+    [effectiveLangString, ensureLoadedImage, runOcrOnItem]
   );
 
   const scanItemById = useCallback(
@@ -1289,18 +1325,6 @@ export default function ImageToText() {
               : it
           )
         );
-
-        if (activeEngine === 'ai') {
-          void locateWordBoxesInBackground(
-            target,
-            myGen,
-            baseLang,
-            mixEng,
-            useEnhance,
-            override?.crop,
-            override?.rotation
-          );
-        }
       } catch (err) {
         if (myGen !== scanGenRef.current) return;
         setScanError(
@@ -1323,7 +1347,6 @@ export default function ImageToText() {
       includeEnglish,
       language,
       layoutMode,
-      locateWordBoxesInBackground,
       ocrEngine,
       runAiOcrOnItem,
       runOcrOnItem,
@@ -1820,7 +1843,7 @@ export default function ImageToText() {
   return (
     <ToolLayout
       title="Image to Text (OCR)"
-      description="High-precision browser OCR supporting 20+ languages, mixed English + regional scripts, shadow cleanup, and multi-format export."
+      description="High-precision local AI Vision OCR supporting 20+ languages, screenshots, tilted photos, tables, and multi-format export without external APIs."
       toolId="image-to-text"
       acceptedFileTypes={['image/*']}
       multiple={true}
@@ -2275,9 +2298,9 @@ export default function ImageToText() {
                           ? 'bg-white text-[#e8501a] shadow-xs'
                           : 'text-gray-600 hover:text-gray-900'
                       }`}
-                      title="Ultra-accurate AI Vision OCR for screenshots, handwriting, tables, and complex images"
+                      title="100% API-free local neural AI Vision OCR for screenshots, tables, dark mode UIs, and tilted pages"
                     >
-                      AI Vision (Best)
+                      AI Vision (Local)
                     </button>
                     <button
                       type="button"
@@ -2290,9 +2313,9 @@ export default function ImageToText() {
                           ? 'bg-white text-gray-900 shadow-xs'
                           : 'text-gray-600 hover:text-gray-900'
                       }`}
-                      title="100% offline browser OCR engine"
+                      title="Client-side browser Tesseract OCR engine"
                     >
-                      Offline Local
+                      Browser OCR
                     </button>
                   </div>
 
@@ -2341,7 +2364,7 @@ export default function ImageToText() {
                         }}
                         className="text-[11px] font-bold text-[#e8501a] hover:underline cursor-pointer"
                       >
-                        Switch to Offline Local OCR
+                        Switch to Browser OCR
                       </button>
                     )}
                   </div>

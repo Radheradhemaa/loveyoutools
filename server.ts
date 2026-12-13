@@ -22,10 +22,10 @@ function getSegmentationModule() {
   return segmentationModulePromise;
 }
 
-let ocrModulePromise: Promise<typeof import("./server/ocr.ts")> | null = null;
+let ocrModulePromise: Promise<typeof import("./server/localOcr.ts")> | null = null;
 function getOcrModule() {
   if (!ocrModulePromise) {
-    ocrModulePromise = import("./server/ocr.ts").catch((err) => {
+    ocrModulePromise = import("./server/localOcr.ts").catch((err) => {
       ocrModulePromise = null;
       throw err;
     });
@@ -105,8 +105,8 @@ async function startServer() {
       const includeEnglish = body.includeEnglish !== false;
       const deepVerify = body.deepVerify !== false;
 
-      const { extractTextWithGemini } = await getOcrModule();
-      const result = await extractTextWithGemini({
+      const { extractTextLocally } = await getOcrModule();
+      const result = await extractTextLocally({
         imageBase64: parsedImage.base64,
         mimeType: parsedImage.mimeType,
         language,
@@ -122,7 +122,7 @@ async function startServer() {
         err && typeof err === "object" && typeof (err as { statusCode?: unknown }).statusCode === "number"
           ? ((err as { statusCode: number }).statusCode)
           : 500;
-      const message = err instanceof Error ? err.message : "OCR extraction failed.";
+      const message = err instanceof Error ? err.message : "Local AI OCR extraction failed.";
       console.error("Error in /api/ocr/extract:", message);
       res.status(statusCode).json({ error: message });
     }
@@ -240,6 +240,9 @@ async function startServer() {
     console.log(`Loveyoutools server running on http://0.0.0.0:${PORT}`);
     void getSegmentationModule()
       .then((mod) => mod.warmupSegmentationModels())
+      .catch(() => undefined);
+    void getOcrModule()
+      .then((mod) => mod.warmupLocalOcrModel())
       .catch(() => undefined);
   });
 }
