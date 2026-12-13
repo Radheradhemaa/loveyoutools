@@ -30,7 +30,7 @@ export default defineConfig(({mode}) => {
     },
     optimizeDeps: {
       entries: ['index.html', 'src/entry.tsx'],
-      exclude: ['onnxruntime-web', 'ppu-paddle-ocr'],
+      exclude: ['onnxruntime-web'],
     },
     server: {
       allowedHosts: true,

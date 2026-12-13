@@ -30,7 +30,6 @@ import Toolbar from '../components/tool-system/Toolbar';
 
 type EnhanceMode = 'auto' | 'bw' | 'invert' | 'original';
 type LayoutMode = 'auto' | 'block' | 'sparse' | 'line';
-type OcrEngine = 'ai' | 'local';
 type ExportExt = 'txt' | 'md' | 'doc' | 'json';
 type OutputTab = 'editor' | 'entities';
 
@@ -300,11 +299,11 @@ function buildPreprocessedCanvas(
   const maxDim = Math.max(sw, sh);
   const minDim = Math.min(sw, sh);
   let scale = 1;
-  if (maxDim < 2400 || minDim < 1850) {
-    scale = Math.min(3.2, Math.max(2400 / Math.max(1, maxDim), 1850 / Math.max(1, minDim)));
+  if (maxDim < 2000 || minDim < 1500) {
+    scale = Math.min(2.8, Math.max(2000 / Math.max(1, maxDim), 1500 / Math.max(1, minDim)));
   }
-  const MAX_EDGE = 4400;
-  const MAX_PIXELS = 14_000_000;
+  const MAX_EDGE = 3000;
+  const MAX_PIXELS = 6_500_000;
   if (Math.max(sw, sh) * scale > MAX_EDGE) {
     scale = MAX_EDGE / Math.max(1, maxDim);
   }
@@ -445,8 +444,15 @@ function buildPreprocessedCanvas(
           data[i + 3] = 255;
         } else {
           const localRef = isFlatBright ? 250 : Math.max(64, bg[p]);
-          const ratio = Math.min(1, lum[p] / localRef);
-          const enhanced = ratio >= 0.93 ? 255 : Math.round(Math.pow(ratio, 1.8) * 255);
+          let effLum = lum[p];
+          if (!shouldInvert && bg[p] >= 200) {
+            const minCh = Math.min(data[i], data[i + 1], data[i + 2]);
+            if (bg[p] - minCh > 48 && minCh < effLum) {
+              effLum = Math.round(effLum * 0.55 + minCh * 0.45);
+            }
+          }
+          const ratio = Math.min(1, effLum / localRef);
+          const enhanced = ratio >= 0.93 ? 255 : Math.round(Math.pow(ratio, 1.85) * 255);
           data[i] = enhanced;
           data[i + 1] = enhanced;
           data[i + 2] = enhanced;
@@ -470,86 +476,6 @@ function buildPreprocessedCanvas(
   }
 
   return { canvas: outCanvas, pad, innerW, innerH, isFlatBright };
-}
-
-function buildAiUploadDataUrl(
-  img: HTMLImageElement,
-  rotation: 0 | 90 | 180 | 270,
-  crop: CropRect | null,
-  mode: EnhanceMode
-): string {
-  if (mode === 'bw' || mode === 'invert') {
-    // Strip the quiet border pad before encoding so server word boxes stay 1:1 aligned to [0..1]
-    const prep = buildPreprocessedCanvas(img, rotation, crop, mode);
-    const trimmed = document.createElement('canvas');
-    trimmed.width = prep.innerW;
-    trimmed.height = prep.innerH;
-    const tCtx = trimmed.getContext('2d');
-    if (tCtx) {
-      tCtx.drawImage(
-        prep.canvas,
-        prep.pad,
-        prep.pad,
-        prep.innerW,
-        prep.innerH,
-        0,
-        0,
-        prep.innerW,
-        prep.innerH
-      );
-      const pngUrl = trimmed.toDataURL('image/png');
-      if (pngUrl.length <= 4_500_000) return pngUrl;
-      return trimmed.toDataURL('image/jpeg', 0.94);
-    }
-  }
-
-  const natW = img.naturalWidth || img.width;
-  const natH = img.naturalHeight || img.height;
-  const rotW = rotation === 90 || rotation === 270 ? natH : natW;
-  const rotH = rotation === 90 || rotation === 270 ? natW : natH;
-
-  const rotCanvas = document.createElement('canvas');
-  rotCanvas.width = Math.max(1, rotW);
-  rotCanvas.height = Math.max(1, rotH);
-  const rCtx = rotCanvas.getContext('2d');
-  if (rCtx) {
-    rCtx.fillStyle = '#ffffff';
-    rCtx.fillRect(0, 0, rotW, rotH);
-    rCtx.translate(rotW / 2, rotH / 2);
-    rCtx.rotate((rotation * Math.PI) / 180);
-    rCtx.drawImage(img, -natW / 2, -natH / 2, natW, natH);
-  }
-
-  const sx = crop ? Math.max(0, Math.round(crop.x * rotW)) : 0;
-  const sy = crop ? Math.max(0, Math.round(crop.y * rotH)) : 0;
-  const sw = crop ? Math.max(8, Math.round(crop.w * rotW)) : rotW;
-  const sh = crop ? Math.max(8, Math.round(crop.h * rotH)) : rotH;
-
-  const maxDim = Math.max(sw, sh);
-  let scale = 1;
-  if (maxDim < 1200) {
-    scale = Math.min(2.5, 1400 / Math.max(1, maxDim));
-  } else if (maxDim > 2600) {
-    scale = 2600 / maxDim;
-  }
-
-  const outW = Math.max(1, Math.round(sw * scale));
-  const outH = Math.max(1, Math.round(sh * scale));
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = outW;
-  outCanvas.height = outH;
-  const oCtx = outCanvas.getContext('2d');
-  if (oCtx) {
-    oCtx.fillStyle = '#ffffff';
-    oCtx.fillRect(0, 0, outW, outH);
-    oCtx.imageSmoothingEnabled = true;
-    oCtx.imageSmoothingQuality = 'high';
-    oCtx.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
-  }
-
-  const pngUrl = outCanvas.toDataURL('image/png');
-  if (pngUrl.length <= 4_500_000) return pngUrl;
-  return outCanvas.toDataURL('image/jpeg', 0.94);
 }
 
 function cleanLineBreaks(input: string): string {
@@ -697,6 +623,84 @@ function sortLinesInReadingOrder(lines: RecognizedLine[]): RecognizedLine[] {
   });
 }
 
+function formatWorkingLinesText(lines: RecognizedLine[], layout: LayoutMode): string {
+  if (lines.length === 0) return '';
+  const ordered = sortLinesInReadingOrder(lines);
+
+  const rows: RecognizedLine[][] = [];
+  for (const ln of ordered) {
+    const midY = (ln.bbox.y0 + ln.bbox.y1) / 2;
+    const h = Math.max(0.005, ln.bbox.y1 - ln.bbox.y0);
+    const prevRow = rows[rows.length - 1];
+    if (prevRow) {
+      const refY =
+        prevRow.reduce((s, r) => s + (r.bbox.y0 + r.bbox.y1) / 2, 0) / prevRow.length;
+      const refH =
+        prevRow.reduce((s, r) => s + Math.max(0.005, r.bbox.y1 - r.bbox.y0), 0) / prevRow.length;
+      if (Math.abs(midY - refY) <= Math.max(0.008, Math.min(refH, h) * 0.55)) {
+        prevRow.push(ln);
+        continue;
+      }
+    }
+    rows.push([ln]);
+  }
+
+  for (const row of rows) {
+    row.sort((a, b) => a.bbox.x0 - b.bbox.x0);
+  }
+
+  const rowMetrics = rows.map((row) => {
+    const top = Math.min(...row.map((r) => r.bbox.y0));
+    const bottom = Math.max(...row.map((r) => r.bbox.y1));
+    const avgH =
+      row.reduce((s, r) => s + Math.max(0.005, r.bbox.y1 - r.bbox.y0), 0) / row.length;
+    return { row, top, bottom, avgH };
+  });
+
+  const sortedHeights = rowMetrics.map((m) => m.avgH).sort((a, b) => a - b);
+  const medianH = sortedHeights[Math.floor(sortedHeights.length / 2)] || 0.02;
+
+  const multiColRows = rows.filter((row) => {
+    if (row.length < 2) return false;
+    const avgH =
+      row.reduce((s, r) => s + Math.max(0.005, r.bbox.y1 - r.bbox.y0), 0) / row.length;
+    for (let i = 1; i < row.length; i++) {
+      if (row[i].bbox.x0 - row[i - 1].bbox.x1 > avgH * 1.4) return true;
+    }
+    return false;
+  }).length;
+  const looksTabular = layout === 'sparse' || multiColRows >= 2;
+
+  const outLines: string[] = [];
+  for (let i = 0; i < rowMetrics.length; i++) {
+    const { row, top, avgH } = rowMetrics[i];
+    if (i > 0 && layout !== 'line' && layout !== 'block') {
+      const vGap = top - rowMetrics[i - 1].bottom;
+      if (vGap > medianH * 1.45) {
+        outLines.push('');
+      }
+    }
+    let lineStr = row[0].text;
+    for (let j = 1; j < row.length; j++) {
+      const prev = row[j - 1];
+      const curr = row[j];
+      const gap = curr.bbox.x0 - prev.bbox.x1;
+      const sep =
+        layout === 'line' || layout === 'block'
+          ? ' '
+          : gap > avgH * 1.6 && (looksTabular || gap > avgH * 2.4)
+            ? ' | '
+            : ' ';
+      lineStr += sep + curr.text;
+    }
+    outLines.push(lineStr.trim());
+  }
+
+  return cleanExtractedText(
+    layout === 'line' ? outLines.filter(Boolean).join(' ') : outLines.join('\n')
+  );
+}
+
 function scoreOcrCandidate(text: string, words: RecognizedWord[], pageConfidence: number): number {
   const clean = text.trim();
   if (!clean) return 0;
@@ -739,7 +743,6 @@ function OcrFileSync({ file, lastPropFileRef, onLoadFile, onCleanup }: OcrFileSy
 export default function ImageToText() {
   const [items, setItems] = useState<OcrImageItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [ocrEngine, setOcrEngine] = useState<OcrEngine>('ai');
   const [language, setLanguage] = useState<string>('auto');
   const [includeEnglish, setIncludeEnglish] = useState<boolean>(true);
   const [enhanceMode, setEnhanceMode] = useState<EnhanceMode>('auto');
@@ -776,7 +779,6 @@ export default function ImageToText() {
   const lastDownloadUrlRef = useRef<string | null>(null);
   const workerRef = useRef<{ worker: Tesseract.Worker; key: string } | null>(null);
   const scanGenRef = useRef(0);
-  const serverOcrUnavailableRef = useRef(false);
 
   const effectiveLangString = useCallback(
     (baseLang: string, mixEng: boolean) => {
@@ -833,26 +835,61 @@ export default function ImageToText() {
       }
     };
 
+    const createWorkerSafely = async (
+      extraOpts: Partial<Tesseract.WorkerOptions>
+    ): Promise<Tesseract.Worker> => {
+      let rejectWorkerErr: ((err: Error) => void) | null = null;
+      const errPromise = new Promise<never>((_, reject) => {
+        rejectWorkerErr = reject;
+      });
+      const timer = window.setTimeout(() => {
+        rejectWorkerErr?.(
+          new Error('OCR engine timed out loading language data. Please check your connection and try again.')
+        );
+      }, 45000);
+
+      let createdPromise: Promise<Tesseract.Worker> | null = null;
+      try {
+        createdPromise = Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
+          cachePath: 'tessdata-v7-best-int-v2',
+          cacheMethod: 'write',
+          logger: loggerFn,
+          errorHandler: (err) => {
+            const msg =
+              typeof err === 'string'
+                ? err
+                : err instanceof Error
+                  ? err.message
+                  : 'OCR worker failed to initialize.';
+            rejectWorkerErr?.(new Error(msg));
+          },
+          ...extraOpts,
+        });
+        return await Promise.race([createdPromise, errPromise]);
+      } catch (err) {
+        if (createdPromise) {
+          void createdPromise.then((w) => w.terminate().catch(() => {})).catch(() => {});
+        }
+        throw err;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     let worker: Tesseract.Worker;
     try {
-      worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
-        langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
-        cachePath: 'tessdata-v7-best-4',
-        cacheMethod: 'write',
-        logger: loggerFn,
-        errorHandler: (err) => {
-          console.error('OCR Worker error:', err);
-        },
-      });
+      worker = await createWorkerSafely(
+        origin
+          ? {
+              workerPath: `${origin}/tesseract/worker.min.js`,
+              workerBlobURL: false,
+              corePath: `${origin}/tesseract`,
+            }
+          : {}
+      );
     } catch {
-      worker = await Tesseract.createWorker(langStr, OEM.LSTM_ONLY, {
-        cachePath: 'tessdata-v7-best-int',
-        cacheMethod: 'write',
-        logger: loggerFn,
-        errorHandler: (err) => {
-          console.error('OCR Worker error:', err);
-        },
-      });
+      worker = await createWorkerSafely({});
     }
 
     workerRef.current = { worker, key: workerKey };
@@ -892,26 +929,36 @@ export default function ImageToText() {
       const prep1 = buildPreprocessedCanvas(img, effectiveRot, effectiveCrop, enhance);
 
       const worker = await getOrCreateWorker(langStr);
-      await worker.setParameters({
-        tessedit_pageseg_mode: LAYOUT_PSM[layout],
-        preserve_interword_spaces: '0',
-        user_defined_dpi: '300',
-      });
+      const effectivePsm =
+        layout === 'auto' && effectiveCrop
+          ? effectiveCrop.h < 0.04
+            ? PSM.SINGLE_LINE
+            : effectiveCrop.h < 0.09
+              ? PSM.SINGLE_BLOCK
+              : LAYOUT_PSM[layout]
+          : LAYOUT_PSM[layout];
 
-      const recOptions: Partial<Tesseract.RecognizeOptions> =
-        layout === 'auto' && !effectiveCrop ? { rotateAuto: true } : {};
+      try {
+        await worker.setParameters({
+          tessedit_pageseg_mode: effectivePsm,
+          preserve_interword_spaces: '0',
+          user_defined_dpi: '300',
+        });
 
-      const res1 = await worker.recognize(prep1.canvas, recOptions, { text: true, blocks: true });
-      const text1 = cleanExtractedText(res1.data.text || '');
-      const conf1 = Math.round(res1.data.confidence || 0);
-      const appliedRotRad = res1.data.rotateRadians || 0;
-      const rotatedSignificantly = Math.abs(appliedRotRad) > 0.03;
-      const parsed1 = extractLinesAndWords(res1.data.blocks, prep1.pad, prep1.innerW, prep1.innerH);
-      const words1 = rotatedSignificantly ? [] : parsed1.words;
+        const recOptions: Partial<Tesseract.RecognizeOptions> =
+          layout === 'auto' && !effectiveCrop ? { rotateAuto: true } : {};
 
-      if (!useDualPass || layout !== 'auto') {
-        return { text: text1, confidence: conf1, words: words1 };
-      }
+        const res1 = await worker.recognize(prep1.canvas, recOptions, { text: true, blocks: true });
+        const text1 = cleanExtractedText(res1.data.text || '');
+        const conf1 = Math.round(res1.data.confidence || 0);
+        const appliedRotRad = res1.data.rotateRadians || 0;
+        const rotatedSignificantly = Math.abs(appliedRotRad) > 0.03;
+        const parsed1 = extractLinesAndWords(res1.data.blocks, prep1.pad, prep1.innerW, prep1.innerH);
+        const words1 = rotatedSignificantly ? [] : parsed1.words;
+
+        if (!useDualPass || layout !== 'auto') {
+          return { text: text1, confidence: conf1, words: words1 };
+        }
 
       // Pass 2: Coverage & Dropped-Word Verification using PSM.SPARSE_TEXT in the exact same orientation
       setScanStatus('Verifying completeness & spelling (2nd pass)...');
@@ -1017,7 +1064,7 @@ export default function ImageToText() {
             ln.bbox.y1 - ln.bbox.y0 > 0.005
         )
         .sort((a, b) => a.ln.confidence - b.ln.confidence)
-        .slice(0, 10);
+        .slice(0, 14);
 
       if (weakIndices.length > 0) {
         setScanStatus('Rescuing low-confidence words...');
@@ -1106,7 +1153,7 @@ export default function ImageToText() {
       }
 
       if (workingLines.length > 0) {
-        const mergedText = cleanExtractedText(workingLines.map((l) => l.text).join('\n'));
+        const mergedText = formatWorkingLinesText(workingLines, layout);
         const meaningfulLines = workingLines.filter((l) => isMeaningfulLine(l.text, l.confidence));
         const confPool = meaningfulLines.length > 0 ? meaningfulLines : workingLines;
         const avgLineConf = Math.round(
@@ -1119,180 +1166,26 @@ export default function ImageToText() {
         };
       }
 
-      return {
-        text: text1,
-        confidence: conf1,
-        words: words1,
-      };
+        return {
+          text: text1,
+          confidence: conf1,
+          words: words1,
+        };
+      } catch (err) {
+        if (workerRef.current?.worker === worker) {
+          workerRef.current = null;
+        }
+        await worker.terminate().catch(() => {});
+        throw err;
+      }
     },
     [ensureLoadedImage, getOrCreateWorker]
-  );
-
-  const runAiOcrOnItem = useCallback(
-    async (
-      item: OcrImageItem,
-      baseLang: string,
-      mixEng: boolean,
-      enhance: EnhanceMode,
-      layout: LayoutMode,
-      deepVerify: boolean,
-      cropOverride?: CropRect | null,
-      rotationOverride?: 0 | 90 | 180 | 270
-    ): Promise<{ text: string; confidence: number; detectedLanguage: string; words: RecognizedWord[] }> => {
-      const regionalFallbackLangs = new Set(['ben', 'guj', 'pan', 'urd']);
-      if (regionalFallbackLangs.has(baseLang)) {
-        const langStr = effectiveLangString(baseLang, mixEng);
-        const fallbackRes = await runOcrOnItem(
-          item,
-          langStr,
-          enhance,
-          layout,
-          deepVerify,
-          cropOverride,
-          rotationOverride
-        );
-        return {
-          text: fallbackRes?.text || '',
-          confidence: fallbackRes?.confidence ?? 0,
-          detectedLanguage: OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang,
-          words: fallbackRes?.words || [],
-        };
-      }
-
-      const img = await ensureLoadedImage(item);
-      if (!img) throw new Error('Could not decode image.');
-
-      const effectiveCrop = cropOverride !== undefined ? cropOverride : item.crop;
-      const effectiveRot = rotationOverride !== undefined ? rotationOverride : item.rotation;
-
-      setScanStatus('Preparing crisp image...');
-      setScanProgress(22);
-      const imageDataUrl = buildAiUploadDataUrl(img, effectiveRot, effectiveCrop, enhance);
-
-      setScanStatus(
-        deepVerify ? 'Scanning & verifying with Local AI Vision...' : 'Extracting text with Local AI Vision...'
-      );
-      setScanProgress(58);
-
-      const parseValidWords = (rawWords: unknown): RecognizedWord[] =>
-        Array.isArray(rawWords)
-          ? rawWords.filter(
-              (w): w is RecognizedWord =>
-                Boolean(w) &&
-                typeof w.text === 'string' &&
-                Boolean(w.bbox) &&
-                typeof w.bbox.x0 === 'number' &&
-                typeof w.bbox.y0 === 'number' &&
-                typeof w.bbox.x1 === 'number' &&
-                typeof w.bbox.y1 === 'number'
-            )
-          : [];
-
-      const runTesseractFallback = async () => {
-        setScanStatus('Finishing with local multi-pass OCR...');
-        const langStr = effectiveLangString(baseLang, mixEng);
-        const fallbackRes = await runOcrOnItem(
-          item,
-          langStr,
-          enhance,
-          layout,
-          deepVerify,
-          cropOverride,
-          rotationOverride
-        );
-        return {
-          text: fallbackRes?.text || '',
-          confidence: fallbackRes?.confidence ?? 0,
-          detectedLanguage: OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang,
-          words: fallbackRes?.words || [],
-        };
-      };
-
-      const runBrowserNeuralAi = async () => {
-        setScanStatus('Running Local AI Vision directly in browser...');
-        setScanProgress(64);
-        const { extractTextWithClientAi } = await import('../lib/clientAiOcr');
-        const clientRes = await extractTextWithClientAi({
-          imageDataUrl,
-          language: baseLang,
-          layoutMode: layout,
-          deepVerify,
-        });
-        if (clientRes.unsupportedByLocalAi) {
-          return runTesseractFallback();
-        }
-        setScanProgress(96);
-        return {
-          text: clientRes.text.replace(/\r\n/g, '\n').replace(/[\u200B-\u200D\uFEFF]/g, '').trim(),
-          confidence: clientRes.confidence,
-          detectedLanguage: clientRes.detectedLanguage,
-          words: parseValidWords(clientRes.words),
-        };
-      };
-
-      if (!serverOcrUnavailableRef.current) {
-        try {
-          const response = await fetch('/api/ocr/extract', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              imageDataUrl,
-              language: baseLang,
-              includeEnglish: mixEng,
-              layoutMode: layout,
-              deepVerify,
-            }),
-          });
-
-          const contentType = response.headers.get('content-type') || '';
-          const isJsonResponse = contentType.toLowerCase().includes('application/json');
-
-          if (response.ok && isJsonResponse) {
-            const payload = (await response.json()) as {
-              text?: string;
-              confidence?: number;
-              detectedLanguage?: string;
-              words?: RecognizedWord[];
-              unsupportedByLocalAi?: boolean;
-            };
-            if (payload.unsupportedByLocalAi) {
-              return runTesseractFallback();
-            }
-            setScanProgress(96);
-            const clean = (typeof payload.text === 'string' ? payload.text : '')
-              .replace(/\r\n/g, '\n')
-              .replace(/[\u200B-\u200D\uFEFF]/g, '')
-              .trim();
-            return {
-              text: clean,
-              confidence: typeof payload.confidence === 'number' ? payload.confidence : 96,
-              detectedLanguage: payload.detectedLanguage || 'Detected',
-              words: parseValidWords(payload.words),
-            };
-          }
-
-          if (response.status === 404 || response.status === 405 || response.status === 501 || !isJsonResponse) {
-            serverOcrUnavailableRef.current = true;
-          }
-        } catch {
-          // Server OCR unavailable; fall through seamlessly to browser AI Vision
-        }
-      }
-
-      try {
-        return await runBrowserNeuralAi();
-      } catch {
-        return await runTesseractFallback();
-      }
-    },
-    [effectiveLangString, ensureLoadedImage, runOcrOnItem]
   );
 
   const scanItemById = useCallback(
     async (
       targetId: string,
       override?: {
-        engine?: OcrEngine;
         lang?: string;
         mixEng?: boolean;
         enhance?: EnhanceMode;
@@ -1306,13 +1199,16 @@ export default function ImageToText() {
       if (!target) return;
 
       const myGen = ++scanGenRef.current;
-      const activeEngine = override?.engine ?? ocrEngine;
       const baseLang = override?.lang ?? language;
       const mixEng = override?.mixEng ?? includeEnglish;
       const langStr = effectiveLangString(baseLang, mixEng);
       const useEnhance = override?.enhance ?? enhanceMode;
       const useLayout = override?.layout ?? layoutMode;
       const useDual = override?.useDualPass ?? dualPassVerify;
+      const detectedLangLabel =
+        baseLang === 'auto'
+          ? 'English (Browser OCR)'
+          : OCR_LANGUAGES.find((l) => l.code === baseLang)?.label || baseLang;
 
       setIsScanning(true);
       setScanError(null);
@@ -1320,35 +1216,15 @@ export default function ImageToText() {
       setScanStatus('Preparing image...');
 
       try {
-        let result: {
-          text: string;
-          confidence: number;
-          detectedLanguage?: string;
-          words: RecognizedWord[];
-        } | null = null;
-
-        if (activeEngine === 'ai') {
-          result = await runAiOcrOnItem(
-            target,
-            baseLang,
-            mixEng,
-            useEnhance,
-            useLayout,
-            useDual,
-            override?.crop,
-            override?.rotation
-          );
-        } else {
-          result = await runOcrOnItem(
-            target,
-            langStr,
-            useEnhance,
-            useLayout,
-            useDual,
-            override?.crop,
-            override?.rotation
-          );
-        }
+        const result = await runOcrOnItem(
+          target,
+          langStr,
+          useEnhance,
+          useLayout,
+          useDual,
+          override?.crop,
+          override?.rotation
+        );
 
         if (myGen !== scanGenRef.current || !result) return;
 
@@ -1359,7 +1235,7 @@ export default function ImageToText() {
                   ...it,
                   text: result.text,
                   confidence: result.confidence,
-                  detectedLanguage: result.detectedLanguage,
+                  detectedLanguage: detectedLangLabel,
                   words: result.words,
                   scanned: true,
                 }
@@ -1371,7 +1247,7 @@ export default function ImageToText() {
         setScanError(
           err instanceof Error
             ? err.message
-            : 'OCR failed. Try switching enhancement mode or engine.'
+            : 'OCR failed. Try switching enhancement mode or language.'
         );
       } finally {
         if (myGen === scanGenRef.current) {
@@ -1388,8 +1264,6 @@ export default function ImageToText() {
       includeEnglish,
       language,
       layoutMode,
-      ocrEngine,
-      runAiOcrOnItem,
       runOcrOnItem,
     ]
   );
@@ -1401,6 +1275,10 @@ export default function ImageToText() {
     setIsScanning(true);
     setScanError(null);
     const langStr = effectiveLangString(language, includeEnglish);
+    const detectedLangLabel =
+      language === 'auto'
+        ? 'English (Browser OCR)'
+        : OCR_LANGUAGES.find((l) => l.code === language)?.label || language;
 
     try {
       for (let i = 0; i < queue.length; i++) {
@@ -1408,23 +1286,13 @@ export default function ImageToText() {
         const item = queue[i];
         setActiveId(item.id);
         setScanStatus(`Scanning image ${i + 1} of ${queue.length}...`);
-        const result =
-          ocrEngine === 'ai'
-            ? await runAiOcrOnItem(
-                item,
-                language,
-                includeEnglish,
-                enhanceMode,
-                layoutMode,
-                dualPassVerify
-              )
-            : await runOcrOnItem(
-                item,
-                langStr,
-                enhanceMode,
-                layoutMode,
-                dualPassVerify
-              );
+        const result = await runOcrOnItem(
+          item,
+          langStr,
+          enhanceMode,
+          layoutMode,
+          dualPassVerify
+        );
         if (myGen !== scanGenRef.current) break;
         if (result) {
           setItems((prev) =>
@@ -1434,8 +1302,7 @@ export default function ImageToText() {
                     ...it,
                     text: result.text,
                     confidence: result.confidence,
-                    detectedLanguage:
-                      'detectedLanguage' in result ? result.detectedLanguage : undefined,
+                    detectedLanguage: detectedLangLabel,
                     words: result.words,
                     scanned: true,
                   }
@@ -1884,7 +1751,7 @@ export default function ImageToText() {
   return (
     <ToolLayout
       title="Image to Text (OCR)"
-      description="High-precision local AI Vision OCR supporting 20+ languages, screenshots, tilted photos, tables, and multi-format export without external APIs."
+      description="High-precision browser OCR supporting 20+ languages, screenshots, receipts, tilted photos, tables, and multi-format export—100% locally in your browser."
       toolId="image-to-text"
       acceptedFileTypes={['image/*']}
       multiple={true}
@@ -2325,40 +2192,11 @@ export default function ImageToText() {
                   </div>
                 </div>
 
-                {/* Engine, Precision & Mixed-Script Toggles */}
+                {/* Precision & Mixed-Script Toggles */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] font-semibold text-gray-700">
-                  <div className="flex items-center gap-1 p-0.5 bg-gray-200/70 rounded-lg">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOcrEngine('ai');
-                        scanItemById(activeItem.id, { engine: 'ai' });
-                      }}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
-                        ocrEngine === 'ai'
-                          ? 'bg-white text-[#e8501a] shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                      title="100% API-free local neural AI Vision OCR for screenshots, tables, dark mode UIs, and tilted pages"
-                    >
-                      AI Vision (Local)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOcrEngine('local');
-                        scanItemById(activeItem.id, { engine: 'local' });
-                      }}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
-                        ocrEngine === 'local'
-                          ? 'bg-white text-gray-900 shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                      title="Client-side browser Tesseract OCR engine"
-                    >
-                      Browser OCR
-                    </button>
-                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10.5px] font-bold">
+                    Browser OCR
+                  </span>
 
                   <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                     <input
@@ -2394,21 +2232,7 @@ export default function ImageToText() {
 
               {scanError && (
                 <div className="mx-3 mt-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center justify-between gap-2 shrink-0">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p>{scanError}</p>
-                    {ocrEngine === 'ai' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOcrEngine('local');
-                          scanItemById(activeItem.id, { engine: 'local' });
-                        }}
-                        className="text-[11px] font-bold text-[#e8501a] hover:underline cursor-pointer"
-                      >
-                        Switch to Browser OCR
-                      </button>
-                    )}
-                  </div>
+                  <p className="min-w-0 flex-1">{scanError}</p>
                   <button type="button" onClick={() => setScanError(null)} className="shrink-0">
                     <X className="w-3.5 h-3.5" />
                   </button>
