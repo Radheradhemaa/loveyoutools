@@ -27,6 +27,7 @@
     "@types/pngjs": "^6.0.5",
     "canvas-confetti": "^1.9.4",
     "docx": "^9.16.2",
+    "docx-preview": "^0.4.1",
     "dotenv": "^18.0.10",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",

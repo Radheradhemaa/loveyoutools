@@ -60,6 +60,7 @@ const SeoTools = lazyWithRetry(() => import('../tools/SeoTools'));
 const SocialTools = lazyWithRetry(() => import('../tools/SocialTools'));
 const ImageTools = lazyWithRetry(() => import('../tools/ImageTools'));
 const PdfTools = lazyWithRetry(() => import('../tools/PdfTools'));
+const WordToPdfTool = lazyWithRetry(() => import('../tools/WordToPdfTool'));
 const PhotoSignResizer = lazyWithRetry(() => import('../tools/PhotoSignResizer'));
 const AdvancedPdfEditor = lazyWithRetry(() => import('../tools/AdvancedPdfEditor'));
 const AdvancedPdfCropper = lazyWithRetry(() => import('../tools/AdvancedPdfCropper'));
@@ -147,6 +148,7 @@ export default function ToolPage() {
     if (tool.id === 'photo-sign-resizer') return <PhotoSignResizer />;
     if (tool.id === 'pdf-editor') return <AdvancedPdfEditor />;
     if (tool.id === 'crop-pdf') return <AdvancedPdfCropper />;
+    if (tool.id === 'word-to-pdf') return <WordToPdfTool />;
     if (tool.id === 'image-cropper') return <ImageCropper />;
     if (tool.id === 'image-color-picker') return <ImageColorPicker />;
     if (tool.id === 'photo-filters') return <PhotoFilters />;
