@@ -873,7 +873,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
                     <option value="ocr">Deep OCR Text Extraction (Scanned PDFs)</option>
                   </select>
                   <p className="text-[11px] text-text-muted mt-1.5">
-                    Preserves every page edge-to-edge exactly as shown in the PDF (Aadhaar/ID cards, Hindi/English fonts, tables, QR codes, seals, and colors) with zero text shifting. Click any text in the preview to edit before downloading .docx.
+                    Preserves every page edge-to-edge exactly as shown in the PDF (Aadhaar/ID cards, Hindi/English fonts, tables, QR codes, seals, and colors) with zero text shifting. Edit any text, logo, image, or signature in the popup window before downloading .docx.
                   </p>
                 </div>
 

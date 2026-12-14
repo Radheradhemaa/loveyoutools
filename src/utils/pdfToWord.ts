@@ -130,6 +130,35 @@ export interface ExactTextAnnotation {
   align: EditableAlign;
 }
 
+export interface ExactDetectedImageRegion {
+  id: string;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  previewDataUrl: string;
+  bgHex: string;
+  label: string;
+}
+
+export interface ExactImageAnnotation {
+  id: string;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  origXPct?: number;
+  origYPct?: number;
+  origWPct?: number;
+  origHPct?: number;
+  origBgHex?: string;
+  imageDataUrl: string;
+  pngBytes: Uint8Array;
+  hidden?: boolean;
+  maskOriginal?: boolean;
+  label?: string;
+}
+
 export interface EditableWordPage {
   pageNumber: number;
   pageWidthPt: number;
@@ -144,6 +173,8 @@ export interface EditableWordPage {
   snapshotDataUrl?: string;
   detectedTextRegions?: ExactDetectedTextRegion[];
   textAnnotations?: ExactTextAnnotation[];
+  detectedImageRegions?: ExactDetectedImageRegion[];
+  imageAnnotations?: ExactImageAnnotation[];
   blocks: EditableWordBlock[];
 }
 
@@ -679,8 +710,8 @@ async function cropVectorClustersFromCanvas(
     const h = r.y1 - r.y0;
     if (w < 0.6 || h < 0.6) return false;
     if (w > pageWidthPt * 0.85 && h > pageHeightPt * 0.85) return false;
-    // Skip isolated hairline rules already handled as VectorLine
-    if ((h <= 3.5 && w >= 24) || (w <= 3.5 && h >= 24)) return false;
+    // Skip isolated long hairline rules already handled as VectorLine
+    if ((h <= 3.2 && w >= 28) || (w <= 3.2 && h >= 28)) return false;
     // Skip if already inside an extracted raster image
     const insideRaster = existingImages.some(
       (img) =>
@@ -692,7 +723,7 @@ async function cropVectorClustersFromCanvas(
     );
     if (insideRaster) return false;
     // Skip if heavily overlapping text
-    if (textBoxes.some((tb) => rectsOverlap(r, tb, 1))) return false;
+    if (textBoxes.some((tb) => rectsOverlap(r, tb, 0.5))) return false;
     return true;
   });
 
@@ -733,15 +764,16 @@ async function cropVectorClustersFromCanvas(
   for (const cl of clusters) {
     const w = cl.box.x1 - cl.box.x0;
     const h = cl.box.y1 - cl.box.y0;
-    // Require a meaningful visual element (e.g., QR code, emblem, logo, stamp)
-    if (w < 18 || h < 18) continue;
-    if (cl.count < 3 && (w < 26 || h < 26)) continue;
+    // Require a meaningful visual element (QR code, emblem, logo, stamp, or handwritten vector signature)
+    if (w < 14 || h < 10 || w * h < 200) continue;
+    if (cl.count < 2 && (w < 22 || h < 14)) continue;
     if (w > pageWidthPt * 0.72 && h > pageHeightPt * 0.72) continue;
     // Ensure cluster does not accidentally swallow real text blocks
     const overlapsText = textBoxes.some((tb) => {
       const ix = Math.max(0, Math.min(cl.box.x1, tb.x1) - Math.max(cl.box.x0, tb.x0));
       const iy = Math.max(0, Math.min(cl.box.y1, tb.y1) - Math.max(cl.box.y0, tb.y0));
-      return ix * iy > 16;
+      const tbArea = Math.max(1, (tb.x1 - tb.x0) * (tb.y1 - tb.y0));
+      return ix * iy > Math.min(28, tbArea * 0.35);
     });
     if (overlapsText) continue;
 
@@ -905,7 +937,11 @@ async function extractPageVisualElements(
       } else if (fn === OPS.setStrokeGray && typeof args?.[0] === 'number') {
         const g = Math.round((args[0] <= 1 ? args[0] * 255 : args[0]));
         state.strokeHex = rgbToHex(g, g, g);
-      } else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) {
+      } else if (
+        fn === OPS.paintImageXObject ||
+        fn === OPS.paintInlineImageXObject ||
+        fn === OPS.paintImageMaskXObject
+      ) {
         const combined = multiplyMatrices(viewport.transform, state.ctm);
         const corners = [
           applyMatrixToPoint(combined, 0, 0),
@@ -937,29 +973,57 @@ async function extractPageVisualElements(
         if (isDuplicate) continue;
         seenImgBoxes.push({ x: minX, y: minY, w: boxW, h: boxH });
 
-        let imgObj: any = null;
-        if (fn === OPS.paintInlineImageXObject) {
-          imgObj = args?.[0] || null;
-        } else if (args?.[0]) {
-          const objName = String(args[0]);
-          imgObj = objName.startsWith('g_')
-            ? await resolvePdfObject(page.commonObjs, objName)
-            : await resolvePdfObject(page.objs, objName);
+        const isTransformedOrMask =
+          fn === OPS.paintImageMaskXObject ||
+          Math.abs(combined[1]) > 0.05 ||
+          Math.abs(combined[2]) > 0.05 ||
+          combined[0] < 0;
+
+        let pngBytes: Uint8Array | null = null;
+        if (!isTransformedOrMask) {
+          let imgObj: any = null;
+          if (fn === OPS.paintInlineImageXObject) {
+            imgObj = args?.[0] || null;
+          } else if (args?.[0]) {
+            const objName = String(args[0]);
+            imgObj = objName.startsWith('g_')
+              ? await resolvePdfObject(page.commonObjs, objName)
+              : await resolvePdfObject(page.objs, objName);
+          }
+          if (imgObj) {
+            pngBytes = await imageObjectToPngBytes(imgObj);
+          }
         }
 
-        if (imgObj) {
-          const pngBytes = await imageObjectToPngBytes(imgObj);
-          if (pngBytes && pngBytes.length > 0) {
-            images.push({
-              x: minX,
-              y: minY,
-              width: boxW,
-              height: boxH,
-              pngBytes,
-              previewDataUrl: uint8ToDataUrl(pngBytes),
-              isFullPage,
-            });
+        // For image masks (common in PDF signatures/stamps/logos) or rotated/flipped images, crop upright from rendered canvas
+        if (!pngBytes && pageCanvas.width > 0 && pageCanvas.height > 0 && !isFullPage) {
+          const sx = pageCanvas.width / Math.max(1, viewport.width);
+          const sy = pageCanvas.height / Math.max(1, viewport.height);
+          const px0 = Math.max(0, Math.floor(minX * sx));
+          const py0 = Math.max(0, Math.floor(minY * sy));
+          const cw = Math.max(8, Math.min(pageCanvas.width - px0, Math.ceil(boxW * sx)));
+          const ch = Math.max(8, Math.min(pageCanvas.height - py0, Math.ceil(boxH * sy)));
+          const cropC = document.createElement('canvas');
+          cropC.width = cw;
+          cropC.height = ch;
+          const cctx = cropC.getContext('2d');
+          if (cctx) {
+            cctx.drawImage(pageCanvas, px0, py0, cw, ch, 0, 0, cw, ch);
+            const blob = await new Promise<Blob | null>((resolve) => cropC.toBlob(resolve, 'image/png'));
+            if (blob) pngBytes = new Uint8Array(await blob.arrayBuffer());
           }
+        }
+
+        if (pngBytes && pngBytes.length > 0) {
+          images.push({
+            x: minX,
+            y: minY,
+            width: boxW,
+            height: boxH,
+            pngBytes,
+            previewDataUrl: uint8ToDataUrl(pngBytes),
+            isFullPage,
+          });
         }
       } else if (fn === OPS.constructPath && Array.isArray(args)) {
         const subOp: number = args[0];
@@ -999,7 +1063,7 @@ async function extractPageVisualElements(
         const hasFill = fillOps.has(subOp);
 
         // Horizontal line (thin stroked path or thin filled rect)
-        if (h <= 4.2 && w >= 12) {
+        if (h <= 3.2 && w >= 28) {
           const color = hasFill && state.fillHex !== 'FFFFFF' ? state.fillHex : state.strokeHex;
           hLines.push({
             orientation: 'horizontal',
@@ -1015,7 +1079,7 @@ async function extractPageVisualElements(
         }
 
         // Vertical line
-        if (w <= 4.2 && h >= 12) {
+        if (w <= 3.2 && h >= 28) {
           const color = hasFill && state.fillHex !== 'FFFFFF' ? state.fillHex : state.strokeHex;
           vLines.push({
             orientation: 'vertical',
@@ -2503,6 +2567,10 @@ export function cloneEditableDoc(doc: EditableWordDocument): EditableWordDocumen
       snapshotPngBytes: pg.snapshotPngBytes ? new Uint8Array(pg.snapshotPngBytes) : undefined,
       detectedTextRegions: pg.detectedTextRegions ? pg.detectedTextRegions.map((r) => ({ ...r })) : undefined,
       textAnnotations: pg.textAnnotations ? pg.textAnnotations.map((a) => ({ ...a })) : undefined,
+      detectedImageRegions: pg.detectedImageRegions ? pg.detectedImageRegions.map((r) => ({ ...r })) : undefined,
+      imageAnnotations: pg.imageAnnotations
+        ? pg.imageAnnotations.map((a) => ({ ...a, pngBytes: new Uint8Array(a.pngBytes) }))
+        : undefined,
       blocks: cloneBlocksDeep(pg.blocks),
     })),
   };
@@ -2510,19 +2578,23 @@ export function cloneEditableDoc(doc: EditableWordDocument): EditableWordDocumen
 
 async function compositeExactSnapshotPng(pg: EditableWordPage): Promise<Uint8Array | null> {
   const annotations = pg.textAnnotations || [];
-  if (annotations.length === 0) {
+  const imageAnns = pg.imageAnnotations || [];
+  if (annotations.length === 0 && imageAnns.length === 0) {
     return pg.snapshotPngBytes || null;
   }
   if (!pg.snapshotDataUrl || typeof document === 'undefined') {
     return pg.snapshotPngBytes || null;
   }
 
-  const img = await new Promise<HTMLImageElement | null>((resolve) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => resolve(null);
-    el.src = pg.snapshotDataUrl!;
-  });
+  const loadImg = (src: string) =>
+    new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => resolve(null);
+      el.src = src;
+    });
+
+  const img = await loadImg(pg.snapshotDataUrl);
   if (!img) return pg.snapshotPngBytes || null;
 
   const canvas = document.createElement('canvas');
@@ -2533,8 +2605,33 @@ async function compositeExactSnapshotPng(pg: EditableWordPage): Promise<Uint8Arr
 
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
+  // Pass 1: Mask original image/logo/sign footprints when moved, resized, replaced, or deleted
+  for (const im of imageAnns) {
+    if (im.maskOriginal !== false && im.origWPct && im.origHPct) {
+      const ox = Math.max(0, (im.origXPct ?? 0) / 100 * canvas.width - 2);
+      const oy = Math.max(0, (im.origYPct ?? 0) / 100 * canvas.height - 2);
+      const ow = (im.origWPct / 100) * canvas.width + 4;
+      const oh = (im.origHPct / 100) * canvas.height + 4;
+      ctx.fillStyle = `#${(im.origBgHex || 'FFFFFF').replace('#', '')}`;
+      ctx.fillRect(ox, oy, ow, oh);
+    }
+  }
+
+  // Pass 2: Draw updated/added logos, photos, stamps, and drawn signatures
+  for (const im of imageAnns) {
+    if (im.hidden || !im.imageDataUrl) continue;
+    const overlayEl = await loadImg(im.imageDataUrl);
+    if (!overlayEl) continue;
+    const ix = (im.xPct / 100) * canvas.width;
+    const iy = (im.yPct / 100) * canvas.height;
+    const iw = Math.max(4, (im.wPct / 100) * canvas.width);
+    const ih = Math.max(4, (im.hPct / 100) * canvas.height);
+    ctx.drawImage(overlayEl, ix, iy, iw, ih);
+  }
+
   const scalePtToPx = canvas.width / Math.max(1, pg.pageWidthPt);
 
+  // Pass 3: Render direct cursor text edits on top
   for (const ann of annotations) {
     const x = (ann.xPct / 100) * canvas.width;
     const y = (ann.yPct / 100) * canvas.height;
@@ -2595,7 +2692,9 @@ export function computeEditableDocMetrics(doc: EditableWordDocument): {
     if (pg.isOcrPage) ocrPages += 1;
 
     if (pg.isExactSnapshot) {
-      counters.images += 1;
+      const detectedImgs = pg.detectedImageRegions?.length || 0;
+      const customImgs = (pg.imageAnnotations || []).filter((a) => !a.id.startsWith('imgreg_') && !a.hidden).length;
+      counters.images += Math.max(1, detectedImgs + customImgs);
       const detectedLines = (pg.detectedTextRegions || []).map((r) => r.text).filter(Boolean);
       const annotLines = (pg.textAnnotations || []).map((a) => a.text).filter(Boolean);
       counters.paragraphs += detectedLines.length + annotLines.length;
@@ -2821,11 +2920,14 @@ export async function convertPdfToWordDocx(options: PdfToWordOptions): Promise<P
         const pngBytes = blob ? new Uint8Array(await blob.arrayBuffer()) : undefined;
         const dataUrl = pngBytes ? uint8ToDataUrl(pngBytes) : undefined;
 
-        // Extract tight, non-overlapping clickable line regions so direct cursor edits never hide text below
+        // Extract tight, non-overlapping clickable line regions + logo/photo/signature graphic regions
         let detectedTextRegions: ExactDetectedTextRegion[] = [];
+        let detectedImageRegions: ExactDetectedImageRegion[] = [];
+        let extractedRawItems: RawTextItem[] = [];
         try {
           const textContent = await page.getTextContent();
           const { items } = extractRawItems(textContent, viewport, ctx, canvas.width, canvas.height);
+          extractedRawItems = items;
           const lines = buildVisualLines(items);
           for (const ln of lines) {
             for (const seg of ln.segments) {
@@ -2879,6 +2981,46 @@ export async function convertPdfToWordDocx(options: PdfToWordOptions): Promise<P
           detectedTextRegions = [];
         }
 
+        // Also detect raster & vector logos, photos, seals, QR codes, and signatures for direct visual editing
+        try {
+          const visualEls = await extractPageVisualElements(page, viewport, extractedRawItems, canvas);
+          const candidateImgs = visualEls.images.filter(
+            (im) => !im.isFullPage && im.width >= 10 && im.height >= 8
+          );
+          for (const im of candidateImgs) {
+            const xPct = Math.max(0, Math.min(99, (im.x / pageWidthPt) * 100));
+            const yPct = Math.max(0, Math.min(99, (im.y / pageHeightPt) * 100));
+            const wPct = Math.max(1, Math.min(100 - xPct, (im.width / pageWidthPt) * 100));
+            const hPct = Math.max(1, Math.min(100 - yPct, (im.height / pageHeightPt) * 100));
+            const bgHex = sampleBgColorFromCanvas(
+              ctx,
+              canvas.width,
+              canvas.height,
+              pageWidthPt,
+              pageHeightPt,
+              { x0: im.x, y0: im.y, x1: im.x + im.width, y1: im.y + im.height }
+            );
+            const label =
+              im.width >= im.height * 2.1 && im.height <= 68
+                ? 'Signature / Stamp'
+                : im.width <= 110 && im.height <= 110
+                ? 'Logo / Graphic'
+                : 'Image / Photo';
+            detectedImageRegions.push({
+              id: nextId('di'),
+              xPct,
+              yPct,
+              wPct,
+              hPct,
+              previewDataUrl: im.previewDataUrl,
+              bgHex,
+              label,
+            });
+          }
+        } catch {
+          detectedImageRegions = [];
+        }
+
         editablePages.push({
           pageNumber: pageIdx,
           pageWidthPt,
@@ -2893,6 +3035,8 @@ export async function convertPdfToWordDocx(options: PdfToWordOptions): Promise<P
           snapshotDataUrl: dataUrl,
           detectedTextRegions,
           textAnnotations: [],
+          detectedImageRegions,
+          imageAnnotations: [],
           blocks: [],
         });
         continue;

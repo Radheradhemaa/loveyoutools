@@ -5,10 +5,13 @@ import {
   AlignRight,
   Bold,
   CheckCircle2,
+  Crop,
   Download,
   Edit3,
+  ImagePlus,
   Italic,
   Maximize2,
+  PenTool,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -26,10 +29,17 @@ import type {
   EditableWordBlock,
   EditableWordDocument,
   EditableWordPage,
+  ExactDetectedImageRegion,
   ExactDetectedTextRegion,
+  ExactImageAnnotation,
   ExactTextAnnotation,
   PdfToWordStats,
 } from '../utils/pdfToWord';
+import SignaturePadModal, {
+  cropRegionFromDataUrl,
+  fileToPngAsset,
+  type PngAsset,
+} from './SignaturePadModal';
 
 interface EditableWordPreviewProps {
   editableDoc: EditableWordDocument;
@@ -173,6 +183,8 @@ interface BlockRendererProps {
   onFocusBlock: (id: string) => void;
   onUpdateBlock: (id: string, updater: (b: EditableWordBlock) => EditableWordBlock | null) => void;
   onInsertAfter: (afterId: string) => void;
+  onReplaceImageBlock?: (blockId: string) => void;
+  onDrawSignForBlock?: (blockId: string) => void;
   compactScale?: number;
 }
 
@@ -182,6 +194,8 @@ function BlockRenderer({
   onFocusBlock,
   onUpdateBlock,
   onInsertAfter,
+  onReplaceImageBlock,
+  onDrawSignForBlock,
   compactScale = 1,
 }: BlockRendererProps) {
   if (block.kind === 'paragraph') {
@@ -362,33 +376,155 @@ function BlockRenderer({
 
   if (block.kind === 'image') {
     const img = block as EditableImageBlock;
+    const isFocused = focusedId === img.id;
     const justifyClass =
       img.alignment === 'center'
         ? 'justify-center'
         : img.alignment === 'right'
         ? 'justify-end'
         : 'justify-start';
+
+    const scaleImage = (factor: number) => {
+      onUpdateBlock(img.id, (prev) => {
+        if (prev.kind !== 'image') return prev;
+        const nextW = Math.max(24, Math.min(720, Math.round(prev.widthPx * factor)));
+        const ratio = prev.heightPx / Math.max(1, prev.widthPx);
+        return {
+          ...prev,
+          widthPx: nextW,
+          heightPx: Math.max(16, Math.round(nextW * ratio)),
+        };
+      });
+    };
+
+    const setImgAlign = (alignment: EditableAlign) => {
+      onUpdateBlock(img.id, (prev) => (prev.kind === 'image' ? { ...prev, alignment } : prev));
+    };
+
     return (
-      <div className={`py-1 flex ${justifyClass} relative group`}>
-        <div className="relative inline-block rounded border border-transparent group-hover:border-slate-300 p-0.5 transition-colors">
-          <img
-            src={img.previewDataUrl}
-            alt="Extracted document graphic"
-            style={{
-              maxWidth: '100%',
-              width: `${Math.max(24, Math.round(img.widthPx * 0.85 * compactScale))}px`,
-              height: 'auto',
-            }}
-            className="object-contain rounded-xs block"
-          />
-          <button
-            type="button"
-            onClick={() => onUpdateBlock(img.id, () => null)}
-            title="Remove image"
-            className="opacity-0 group-hover:opacity-100 absolute top-1 right-1 bg-slate-900/80 hover:bg-red-600 text-white p-1 rounded shadow transition-opacity"
+      <div className="py-1 space-y-1">
+        {isFocused && (
+          <div className={`flex ${justifyClass}`}>
+            <div className="flex flex-wrap items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-800 text-white text-[11px] w-fit shadow-md z-10">
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  scaleImage(0.85);
+                }}
+                title="Smaller image"
+                className="px-1.5 py-0.5 rounded hover:bg-slate-700 font-bold cursor-pointer"
+              >
+                -
+              </button>
+              <span className="text-[10px] text-slate-300 px-1">{Math.round(img.widthPx)}px</span>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  scaleImage(1.18);
+                }}
+                title="Larger image"
+                className="px-1.5 py-0.5 rounded hover:bg-slate-700 font-bold cursor-pointer"
+              >
+                +
+              </button>
+              <span className="w-px h-3.5 bg-slate-600 mx-0.5" />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setImgAlign('left');
+                }}
+                title="Align Left"
+                className={`p-1 rounded hover:bg-slate-700 cursor-pointer ${img.alignment === 'left' ? 'bg-blue-600' : ''}`}
+              >
+                <AlignLeft className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setImgAlign('center');
+                }}
+                title="Align Center"
+                className={`p-1 rounded hover:bg-slate-700 cursor-pointer ${img.alignment === 'center' ? 'bg-blue-600' : ''}`}
+              >
+                <AlignCenter className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setImgAlign('right');
+                }}
+                title="Align Right"
+                className={`p-1 rounded hover:bg-slate-700 cursor-pointer ${img.alignment === 'right' ? 'bg-blue-600' : ''}`}
+              >
+                <AlignRight className="w-3 h-3" />
+              </button>
+              <span className="w-px h-3.5 bg-slate-600 mx-0.5" />
+              {onReplaceImageBlock && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onReplaceImageBlock(img.id);
+                  }}
+                  title="Replace image / logo"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-700 cursor-pointer"
+                >
+                  <ImagePlus className="w-3 h-3" />
+                  Replace
+                </button>
+              )}
+              {onDrawSignForBlock && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onDrawSignForBlock(img.id);
+                  }}
+                  title="Replace with drawn signature"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-700 cursor-pointer"
+                >
+                  <PenTool className="w-3 h-3" />
+                  Sign
+                </button>
+              )}
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onUpdateBlock(img.id, () => null);
+                }}
+                title="Remove image"
+                className="p-1 rounded hover:bg-red-600 text-red-300 hover:text-white cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className={`flex ${justifyClass} relative group`}>
+          <div
+            onClick={() => onFocusBlock(img.id)}
+            title="Click to resize, align, replace, or remove"
+            className={`relative inline-block rounded border p-0.5 transition-colors cursor-pointer ${
+              isFocused ? 'border-blue-500 ring-2 ring-blue-500/25' : 'border-transparent group-hover:border-slate-300'
+            }`}
           >
-            <Trash2 className="w-3 h-3" />
-          </button>
+            <img
+              src={img.previewDataUrl}
+              alt="Extracted document graphic"
+              style={{
+                maxWidth: '100%',
+                width: `${Math.max(24, Math.round(img.widthPx * 0.85 * compactScale))}px`,
+                height: 'auto',
+              }}
+              className="object-contain rounded-xs block"
+            />
+          </div>
         </div>
       </div>
     );
@@ -434,6 +570,8 @@ function BlockRenderer({
                             onFocusBlock={onFocusBlock}
                             onUpdateBlock={onUpdateBlock}
                             onInsertAfter={onInsertAfter}
+                            onReplaceImageBlock={onReplaceImageBlock}
+                            onDrawSignForBlock={onDrawSignForBlock}
                             compactScale={compactScale}
                           />
                         ))}
@@ -456,20 +594,42 @@ interface ExactSnapshotPageEditorProps {
   pg: EditableWordPage;
   totalPages: number;
   pageRenderWidthPx: number;
+  activeTool: 'edit' | 'crop_area';
+  onFinishCropTool: () => void;
   onUpdateAnnotations: (annotations: ExactTextAnnotation[]) => void;
+  onUpdateImageAnnotations: (imageAnnotations: ExactImageAnnotation[]) => void;
+  onReplaceExactImage: (target: { pageNumber: number; regionId?: string; imgAnnId?: string }) => void;
+  onDrawSignExactImage: (target: { pageNumber: number; regionId?: string; imgAnnId?: string }) => void;
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const b64 = dataUrl.split(',')[1] || '';
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
 function ExactSnapshotPageEditor({
   pg,
   totalPages,
   pageRenderWidthPx,
+  activeTool,
+  onFinishCropTool,
   onUpdateAnnotations,
+  onUpdateImageAnnotations,
+  onReplaceExactImage,
+  onDrawSignExactImage,
 }: ExactSnapshotPageEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const freeInputRef = useRef<HTMLInputElement>(null);
   const [measuredWidthPx, setMeasuredWidthPx] = useState(pageRenderWidthPx);
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(null);
   const [focusedRegionId, setFocusedRegionId] = useState<string | null>(null);
+  const [selectedImgId, setSelectedImgId] = useState<string | null>(null);
+
+  // Drag-select area state (for cropping/editing any logo or signature on scanned PDFs)
+  const [cropRect, setCropRect] = useState<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -501,13 +661,15 @@ function ExactSnapshotPageEditor({
 
   const annotations = pg.textAnnotations || [];
   const detectedRegions = pg.detectedTextRegions || [];
+  const detectedImages = pg.detectedImageRegions || [];
+  const imageAnns = pg.imageAnnotations || [];
+
   const pxPerPt = measuredWidthPx / Math.max(1, pg.pageWidthPt);
   const pageRenderHeightPx = measuredWidthPx * (pg.pageHeightPt / Math.max(1, pg.pageWidthPt));
 
-  // Identify custom free-placed annotations that are NOT mapped to a detected text region
+  // Separate text overrides vs custom free text
   const regionMap = new Map<string, ExactTextAnnotation>();
   const customAnnotations: ExactTextAnnotation[] = [];
-
   for (const ann of annotations) {
     if (ann.id.startsWith('reg_')) {
       regionMap.set(ann.id.slice(4), ann);
@@ -515,6 +677,124 @@ function ExactSnapshotPageEditor({
       customAnnotations.push(ann);
     }
   }
+
+  // Separate detected image overrides vs custom/cropped image annotations
+  const imgRegionMap = new Map<string, ExactImageAnnotation>();
+  const customImageAnns: ExactImageAnnotation[] = [];
+  for (const im of imageAnns) {
+    if (im.id.startsWith('imgreg_')) {
+      imgRegionMap.set(im.id.slice(7), im);
+    } else {
+      customImageAnns.push(im);
+    }
+  }
+
+  const ensureDetectedImageOverride = (reg: ExactDetectedImageRegion): ExactImageAnnotation => {
+    const existing = imgRegionMap.get(reg.id);
+    if (existing) return existing;
+    return {
+      id: `imgreg_${reg.id}`,
+      xPct: reg.xPct,
+      yPct: reg.yPct,
+      wPct: reg.wPct,
+      hPct: reg.hPct,
+      origXPct: reg.xPct,
+      origYPct: reg.yPct,
+      origWPct: reg.wPct,
+      origHPct: reg.hPct,
+      origBgHex: reg.bgHex || 'FFFFFF',
+      imageDataUrl: reg.previewDataUrl,
+      pngBytes: dataUrlToBytes(reg.previewDataUrl),
+      maskOriginal: true,
+      label: reg.label,
+    };
+  };
+
+  const upsertImgAnnotation = (nextAnn: ExactImageAnnotation) => {
+    const exists = imageAnns.some((a) => a.id === nextAnn.id);
+    onUpdateImageAnnotations(
+      exists ? imageAnns.map((a) => (a.id === nextAnn.id ? nextAnn : a)) : [...imageAnns, nextAnn]
+    );
+  };
+
+  const startMoveOrResizeImg = (
+    e: React.PointerEvent,
+    mode: 'move' | 'resize_se' | 'resize_e' | 'resize_s',
+    baseAnn: ExactImageAnnotation,
+    isUntouchedDetected: boolean
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedAnnId(null);
+    setFocusedRegionId(null);
+    setSelectedImgId(baseAnn.id);
+
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const origX = baseAnn.xPct;
+    const origY = baseAnn.yPct;
+    const origW = baseAnn.wPct;
+    const origH = baseAnn.hPct;
+    const aspectRatioPct = origH / Math.max(0.5, origW);
+    let movedEnough = false;
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const dxPx = ev.clientX - startClientX;
+      const dyPx = ev.clientY - startClientY;
+      if (!movedEnough && Math.hypot(dxPx, dyPx) < 2.5) return;
+      movedEnough = true;
+
+      const dxPct = (dxPx / rect.width) * 100;
+      const dyPct = (dyPx / rect.height) * 100;
+
+      let nextX = origX;
+      let nextY = origY;
+      let nextW = origW;
+      let nextH = origH;
+
+      if (mode === 'move') {
+        nextX = Math.max(0, Math.min(100 - origW, origX + dxPct));
+        nextY = Math.max(0, Math.min(100 - origH, origY + dyPct));
+      } else if (mode === 'resize_se') {
+        nextW = Math.max(2, Math.min(100 - origX, origW + dxPct));
+        nextH = Math.max(1.5, Math.min(100 - origY, nextW * aspectRatioPct));
+        if (origY + nextH > 100) {
+          nextH = 100 - origY;
+          nextW = nextH / Math.max(0.1, aspectRatioPct);
+        }
+      } else if (mode === 'resize_e') {
+        nextW = Math.max(2, Math.min(100 - origX, origW + dxPct));
+      } else if (mode === 'resize_s') {
+        nextH = Math.max(1.5, Math.min(100 - origY, origH + dyPct));
+      }
+
+      const updated: ExactImageAnnotation = {
+        ...baseAnn,
+        xPct: nextX,
+        yPct: nextY,
+        wPct: nextW,
+        hPct: nextH,
+      };
+      upsertImgAnnotation(updated);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      if (!movedEnough && isUntouchedDetected) {
+        // Selected cleanly without dirtying the document yet
+        setSelectedImgId(baseAnn.id);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
 
   const handleRegionChange = (reg: ExactDetectedTextRegion, nextText: string) => {
     const annId = `reg_${reg.id}`;
@@ -552,11 +832,14 @@ function ExactSnapshotPageEditor({
       onUpdateAnnotations([...annotations, updatedAnn]);
     }
     setSelectedAnnId(annId);
+    setSelectedImgId(null);
   };
 
   // Direct click on any blank/scanned area drops a cursor input directly where clicked
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (activeTool === 'crop_area') return;
     if (e.target !== containerRef.current) return;
+    setSelectedImgId(null);
     const rect = containerRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
@@ -584,6 +867,64 @@ function ExactSnapshotPageEditor({
     window.setTimeout(() => freeInputRef.current?.focus(), 20);
   };
 
+  const handleCropOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== 'crop_area' || !containerRef.current) return;
+    e.preventDefault();
+    const rect = containerRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const xPct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    setCropRect({ startX: xPct, startY: yPct, curX: xPct, curY: yPct });
+
+    const onMove = (ev: PointerEvent) => {
+      const nx = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+      const ny = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+      setCropRect((prev) => (prev ? { ...prev, curX: nx, curY: ny } : null));
+    };
+
+    const onUp = async (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      const endX = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+      const endY = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+      const rx = Math.min(xPct, endX);
+      const ry = Math.min(yPct, endY);
+      const rw = Math.abs(endX - xPct);
+      const rh = Math.abs(endY - yPct);
+      setCropRect(null);
+
+      if (rw >= 2 && rh >= 1.5 && pg.snapshotDataUrl) {
+        const asset = await cropRegionFromDataUrl(pg.snapshotDataUrl, rx, ry, rw, rh);
+        if (asset) {
+          const newId = `imgfree_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+          const newImgAnn: ExactImageAnnotation = {
+            id: newId,
+            xPct: rx,
+            yPct: ry,
+            wPct: rw,
+            hPct: rh,
+            origXPct: rx,
+            origYPct: ry,
+            origWPct: rw,
+            origHPct: rh,
+            origBgHex: asset.edgeBgHex || 'FFFFFF',
+            imageDataUrl: asset.dataUrl,
+            pngBytes: asset.pngBytes,
+            maskOriginal: true,
+            label: 'Selected Logo / Sign',
+          };
+          onUpdateImageAnnotations([...imageAnns, newImgAnn]);
+          setSelectedImgId(newId);
+          setSelectedAnnId(null);
+        }
+      }
+      onFinishCropTool();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const updateAnn = (id: string, patch: Partial<ExactTextAnnotation>) => {
     onUpdateAnnotations(annotations.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   };
@@ -596,6 +937,28 @@ function ExactSnapshotPageEditor({
   const selectedAnn = annotations.find((a) => a.id === selectedAnnId) || null;
   const activeCustomSelectedId = selectedAnnId && !selectedAnnId.startsWith('reg_') ? selectedAnnId : null;
 
+  // Determine currently selected image (either existing override, custom image, or untouched detected region)
+  let selectedImgContext: { ann: ExactImageAnnotation; isDetected: boolean; hasOverride: boolean } | null = null;
+  if (selectedImgId) {
+    const existingAnn = imageAnns.find((a) => a.id === selectedImgId);
+    if (existingAnn) {
+      selectedImgContext = {
+        ann: existingAnn,
+        isDetected: existingAnn.id.startsWith('imgreg_'),
+        hasOverride: true,
+      };
+    } else if (selectedImgId.startsWith('imgreg_')) {
+      const reg = detectedImages.find((r) => r.id === selectedImgId.slice(7));
+      if (reg) {
+        selectedImgContext = {
+          ann: ensureDetectedImageOverride(reg),
+          isDetected: true,
+          hasOverride: false,
+        };
+      }
+    }
+  }
+
   return (
     <div
       className="bg-white text-slate-900 border border-slate-300/90 rounded-xl shadow-sm p-2.5 sm:p-3.5 space-y-2 mx-auto"
@@ -603,8 +966,103 @@ function ExactSnapshotPageEditor({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5 text-[11px] font-semibold text-slate-600">
         <span>
-          Page {pg.pageNumber} of {totalPages} • Exact 1:1 Layout (Click anywhere on text to edit directly)
+          Page {pg.pageNumber} of {totalPages} • Click text to type, or click any logo/image/sign to move, resize, replace, or delete
         </span>
+
+        {selectedImgContext && (
+          <div className="flex flex-wrap items-center gap-1 bg-slate-900 text-white px-2 py-1 rounded-md">
+            <span className="text-[10px] text-blue-300 font-semibold px-1">
+              {selectedImgContext.ann.label || 'Image / Sign'}
+            </span>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const id = selectedImgContext!.ann.id;
+                onReplaceExactImage(
+                  id.startsWith('imgreg_')
+                    ? { pageNumber: pg.pageNumber, regionId: id.slice(7) }
+                    : { pageNumber: pg.pageNumber, imgAnnId: id }
+                );
+              }}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-700 hover:bg-blue-600 text-white cursor-pointer"
+              title="Replace with another image or logo"
+            >
+              <ImagePlus className="w-3 h-3" />
+              Replace
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const id = selectedImgContext!.ann.id;
+                onDrawSignExactImage(
+                  id.startsWith('imgreg_')
+                    ? { pageNumber: pg.pageNumber, regionId: id.slice(7) }
+                    : { pageNumber: pg.pageNumber, imgAnnId: id }
+                );
+              }}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-700 hover:bg-blue-600 text-white cursor-pointer"
+              title="Draw a new signature here"
+            >
+              <PenTool className="w-3 h-3" />
+              Draw Sign
+            </button>
+            {selectedImgContext.ann.origWPct && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const base = selectedImgContext!.ann;
+                  upsertImgAnnotation({
+                    ...base,
+                    maskOriginal: base.maskOriginal === false ? true : false,
+                  });
+                }}
+                className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                  selectedImgContext.ann.maskOriginal !== false
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-700 text-slate-200'
+                }`}
+                title="Hide or show original PDF graphic underneath"
+              >
+                {selectedImgContext.ann.maskOriginal !== false ? 'Mask Orig: On' : 'Mask Orig: Off'}
+              </button>
+            )}
+            {selectedImgContext.isDetected && selectedImgContext.hasOverride && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onUpdateImageAnnotations(imageAnns.filter((a) => a.id !== selectedImgContext!.ann.id));
+                }}
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"
+                title="Revert to original PDF graphic"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Revert
+              </button>
+            )}
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const base = selectedImgContext!.ann;
+                if (base.origWPct) {
+                  upsertImgAnnotation({ ...base, hidden: true, maskOriginal: true });
+                } else {
+                  onUpdateImageAnnotations(imageAnns.filter((a) => a.id !== base.id));
+                }
+                setSelectedImgId(null);
+              }}
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white cursor-pointer"
+              title="Delete / erase this logo, image, or signature"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         {selectedAnn && (
           <div className="flex flex-wrap items-center gap-1 bg-slate-900 text-white px-2 py-1 rounded-md">
             <button
@@ -680,11 +1138,11 @@ function ExactSnapshotPageEditor({
         )}
       </div>
 
-      {/* Exact Page Canvas with Direct Cursor-Editable Inputs (Zero Box Overlap) */}
+      {/* Exact Page Canvas with Direct Cursor-Editable Inputs + Movable/Resizable Logos & Signatures */}
       <div
         ref={containerRef}
         onClick={handleCanvasClick}
-        className="relative border border-slate-200 rounded-md overflow-hidden bg-white cursor-text"
+        className="relative border border-slate-200 rounded-md overflow-hidden bg-white cursor-text select-none"
         style={{
           width: `${pageRenderWidthPx}px`,
           height: `${pageRenderHeightPx}px`,
@@ -701,6 +1159,140 @@ function ExactSnapshotPageEditor({
             Page preview unavailable
           </div>
         )}
+
+        {/* Background masks erasing original positions of moved, resized, replaced, or deleted logos/signs */}
+        {imageAnns.map((im) => {
+          if (im.maskOriginal === false || !im.origWPct || !im.origHPct) return null;
+          return (
+            <div
+              key={`mask_${im.id}`}
+              className="absolute pointer-events-none z-[4]"
+              style={{
+                left: `${Math.max(0, (im.origXPct ?? 0) - 0.15)}%`,
+                top: `${Math.max(0, (im.origYPct ?? 0) - 0.15)}%`,
+                width: `${im.origWPct + 0.3}%`,
+                height: `${im.origHPct + 0.3}%`,
+                backgroundColor: `#${(im.origBgHex || 'FFFFFF').replace('#', '')}`,
+              }}
+            />
+          );
+        })}
+
+        {/* Detected PDF Images, Logos, Seals, QR Codes & Signatures */}
+        {detectedImages.map((reg) => {
+          const override = imgRegionMap.get(reg.id);
+          if (override?.hidden) return null;
+          const base = override || ensureDetectedImageOverride(reg);
+          const isSelected = selectedImgId === base.id;
+          const isModified = Boolean(override);
+
+          return (
+            <div
+              key={reg.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedImgId(base.id);
+                setSelectedAnnId(null);
+                setFocusedRegionId(null);
+              }}
+              onPointerDown={(e) => startMoveOrResizeImg(e, 'move', base, !isModified)}
+              title={`${reg.label} — Drag to move, or use handles & toolbar to resize, replace, or delete`}
+              style={{
+                left: `${base.xPct}%`,
+                top: `${base.yPct}%`,
+                width: `${base.wPct}%`,
+                height: `${base.hPct}%`,
+              }}
+              className={`absolute cursor-move transition-shadow ${
+                isSelected
+                  ? 'z-30 ring-2 ring-blue-600 shadow-sm'
+                  : isModified
+                  ? 'z-20 hover:ring-1 hover:ring-blue-500'
+                  : 'z-[6] hover:outline hover:outline-1 hover:outline-dashed hover:outline-blue-500/80'
+              }`}
+            >
+              {isModified && override && (
+                <img
+                  src={override.imageDataUrl}
+                  alt={reg.label}
+                  className="w-full h-full object-fill pointer-events-none select-none block"
+                />
+              )}
+              {isSelected && (
+                <>
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_se', base, !isModified)}
+                    title="Drag to resize proportionally"
+                    className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border-2 border-white rounded-xs shadow cursor-nwse-resize z-40"
+                  />
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_e', base, !isModified)}
+                    title="Drag to adjust width"
+                    className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-4 bg-blue-600 border border-white rounded-xs cursor-ew-resize z-40"
+                  />
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_s', base, !isModified)}
+                    title="Drag to adjust height"
+                    className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-2 bg-blue-600 border border-white rounded-xs cursor-ns-resize z-40"
+                  />
+                </>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Custom Added / Drawn / Cropped Images, Logos & Signatures */}
+        {customImageAnns.map((im) => {
+          if (im.hidden) return null;
+          const isSelected = selectedImgId === im.id;
+          return (
+            <div
+              key={im.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedImgId(im.id);
+                setSelectedAnnId(null);
+                setFocusedRegionId(null);
+              }}
+              onPointerDown={(e) => startMoveOrResizeImg(e, 'move', im, false)}
+              title={`${im.label || 'Image / Signature'} — Drag to move or resize`}
+              style={{
+                left: `${im.xPct}%`,
+                top: `${im.yPct}%`,
+                width: `${im.wPct}%`,
+                height: `${im.hPct}%`,
+              }}
+              className={`absolute cursor-move z-30 ${
+                isSelected ? 'ring-2 ring-blue-600 shadow-sm' : 'hover:ring-1 hover:ring-blue-500/80'
+              }`}
+            >
+              <img
+                src={im.imageDataUrl}
+                alt={im.label || 'Inserted graphic'}
+                className="w-full h-full object-fill pointer-events-none select-none block"
+              />
+              {isSelected && (
+                <>
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_se', im, false)}
+                    title="Drag to resize proportionally"
+                    className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border-2 border-white rounded-xs shadow cursor-nwse-resize z-40"
+                  />
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_e', im, false)}
+                    title="Drag to adjust width"
+                    className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-4 bg-blue-600 border border-white rounded-xs cursor-ew-resize z-40"
+                  />
+                  <div
+                    onPointerDown={(e) => startMoveOrResizeImg(e, 'resize_s', im, false)}
+                    title="Drag to adjust height"
+                    className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-2 bg-blue-600 border border-white rounded-xs cursor-ns-resize z-40"
+                  />
+                </>
+              )}
+            </div>
+          );
+        })}
 
         {/* Direct inline cursor inputs mapped tightly to every detected PDF text line */}
         {detectedRegions.map((reg) => {
@@ -729,6 +1321,7 @@ function ExactSnapshotPageEditor({
               onFocus={() => {
                 setFocusedRegionId(reg.id);
                 setSelectedAnnId(overrideAnn ? overrideAnn.id : null);
+                setSelectedImgId(null);
               }}
               onBlur={() => {
                 setFocusedRegionId((cur) => (cur === reg.id ? null : cur));
@@ -778,10 +1371,12 @@ function ExactSnapshotPageEditor({
               onClick={(e) => {
                 e.stopPropagation();
                 setSelectedAnnId(ann.id);
+                setSelectedImgId(null);
               }}
               onFocus={() => {
                 setSelectedAnnId(ann.id);
                 setFocusedRegionId(null);
+                setSelectedImgId(null);
               }}
               onBlur={() => {
                 if (!ann.text.trim()) {
@@ -811,6 +1406,27 @@ function ExactSnapshotPageEditor({
             />
           );
         })}
+
+        {/* Interactive drag-crop overlay for selecting any logo, stamp, or signature on scanned PDFs */}
+        {activeTool === 'crop_area' && (
+          <div
+            onPointerDown={handleCropOverlayPointerDown}
+            className="absolute inset-0 z-40 cursor-crosshair bg-blue-500/5"
+            title="Drag a box over any logo, photo, stamp, or signature to make it editable"
+          >
+            {cropRect && (
+              <div
+                className="absolute border-2 border-dashed border-blue-600 bg-blue-500/15 pointer-events-none"
+                style={{
+                  left: `${Math.min(cropRect.startX, cropRect.curX)}%`,
+                  top: `${Math.min(cropRect.startY, cropRect.curY)}%`,
+                  width: `${Math.abs(cropRect.curX - cropRect.startX)}%`,
+                  height: `${Math.abs(cropRect.curY - cropRect.startY)}%`,
+                }}
+              />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -831,6 +1447,22 @@ export default function EditableWordPreview({
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [zoomPct, setZoomPct] = useState<number>(100);
+  const [exactTool, setExactTool] = useState<'edit' | 'crop_area'>('edit');
+  const [sigPadTarget, setSigPadTarget] = useState<{
+    kind: 'exact_add' | 'exact_replace' | 'block_add' | 'block_replace';
+    pageNumber: number;
+    regionId?: string;
+    imgAnnId?: string;
+    blockId?: string;
+  } | null>(null);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingImagePickRef = useRef<{
+    kind: 'exact_add' | 'exact_replace' | 'block_add' | 'block_replace';
+    pageNumber: number;
+    regionId?: string;
+    imgAnnId?: string;
+    blockId?: string;
+  } | null>(null);
   const popupScrollRef = useRef<HTMLDivElement>(null);
   const [popupViewportW, setPopupViewportW] = useState<number>(780);
 
@@ -866,6 +1498,7 @@ export default function EditableWordPreview({
       setIsPopupOpen(true);
       setZoomPct(100);
       setSelectedPageIdx(0);
+      setExactTool('edit');
     }
   }, [openPopupSignal]);
 
@@ -942,8 +1575,188 @@ export default function EditableWordPreview({
   const basePageWidthPx = Math.min(780, Math.max(250, popupViewportW - 72));
   const scaledPageWidthPx = Math.round(basePageWidthPx * (zoomPct / 100));
 
+  const activePage = visiblePages[0] || editableDoc.pages[0];
+  const isActivePageExact = Boolean(activePage?.isExactSnapshot);
+
+  const applyAssetToTarget = (
+    target: {
+      kind: 'exact_add' | 'exact_replace' | 'block_add' | 'block_replace';
+      pageNumber: number;
+      regionId?: string;
+      imgAnnId?: string;
+      blockId?: string;
+    },
+    asset: PngAsset,
+    defaultLabel: string
+  ) => {
+    const nextPages = editableDoc.pages.map((pg) => {
+      if (pg.pageNumber !== target.pageNumber) return pg;
+
+      if (target.kind === 'exact_add') {
+        const aspect = asset.height / Math.max(1, asset.width);
+        let wPct = aspect < 0.55 ? 24 : 20;
+        let hPct = wPct * aspect * (pg.pageWidthPt / Math.max(1, pg.pageHeightPt));
+        if (hPct > 35) {
+          const k = 35 / hPct;
+          hPct *= k;
+          wPct *= k;
+        }
+        const newAnn: ExactImageAnnotation = {
+          id: `imgfree_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+          xPct: Math.max(4, Math.min(92 - wPct, 50 - wPct / 2)),
+          yPct: Math.max(4, Math.min(92 - hPct, 50 - hPct / 2)),
+          wPct,
+          hPct,
+          imageDataUrl: asset.dataUrl,
+          pngBytes: asset.pngBytes,
+          label: defaultLabel,
+        };
+        return {
+          ...pg,
+          imageAnnotations: [...(pg.imageAnnotations || []), newAnn],
+        };
+      }
+
+      if (target.kind === 'exact_replace') {
+        const currentAnns = pg.imageAnnotations || [];
+        if (target.regionId) {
+          const annId = `imgreg_${target.regionId}`;
+          const existing = currentAnns.find((a) => a.id === annId);
+          const reg = pg.detectedImageRegions?.find((r) => r.id === target.regionId);
+          const boxX = existing?.xPct ?? reg?.xPct ?? 10;
+          const boxY = existing?.yPct ?? reg?.yPct ?? 10;
+          const boxW = existing?.wPct ?? reg?.wPct ?? 20;
+          const boxH = existing?.hPct ?? reg?.hPct ?? 10;
+          const boxWPt = (boxW / 100) * pg.pageWidthPt;
+          const boxHPt = (boxH / 100) * pg.pageHeightPt;
+          const scaleFit = Math.min(Math.max(boxWPt, 40) / asset.width, Math.max(boxHPt, 24) / asset.height);
+          const newW = Math.max(3, Math.min(96 - boxX, ((asset.width * scaleFit) / pg.pageWidthPt) * 100));
+          const newH = Math.max(2, Math.min(96 - boxY, ((asset.height * scaleFit) / pg.pageHeightPt) * 100));
+
+          const replacement: ExactImageAnnotation = {
+            id: annId,
+            xPct: boxX,
+            yPct: boxY,
+            wPct: newW,
+            hPct: newH,
+            origXPct: existing?.origXPct ?? reg?.xPct ?? boxX,
+            origYPct: existing?.origYPct ?? reg?.yPct ?? boxY,
+            origWPct: existing?.origWPct ?? reg?.wPct ?? boxW,
+            origHPct: existing?.origHPct ?? reg?.hPct ?? boxH,
+            origBgHex: existing?.origBgHex ?? reg?.bgHex ?? 'FFFFFF',
+            imageDataUrl: asset.dataUrl,
+            pngBytes: asset.pngBytes,
+            hidden: false,
+            maskOriginal: true,
+            label: defaultLabel,
+          };
+          return {
+            ...pg,
+            imageAnnotations: existing
+              ? currentAnns.map((a) => (a.id === annId ? replacement : a))
+              : [...currentAnns, replacement],
+          };
+        }
+
+        if (target.imgAnnId) {
+          return {
+            ...pg,
+            imageAnnotations: currentAnns.map((a) => {
+              if (a.id !== target.imgAnnId) return a;
+              const boxWPt = (a.wPct / 100) * pg.pageWidthPt;
+              const boxHPt = (a.hPct / 100) * pg.pageHeightPt;
+              const scaleFit = Math.min(Math.max(boxWPt, 40) / asset.width, Math.max(boxHPt, 24) / asset.height);
+              return {
+                ...a,
+                wPct: Math.max(3, Math.min(96 - a.xPct, ((asset.width * scaleFit) / pg.pageWidthPt) * 100)),
+                hPct: Math.max(2, Math.min(96 - a.yPct, ((asset.height * scaleFit) / pg.pageHeightPt) * 100)),
+                imageDataUrl: asset.dataUrl,
+                pngBytes: asset.pngBytes,
+                hidden: false,
+                label: defaultLabel,
+              };
+            }),
+          };
+        }
+      }
+
+      if (target.kind === 'block_add') {
+        const wPx = Math.max(48, Math.min(340, asset.width));
+        const hPx = Math.max(24, Math.round(wPx * (asset.height / Math.max(1, asset.width))));
+        const newImgBlock: EditableImageBlock = {
+          id: `user_img_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+          kind: 'image',
+          pngBytes: asset.pngBytes,
+          previewDataUrl: asset.dataUrl,
+          widthPx: wPx,
+          heightPx: hPx,
+          alignment: 'left',
+        };
+        return {
+          ...pg,
+          blocks: [...pg.blocks, newImgBlock],
+        };
+      }
+
+      if (target.kind === 'block_replace' && target.blockId) {
+        return {
+          ...pg,
+          blocks: updateBlockInTree(pg.blocks, target.blockId, (prev) => {
+            if (prev.kind !== 'image') return prev;
+            const nextH = Math.max(20, Math.round(prev.widthPx * (asset.height / Math.max(1, asset.width))));
+            return {
+              ...prev,
+              pngBytes: asset.pngBytes,
+              previewDataUrl: asset.dataUrl,
+              heightPx: nextH,
+            };
+          }),
+        };
+      }
+
+      return pg;
+    });
+
+    onChange({ pages: nextPages });
+  };
+
+  const triggerImageUpload = (target: {
+    kind: 'exact_add' | 'exact_replace' | 'block_add' | 'block_replace';
+    pageNumber: number;
+    regionId?: string;
+    imgAnnId?: string;
+    blockId?: string;
+  }) => {
+    pendingImagePickRef.current = target;
+    if (imageFileInputRef.current) {
+      imageFileInputRef.current.value = '';
+      imageFileInputRef.current.click();
+    }
+  };
+
+  const handleImageFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const target = pendingImagePickRef.current;
+    pendingImagePickRef.current = null;
+    if (!file || !target) return;
+    try {
+      const asset = await fileToPngAsset(file);
+      applyAssetToTarget(target, asset, 'Image / Logo');
+    } catch {
+      // ignore invalid image file
+    }
+  };
+
   return (
     <>
+      <input
+        ref={imageFileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        onChange={handleImageFileSelected}
+        className="hidden"
+      />
+
       {/* Compact Ready Bar (no small inline preview — opens in popup window for full viewing & editing) */}
       <div className="bg-surface border border-border rounded-[14px] px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -993,7 +1806,7 @@ export default function EditableWordPreview({
                   </h4>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                     <Edit3 className="w-3 h-3" />
-                    Direct Cursor Edit
+                    Text, Logo & Sign Editable
                   </span>
                   {isDirty && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-400 border border-amber-500/25">
@@ -1004,6 +1817,55 @@ export default function EditableWordPreview({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Add Logo/Image, Draw Signature & Area Select Controls */}
+                  {activePage && (
+                    <div className="inline-flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerImageUpload({
+                            kind: isActivePageExact ? 'exact_add' : 'block_add',
+                            pageNumber: activePage.pageNumber,
+                          })
+                        }
+                        title="Add or upload a logo, photo, or image"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-border bg-bg-secondary hover:bg-surface text-text-primary transition-colors cursor-pointer"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-accent" />
+                        Add Image / Logo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSigPadTarget({
+                            kind: isActivePageExact ? 'exact_add' : 'block_add',
+                            pageNumber: activePage.pageNumber,
+                          })
+                        }
+                        title="Draw a new signature or stamp"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-border bg-bg-secondary hover:bg-surface text-text-primary transition-colors cursor-pointer"
+                      >
+                        <PenTool className="w-3.5 h-3.5 text-accent" />
+                        Draw Sign
+                      </button>
+                      {isActivePageExact && (
+                        <button
+                          type="button"
+                          onClick={() => setExactTool((t) => (t === 'crop_area' ? 'edit' : 'crop_area'))}
+                          title="Drag a box over any logo, photo, stamp, or signature (great for scanned PDFs)"
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            exactTool === 'crop_area'
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                              : 'border-border bg-bg-secondary hover:bg-surface text-text-primary'
+                          }`}
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          {exactTool === 'crop_area' ? 'Drag Box on Page...' : 'Select Area / Sign'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {/* Zoom Controls */}
                   <div className="inline-flex items-center rounded-lg border border-border bg-bg-secondary overflow-hidden">
                     <button
@@ -1088,7 +1950,7 @@ export default function EditableWordPreview({
                   <span className="px-2 py-0.5 rounded-md bg-bg-secondary font-medium">{stats.pages} Pages</span>
                   <span className="px-2 py-0.5 rounded-md bg-bg-secondary font-medium">{stats.paragraphs} Lines</span>
                   <span className="px-2 py-0.5 rounded-md bg-bg-secondary font-medium">{stats.tables} Tables</span>
-                  <span className="px-2 py-0.5 rounded-md bg-bg-secondary font-medium">{stats.images} Images</span>
+                  <span className="px-2 py-0.5 rounded-md bg-bg-secondary font-medium">{stats.images} Images / Logos</span>
                   {stats.ocrPages > 0 && (
                     <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 font-medium">
                       {stats.ocrPages} OCR Pages
@@ -1139,6 +2001,8 @@ export default function EditableWordPreview({
                       pg={pg}
                       totalPages={editableDoc.pages.length}
                       pageRenderWidthPx={scaledPageWidthPx}
+                      activeTool={exactTool}
+                      onFinishCropTool={() => setExactTool('edit')}
                       onUpdateAnnotations={(nextAnnotations) => {
                         onChange({
                           pages: editableDoc.pages.map((p) =>
@@ -1146,6 +2010,25 @@ export default function EditableWordPreview({
                           ),
                         });
                       }}
+                      onUpdateImageAnnotations={(nextImageAnns) => {
+                        onChange({
+                          pages: editableDoc.pages.map((p) =>
+                            p.pageNumber === pg.pageNumber ? { ...p, imageAnnotations: nextImageAnns } : p
+                          ),
+                        });
+                      }}
+                      onReplaceExactImage={(target) =>
+                        triggerImageUpload({
+                          kind: 'exact_replace',
+                          ...target,
+                        })
+                      }
+                      onDrawSignExactImage={(target) =>
+                        setSigPadTarget({
+                          kind: 'exact_replace',
+                          ...target,
+                        })
+                      }
                     />
                   ) : (
                     <div
@@ -1176,6 +2059,20 @@ export default function EditableWordPreview({
                             onFocusBlock={setFocusedId}
                             onUpdateBlock={(id, updater) => handleUpdateBlock(pg.pageNumber, id, updater)}
                             onInsertAfter={(afterId) => handleInsertAfter(pg.pageNumber, afterId)}
+                            onReplaceImageBlock={(blockId) =>
+                              triggerImageUpload({
+                                kind: 'block_replace',
+                                pageNumber: pg.pageNumber,
+                                blockId,
+                              })
+                            }
+                            onDrawSignForBlock={(blockId) =>
+                              setSigPadTarget({
+                                kind: 'block_replace',
+                                pageNumber: pg.pageNumber,
+                                blockId,
+                              })
+                            }
                             compactScale={1.05 * (zoomPct / 100)}
                           />
                         ))
@@ -1188,6 +2085,18 @@ export default function EditableWordPreview({
           </div>
         </div>
       )}
+
+      <SignaturePadModal
+        isOpen={Boolean(sigPadTarget)}
+        title={sigPadTarget?.kind === 'exact_replace' || sigPadTarget?.kind === 'block_replace' ? 'Replace with Drawn Signature' : 'Draw Signature / Stamp'}
+        onClose={() => setSigPadTarget(null)}
+        onConfirm={(asset) => {
+          if (sigPadTarget) {
+            applyAssetToTarget(sigPadTarget, asset, 'Drawn Signature');
+          }
+          setSigPadTarget(null);
+        }}
+      />
     </>
   );
 }
