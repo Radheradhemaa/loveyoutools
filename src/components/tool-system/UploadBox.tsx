@@ -77,23 +77,38 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
     handleFiles(e.dataTransfer.files);
   };
 
+  const formatSupportedLabel = () => {
+    if (!acceptedTypes || acceptedTypes.length === 0) return 'All files supported';
+    const mapped = acceptedTypes.map((t) => {
+      const lower = t.toLowerCase();
+      if (lower === 'image/*') return 'Images (JPG, PNG, WebP)';
+      if (lower === 'application/pdf' || lower === '.pdf') return 'PDF';
+      if (lower === 'image/svg+xml' || lower === '.svg') return 'SVG';
+      if (lower === 'image/jpeg') return 'JPG';
+      if (lower === 'image/png') return 'PNG';
+      if (lower === 'image/webp') return 'WebP';
+      return t.replace(/^\./, '').toUpperCase();
+    });
+    return `Supports: ${Array.from(new Set(mapped)).join(', ')}`;
+  };
+
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full max-w-lg mx-auto">
       <motion.div
-        whileHover={{ scale: 1.01 }}
-        whileTap={{ scale: 0.99 }}
+        whileHover={{ scale: 1.005 }}
+        whileTap={{ scale: 0.995 }}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
         className={`
           relative group cursor-pointer
-          border-2 border-dashed rounded-2xl sm:rounded-3xl p-5 sm:p-10
+          border-2 border-dashed rounded-2xl px-4 py-5 sm:px-6 sm:py-6
           flex flex-col items-center justify-center text-center
-          transition-all duration-500
+          transition-all duration-300
           ${isDragging 
-            ? 'border-accent bg-accent/5 scale-[1.02] shadow-xl shadow-accent/10' 
-            : 'border-border bg-surface hover:border-accent/50 hover:bg-bg-secondary/50'
+            ? 'border-accent bg-accent/5 scale-[1.01] shadow-lg shadow-accent/10' 
+            : 'border-border bg-bg-secondary/35 hover:border-accent/60 hover:bg-bg-secondary/60'
           }
         `}
       >
@@ -107,53 +122,42 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
         />
 
         <div className={`
-          w-11 h-11 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl mb-3 sm:mb-4 flex items-center justify-center
-          transition-all duration-500 transform group-hover:scale-110 group-hover:rotate-3
-          ${isDragging ? 'bg-accent text-white rotate-6' : 'bg-bg-secondary text-accent'}
+          w-10 h-10 sm:w-11 sm:h-11 rounded-xl mb-2.5 flex items-center justify-center
+          transition-transform duration-300 group-hover:scale-105
+          ${isDragging ? 'bg-accent text-white' : 'bg-accent/10 text-accent'}
         `}>
-          <Upload className="w-5 h-5 sm:w-8 sm:h-8" />
+          <Upload className="w-5 h-5" />
         </div>
 
-        <h3 className="text-base sm:text-2xl font-black text-text-primary mb-1 sm:mb-2 tracking-tight">
-          {isDragging ? 'Drop it here!' : 'Select or Drop Files'}
+        <h3 className="text-sm sm:text-base font-bold text-text-primary mb-0.5 tracking-tight">
+          {isDragging ? 'Drop file here' : multiple ? 'Select or Drop Files' : 'Select or Drop File'}
         </h3>
-        <p className="text-text-muted text-xs sm:text-sm max-w-xs mx-auto leading-snug sm:leading-relaxed">
-          <span className="hidden sm:inline">
-            {multiple 
-              ? 'Upload one or more files to get started' 
-              : 'Click to browse or drag and drop your file here'
-            }
-          </span>
-          <span className="sm:hidden">
-            {multiple
-              ? 'Tap to select one or more files'
-              : 'Tap to browse and select your file'
-            }
-          </span>
+        <p className="text-text-muted text-xs mb-3 leading-snug">
+          <span className="hidden sm:inline">Drag & drop here or click to browse from your device</span>
+          <span className="sm:hidden">Tap to choose from your device</span>
         </p>
 
-        <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 bg-bg-secondary rounded-full border border-border group-hover:border-accent/30 transition-colors max-w-full">
-          <File className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent shrink-0" />
-          <span className="text-[11px] sm:text-xs font-bold text-text-secondary truncate">
-            {acceptedTypes ? `Supports: ${acceptedTypes.join(', ').toUpperCase()}` : 'All files supported'}
-          </span>
-        </div>
+        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent group-hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+          <Upload className="w-3.5 h-3.5 shrink-0" />
+          {multiple ? 'Select Files' : 'Select File'}
+        </span>
 
-        {/* Decorative elements */}
-        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
-        <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 w-1.5 h-1.5 rounded-full bg-accent/20" />
+        <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-text-muted max-w-full">
+          <File className="w-3 h-3 text-accent/80 shrink-0" />
+          <span className="truncate">{formatSupportedLabel()}</span>
+        </div>
       </motion.div>
 
       <AnimatePresence>
         {error && (
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="mt-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl flex items-center gap-3 text-red-600 dark:text-red-400"
+            exit={{ opacity: 0, y: 8 }}
+            className="mt-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-center gap-2.5 text-red-600 dark:text-red-400"
           >
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <p className="text-sm font-medium">{error}</p>
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <p className="text-xs sm:text-sm font-medium">{error}</p>
             <button onClick={() => setError(null)} className="ml-auto p-1 hover:bg-red-100 dark:hover:bg-red-800/30 rounded-lg">
               <X className="w-4 h-4" />
             </button>

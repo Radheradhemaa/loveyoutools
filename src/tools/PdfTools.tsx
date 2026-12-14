@@ -481,7 +481,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   return (
     <div className="space-y-3.5 sm:space-y-6">
       {files.length === 0 ? (
-        <div className="border-2 border-dashed border-border rounded-[14px] p-6 sm:p-12 text-center hover:bg-bg-secondary transition-colors cursor-pointer relative">
+        <div className="w-full max-w-lg mx-auto border-2 border-dashed border-border rounded-2xl px-4 py-5 sm:px-6 sm:py-6 text-center bg-bg-secondary/35 hover:border-accent/60 hover:bg-bg-secondary/60 transition-all cursor-pointer relative group">
           <input 
             type="file" 
             accept={acceptedTypes}
@@ -489,14 +489,23 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             onChange={handleFileChange} 
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
-          <div className="flex flex-col items-center gap-3 sm:gap-4">
-            <div className="w-12 h-12 sm:w-16 sm:h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center">
-              <Upload className="w-6 h-6 sm:w-8 sm:h-8" />
+          <div className="flex flex-col items-center">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 bg-accent/10 text-accent rounded-xl mb-2.5 flex items-center justify-center transition-transform group-hover:scale-105">
+              <Upload className="w-5 h-5" />
             </div>
-            <div>
-              <p className="font-bold text-base sm:text-lg mb-1">Upload {isMultiFileTool ? 'Files' : 'File'}</p>
-              <p className="text-text-muted text-xs sm:text-sm">Drag and drop or click to browse</p>
-            </div>
+            <p className="font-bold text-sm sm:text-base text-text-primary mb-0.5">
+              {isMultiFileTool ? 'Select or Drop Files' : 'Select or Drop File'}
+            </p>
+            <p className="text-text-muted text-xs mb-3">
+              Drag & drop here or click to browse
+            </p>
+            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent group-hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+              <Upload className="w-3.5 h-3.5 shrink-0" />
+              {isMultiFileTool ? 'Select Files' : 'Select File'}
+            </span>
+            <p className="mt-2.5 text-[11px] font-medium text-text-muted">
+              Supports: {acceptedTypes === 'image/jpeg' ? 'JPG / JPEG' : acceptedTypes === 'image/png' ? 'PNG' : 'PDF'}
+            </p>
           </div>
         </div>
       ) : (

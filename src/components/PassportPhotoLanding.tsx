@@ -601,18 +601,18 @@ export default function PassportPhotoLanding({
 
       {/* Compact Studio Two-Column Workspace */}
       <section className="flex-1 w-full">
-        <div className="max-w-[1040px] mx-auto px-3 sm:px-5 py-4 sm:py-6 lg:py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+        <div className="max-w-[1040px] mx-auto px-3 sm:px-5 py-3 sm:py-5 lg:py-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-6 items-start">
             {/* Left Column: Compact Headline + Photo Size Card */}
-            <div className="lg:col-span-5 space-y-3.5">
-              <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#0F172A] tracking-[-0.025em] leading-[1.15]">
+            <div className="lg:col-span-5 space-y-2.5 sm:space-y-3.5">
+              <h1 className="text-xl sm:text-[26px] font-extrabold text-[#0F172A] tracking-[-0.025em] leading-[1.15]">
                 Studio passport photos
                 <br />
                 in five quick steps.
               </h1>
 
-              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="bg-white border border-slate-200/90 rounded-xl p-3 sm:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label htmlFor="passport-size-select" className="text-xs sm:text-sm font-bold text-slate-900">
                     Photo Size
                   </label>
@@ -647,7 +647,7 @@ export default function PassportPhotoLanding({
 
             {/* Right Column: Compact Upload Dropzone Card + Try a Sample */}
             <div className="lg:col-span-7">
-              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="bg-white border border-slate-200/90 rounded-xl p-3 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                 {/* Dashed Dropzone */}
                 <div
                   onDragOver={(e) => {
@@ -660,17 +660,17 @@ export default function PassportPhotoLanding({
                     setIsDragging(false);
                     handlePickedFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`border-[1.5px] border-dashed rounded-lg px-4 py-5 sm:py-6 flex flex-col items-center justify-center text-center transition-colors ${
+                  className={`border-[1.5px] border-dashed rounded-lg px-4 py-4 sm:py-5 flex flex-col items-center justify-center text-center transition-colors ${
                     isDragging
                       ? 'border-[#F97316] bg-orange-50/40'
                       : 'border-slate-300 bg-white hover:border-slate-400/80'
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center mb-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center mb-2">
                     <Upload className="w-4 h-4" strokeWidth={2} />
                   </div>
 
-                  <h2 className="text-[15px] sm:text-base font-bold text-slate-900 mb-3 tracking-tight">
+                  <h2 className="text-[15px] sm:text-base font-bold text-slate-900 mb-2.5 tracking-tight">
                     {isDragging ? 'Drop photo to open' : 'Upload portrait photo'}
                   </h2>
 

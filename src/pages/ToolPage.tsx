@@ -102,11 +102,7 @@ export default function ToolPage() {
   const { isFocusMode } = useFocusMode();
 
   useEffect(() => {
-    if (toolRef.current) {
-      toolRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      window.scrollTo(0, 0);
-    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [id, tool]);
 
   if (!tool) {
@@ -399,7 +395,7 @@ export default function ToolPage() {
   }
 
   return (
-    <div className={`${isFocusMode ? 'w-full h-[100dvh] p-0 m-0' : 'max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6'}`} ref={toolRef}>
+    <div className={`${isFocusMode ? 'w-full h-[100dvh] p-0 m-0' : 'max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-3.5'}`} ref={toolRef}>
       <SEO 
         title={pageTitle}
         description={pageDesc}
@@ -411,91 +407,93 @@ export default function ToolPage() {
 
       {/* Breadcrumb */}
       {!isFocusMode && (
-        <nav className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-sm text-text-muted mb-2.5 sm:mb-6 overflow-hidden">
+        <nav className="flex items-center gap-1.5 text-[11px] sm:text-xs text-text-muted mb-1.5 sm:mb-2.5 overflow-hidden">
           <Link to="/" className="hover:text-accent transition-colors shrink-0">Home</Link>
-          <ChevronRight className="w-3 h-3 sm:w-4 h-4 shrink-0" />
+          <ChevronRight className="w-3 h-3 shrink-0" />
           <Link to={`/${tool.c}`} className="hover:text-accent transition-colors shrink-0">
             {category?.name}
           </Link>
-          <ChevronRight className="w-3 h-3 sm:w-4 h-4 shrink-0" />
+          <ChevronRight className="w-3 h-3 shrink-0" />
           <span className="text-text-primary font-medium truncate">{tool.n}</span>
         </nav>
       )}
 
-      <div className={isFocusMode ? 'h-full' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8'}>
+      <div className={isFocusMode ? 'h-full' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6'}>
         {/* Main Tool Area */}
-        <div className={isFocusMode ? 'h-full' : 'lg:col-span-9 space-y-3.5 sm:space-y-8 min-w-0'}>
-          {/* Tool Header */}
+        <div className={isFocusMode ? 'h-full' : 'lg:col-span-9 space-y-2.5 sm:space-y-3.5 min-w-0'}>
+          {/* Compact Tool Header */}
           {!isFocusMode && (
-            <div className="flex items-start gap-3 sm:gap-6">
+            <div className="flex items-start gap-2.5 sm:gap-3.5">
               <div 
-                className="w-11 h-11 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl flex items-center justify-center text-2xl sm:text-4xl shrink-0 shadow-sm"
+                className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl sm:text-2xl shrink-0 shadow-sm"
                 style={{ backgroundColor: tool.b }}
               >
                 {tool.i}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1 sm:mb-2">
-                  <h1 className="text-lg sm:text-3xl font-bold text-text-primary leading-tight">{tool.n}</h1>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <h1 className="text-base sm:text-2xl font-bold text-text-primary leading-tight">{tool.n}</h1>
+                    <div className="hidden sm:flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/10 text-success text-[10px] font-bold">
+                        <CheckCircle2 className="w-2.5 h-2.5" /> Free
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 text-[10px] font-bold">
+                        <Zap className="w-2.5 h-2.5" /> Fast
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 text-[10px] font-bold">
+                        <Shield className="w-2.5 h-2.5" /> Private
+                      </span>
+                    </div>
+                  </div>
                   
                   {/* Social Share Buttons */}
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="flex items-center gap-1 sm:gap-1.5">
                     <a 
                       href={shareLinks.whatsapp} 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="p-1.5 sm:p-2 rounded-full bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 transition-colors"
+                      className="p-1.5 rounded-full bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 transition-colors"
                       title="Share on WhatsApp"
                     >
-                      <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </a>
                     <a 
                       href={shareLinks.facebook} 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="p-1.5 sm:p-2 rounded-full bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/20 transition-colors"
+                      className="p-1.5 rounded-full bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/20 transition-colors"
                       title="Share on Facebook"
                     >
-                      <Facebook className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <Facebook className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </a>
                     <button 
                       onClick={handleNativeShare}
-                      className="p-1.5 sm:p-2 rounded-full bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F]/20 transition-colors"
+                      className="p-1.5 rounded-full bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F]/20 transition-colors"
                       title="Share on Instagram / More"
                     >
-                      <Instagram className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <Instagram className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </button>
                     <a
                       href={shareLinks.twitter}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-1.5 sm:p-2 rounded-full bg-[#1DA1F2]/10 text-[#1DA1F2] hover:bg-[#1DA1F2]/20 transition-colors"
+                      className="p-1.5 rounded-full bg-[#1DA1F2]/10 text-[#1DA1F2] hover:bg-[#1DA1F2]/20 transition-colors"
                       title="Share on Twitter"
                     >
-                      <Twitter className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <Twitter className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </a>
                     <button 
                       onClick={handleCopy}
-                      className={`p-1.5 sm:p-2 rounded-full transition-colors flex items-center gap-2 ${copied ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent hover:bg-accent/20'}`}
+                      className={`p-1.5 rounded-full transition-colors flex items-center gap-1 ${copied ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent hover:bg-accent/20'}`}
                       title="Copy Link"
                     >
-                      {copied ? <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <Copy className="w-4 h-4 sm:w-5 sm:h-5" />}
+                      {copied ? <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                     </button>
                   </div>
                 </div>
                 
-                <p className="text-text-secondary text-xs sm:text-lg mb-2 sm:mb-4 leading-snug sm:leading-normal">{tool.d}</p>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-success/10 text-success text-[10px] sm:text-xs font-bold">
-                    <CheckCircle2 className="w-3 h-3" /> 100% Free
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-blue-500/10 text-blue-600 text-[10px] sm:text-xs font-bold">
-                    <Zap className="w-3 h-3" /> Fast
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-purple-500/10 text-purple-600 text-[10px] sm:text-xs font-bold">
-                    <Shield className="w-3 h-3" /> Private
-                  </span>
-                </div>
+                <p className="text-text-secondary text-xs sm:text-sm leading-snug line-clamp-2">{tool.d}</p>
               </div>
             </div>
           )}

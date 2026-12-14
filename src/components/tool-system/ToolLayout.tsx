@@ -84,25 +84,17 @@ export default function ToolLayout({
   const fileName = Array.isArray(file) ? `${file.length} files` : file?.name || '';
 
   return (
-    <div className={`min-h-screen flex flex-col ${state === 'DURING' ? 'fixed inset-0 z-[100] bg-bg overflow-hidden' : ''}`}>
+    <div className={`flex flex-col ${state === 'DURING' ? 'fixed inset-0 z-[100] bg-bg overflow-hidden' : ''}`}>
       <AnimatePresence mode="wait">
         {state === 'BEFORE' && (
           <motion.div
             key="before"
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="max-w-4xl mx-auto px-2.5 sm:px-4 py-3 sm:py-8 w-full"
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.18 }}
+            className="max-w-4xl mx-auto px-1 sm:px-3 py-1 sm:py-2 w-full"
           >
-            <div className="text-center mb-4 sm:mb-8">
-              <h1 className="text-xl sm:text-4xl font-black tracking-tight text-text-primary mb-1.5 sm:mb-3">
-                {title}
-              </h1>
-              <p className="text-xs sm:text-lg text-text-muted max-w-2xl mx-auto leading-snug sm:leading-normal">
-                {description}
-              </p>
-            </div>
-
             <UploadBox 
               onUpload={handleUpload} 
               acceptedTypes={acceptedFileTypes} 

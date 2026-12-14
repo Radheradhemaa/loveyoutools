@@ -162,15 +162,10 @@ export default function FaviconGenerator() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 bg-white rounded-2xl shadow-sm border border-gray-100">
-      <div className="text-center mb-8">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Favicon Generator</h2>
-        <p className="text-gray-600">Upload an image to generate pixel-perfect multi-size favicons (PNG & ICO).</p>
-      </div>
-
+    <div className="w-full">
       {!imageSrc ? (
         <div 
-          className="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center hover:border-accent hover:bg-accent/5 transition-colors cursor-pointer"
+          className="w-full max-w-lg mx-auto border-2 border-dashed border-border rounded-2xl px-4 py-5 sm:px-6 sm:py-6 text-center bg-bg-secondary/35 hover:border-accent/60 hover:bg-bg-secondary/60 transition-all cursor-pointer group flex flex-col items-center"
           onClick={() => fileInputRef.current?.click()}
         >
           <input 
@@ -180,11 +175,16 @@ export default function FaviconGenerator() {
             accept="image/*"
             className="hidden"
           />
-          <div className="w-16 h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto mb-4">
-            <Upload className="w-8 h-8" />
+          <div className="w-10 h-10 sm:w-11 sm:h-11 bg-accent/10 text-accent rounded-xl flex items-center justify-center mb-2.5 transition-transform group-hover:scale-105">
+            <Upload className="w-5 h-5" />
           </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-1">Upload your logo</h3>
-          <p className="text-sm text-gray-500">PNG, JPG, SVG up to 10MB</p>
+          <h3 className="text-sm sm:text-base font-bold text-text-primary mb-0.5">Select or Drop Logo</h3>
+          <p className="text-xs text-text-muted mb-3">Generate multi-size PNG &amp; ICO favicons instantly</p>
+          <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent group-hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+            <Upload className="w-3.5 h-3.5 shrink-0" />
+            Select Image
+          </span>
+          <p className="mt-2.5 text-[11px] font-medium text-text-muted">Supports: PNG, JPG, SVG up to 10MB</p>
         </div>
       ) : (
         <div className="space-y-8">

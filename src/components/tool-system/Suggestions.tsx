@@ -22,11 +22,11 @@ export default function Suggestions({ toolId, showFullGrid = false, faq }: Sugge
     .slice(0, 8);
 
   return (
-    <div className="mt-6 sm:mt-16 space-y-6 sm:space-y-16">
+    <div className="mt-5 sm:mt-8 space-y-6 sm:space-y-10">
       {/* Related Tools */}
       <section>
-        <div className="flex items-center justify-between mb-3 sm:mb-8">
-          <h3 className="text-base sm:text-2xl font-black text-text-primary tracking-tight">Related Tools</h3>
+        <div className="flex items-center justify-between mb-3 sm:mb-5">
+          <h3 className="text-base sm:text-xl font-black text-text-primary tracking-tight">Related Tools</h3>
           <Link to="/" className="text-xs sm:text-sm font-bold text-accent hover:underline flex items-center gap-1">
             Browse all <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </Link>
