@@ -85,6 +85,15 @@ const ConceptionCalculator = lazyWithRetry(() => import('../tools/ConceptionCalc
 const SalaryCalculator = lazyWithRetry(() => import('../tools/SalaryCalculator'));
 const AiTextHumanizer = lazyWithRetry(() => import('../tools/AiTextHumanizer'));
 const ResumeMaker = lazyWithRetry(() => import('../tools/ResumeMaker'));
+const PhotoCollageMaker = lazyWithRetry(() => import('../tools/PhotoCollageMaker'));
+const ImageBorderFrameMaker = lazyWithRetry(() => import('../tools/ImageBorderFrameMaker'));
+const PhotoMosaicMaker = lazyWithRetry(() => import('../tools/PhotoMosaicMaker'));
+const ImageToAsciiArt = lazyWithRetry(() => import('../tools/ImageToAsciiArt'));
+const ImageWatermarkRemover = lazyWithRetry(() => import('../tools/ImageWatermarkRemover'));
+const PdfMetadataEditor = lazyWithRetry(() => import('../tools/PdfMetadataEditor'));
+const PdfImageExtractor = lazyWithRetry(() => import('../tools/PdfImageExtractor'));
+const PdfGrayscaleConverter = lazyWithRetry(() => import('../tools/PdfGrayscaleConverter'));
+const WatermarkAdder = lazyWithRetry(() => import('../tools/WatermarkAdder'));
 
 const ToolLoader = () => (
   <div className="flex flex-col items-center justify-center py-20 animate-pulse">
@@ -149,6 +158,15 @@ export default function ToolPage() {
     if (tool.id === 'pdf-editor') return <AdvancedPdfEditor />;
     if (tool.id === 'crop-pdf') return <AdvancedPdfCropper />;
     if (tool.id === 'word-to-pdf') return <WordToPdfTool />;
+    if (tool.id === 'pdf-metadata-editor') return <PdfMetadataEditor />;
+    if (tool.id === 'pdf-image-extractor') return <PdfImageExtractor />;
+    if (tool.id === 'pdf-grayscale-converter') return <PdfGrayscaleConverter />;
+    if (tool.id === 'photo-collage-maker') return <PhotoCollageMaker />;
+    if (tool.id === 'image-border-frame-maker') return <ImageBorderFrameMaker />;
+    if (tool.id === 'photo-mosaic-maker') return <PhotoMosaicMaker />;
+    if (tool.id === 'image-to-ascii-art') return <ImageToAsciiArt />;
+    if (tool.id === 'image-watermark-remover') return <ImageWatermarkRemover />;
+    if (tool.id === 'watermark-adder') return <WatermarkAdder />;
     if (tool.id === 'image-cropper') return <ImageCropper />;
     if (tool.id === 'image-color-picker') return <ImageColorPicker />;
     if (tool.id === 'photo-filters') return <PhotoFilters />;

@@ -3,8 +3,11 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   File as FileIcon,
   FileText,
+  Lock,
   Maximize2,
   RefreshCw,
   Settings,
@@ -15,6 +18,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  buildProtectedPdfBlob,
   convertWordToPdf,
   type WordToPdfDpi,
   type WordToPdfResult,
@@ -31,6 +35,13 @@ export default function WordToPdfTool() {
   const [result, setResult] = useState<WordToPdfResult | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  // Password protection state for downloaded PDF
+  const [protectWithPassword, setProtectWithPassword] = useState(false);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   // Preview popup modal state
   const [showPopup, setShowPopup] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -39,6 +50,8 @@ export default function WordToPdfTool() {
   const activeUrlRef = useRef<string | null>(null);
   const conversionRunIdRef = useRef(0);
   const popupScrollRef = useRef<HTMLDivElement>(null);
+  const settingsPasswordInputRef = useRef<HTMLInputElement>(null);
+  const popupPasswordInputRef = useRef<HTMLInputElement>(null);
 
   const revokeActiveUrl = () => {
     if (activeUrlRef.current) {
@@ -71,8 +84,13 @@ export default function WordToPdfTool() {
     setFile(null);
     setResult(null);
     setError(null);
+    setDownloadError(null);
     setProgress(null);
     setLoading(false);
+    setDownloadingPdf(false);
+    setProtectWithPassword(false);
+    setPdfPassword('');
+    setShowPassword(false);
     setShowPopup(false);
     setZoom(1);
     setActivePage('all');
@@ -85,6 +103,7 @@ export default function WordToPdfTool() {
     const runId = ++conversionRunIdRef.current;
     setLoading(true);
     setError(null);
+    setDownloadError(null);
     setProgress({ pct: 4, status: 'Preparing Word document...' });
     revokeActiveUrl();
     setResult(null);
@@ -94,6 +113,7 @@ export default function WordToPdfTool() {
         dpi: opts?.dpi ?? dpi,
         renderHeaders: opts?.headers ?? renderHeaders,
         renderFooters: opts?.footers ?? renderFooters,
+        password: protectWithPassword ? pdfPassword : undefined,
         onProgress: (pct, status) => {
           if (conversionRunIdRef.current === runId) {
             setProgress({ pct, status });
@@ -150,14 +170,41 @@ export default function WordToPdfTool() {
     handleSelectedFile(picked);
   };
 
-  const handleDownloadPdf = () => {
-    if (!result) return;
-    const a = document.createElement('a');
-    a.href = result.pdfUrl;
-    a.download = result.fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleDownloadPdf = async () => {
+    if (!result || downloadingPdf) return;
+    setDownloadError(null);
+
+    if (protectWithPassword && !pdfPassword.trim()) {
+      setDownloadError('Please enter a password to protect the PDF, or uncheck Password Protection.');
+      if (showPopup) {
+        popupPasswordInputRef.current?.focus();
+      } else {
+        settingsPasswordInputRef.current?.focus();
+      }
+      return;
+    }
+
+    setDownloadingPdf(true);
+    try {
+      const { blob } = await buildProtectedPdfBlob(
+        result.rawPdfBytes,
+        protectWithPassword ? pdfPassword : undefined
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = result.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Failed to apply password protection to the PDF.'
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const formatFileSize = (bytes: number) => {
@@ -290,6 +337,61 @@ export default function WordToPdfTool() {
               </label>
             </div>
 
+            {/* Password Protection Option */}
+            <div className="rounded-xl border border-border bg-bg-secondary/40 p-3 space-y-2.5">
+              <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-text-primary">
+                  <Lock className="w-4 h-4 text-accent shrink-0" />
+                  Password Protect PDF
+                </span>
+                <input
+                  type="checkbox"
+                  checked={protectWithPassword}
+                  disabled={loading}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setProtectWithPassword(checked);
+                    setDownloadError(null);
+                    if (checked) {
+                      window.setTimeout(() => settingsPasswordInputRef.current?.focus(), 20);
+                    }
+                  }}
+                  className="accent-accent w-4 h-4"
+                />
+              </label>
+
+              {protectWithPassword && (
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <input
+                      ref={settingsPasswordInputRef}
+                      type={showPassword ? 'text' : 'password'}
+                      value={pdfPassword}
+                      disabled={loading}
+                      onChange={(e) => {
+                        setPdfPassword(e.target.value);
+                        if (downloadError) setDownloadError(null);
+                      }}
+                      placeholder="Enter password to lock PDF"
+                      autoComplete="new-password"
+                      className="fi w-full pr-10 text-xs sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-text-muted hover:text-text-primary transition-colors"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-text-muted">
+                    Encrypts your downloaded PDF with AES-256 security so it requires this password to open.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => void runConversion(file)}
@@ -378,6 +480,13 @@ export default function WordToPdfTool() {
               </div>
             )}
 
+            {downloadError && (
+              <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 p-3 rounded-xl text-xs sm:text-sm">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{downloadError}</span>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 mt-auto">
               <button type="button" onClick={resetAll} className="btn bs flex-1">
                 Start Over
@@ -385,11 +494,22 @@ export default function WordToPdfTool() {
               {result && !loading && (
                 <button
                   type="button"
-                  onClick={handleDownloadPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  disabled={downloadingPdf}
                   className="btn bp flex-1 gap-2"
                 >
-                  <Download className="w-4 h-4" />
-                  Download PDF (.pdf)
+                  {downloadingPdf ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : protectWithPassword ? (
+                    <Lock className="w-4 h-4" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  {downloadingPdf
+                    ? 'Encrypting PDF...'
+                    : protectWithPassword
+                    ? 'Download Protected PDF (.pdf)'
+                    : 'Download PDF (.pdf)'}
                 </button>
               )}
             </div>
@@ -482,11 +602,22 @@ export default function WordToPdfTool() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleDownloadPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  disabled={downloadingPdf}
                   className="btn bp px-3.5 py-1.5 text-xs gap-1.5"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Download PDF (.pdf)
+                  {downloadingPdf ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : protectWithPassword ? (
+                    <Lock className="w-3.5 h-3.5" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {downloadingPdf
+                    ? 'Encrypting...'
+                    : protectWithPassword
+                    ? 'Download Protected PDF'
+                    : 'Download PDF (.pdf)'}
                 </button>
                 <button
                   type="button"
@@ -498,6 +629,70 @@ export default function WordToPdfTool() {
                 </button>
               </div>
             </div>
+
+            {/* Password Protection Bar inside Preview Popup */}
+            <div className="px-3 sm:px-5 py-2 border-b border-border bg-bg-secondary/50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={protectWithPassword}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setProtectWithPassword(checked);
+                    setDownloadError(null);
+                    if (checked) {
+                      window.setTimeout(() => popupPasswordInputRef.current?.focus(), 20);
+                    }
+                  }}
+                  className="accent-accent w-4 h-4"
+                />
+                <Lock className="w-3.5 h-3.5 text-accent" />
+                <span className="text-xs font-semibold text-text-primary">
+                  Password Protect PDF Download
+                </span>
+              </label>
+
+              {protectWithPassword ? (
+                <div className="flex items-center gap-2 flex-1 max-w-sm">
+                  <div className="relative flex-1">
+                    <input
+                      ref={popupPasswordInputRef}
+                      type={showPassword ? 'text' : 'password'}
+                      value={pdfPassword}
+                      onChange={(e) => {
+                        setPdfPassword(e.target.value);
+                        if (downloadError) setDownloadError(null);
+                      }}
+                      placeholder="Enter password to lock PDF"
+                      autoComplete="new-password"
+                      className="fi w-full py-1.5 pl-3 pr-9 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap hidden sm:inline">
+                    {pdfPassword.trim() ? 'AES-256 Ready' : 'Password required'}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-[11px] text-text-muted">
+                  Optional: Enable to lock the downloaded PDF with a password
+                </span>
+              )}
+            </div>
+
+            {downloadError && (
+              <div className="px-3 sm:px-5 py-2 bg-amber-500/10 border-b border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2 shrink-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{downloadError}</span>
+              </div>
+            )}
 
             {/* Scrollable X/Y Page Viewport */}
             <div

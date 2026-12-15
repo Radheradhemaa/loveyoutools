@@ -22,12 +22,17 @@ export const tools = [
   { id: 'image-converter', c: 'image', n: 'Image Converter', d: 'Convert images between formats.', i: '🔄', b: '#fff0eb' },
   { id: 'image-rotator-flipper', c: 'image', n: 'Image Rotator & Flipper', d: 'Rotate and flip images.', i: '🔃', b: '#fff0eb' },
   { id: 'photo-filters', c: 'image', n: 'Photo Filters', d: 'Apply filters to your photos.', i: '🎨', b: '#fff0eb' },
-  { id: 'watermark-adder', c: 'image', n: 'Watermark Adder', d: 'Add watermark to images.', i: '💧', b: '#fff0eb' },
+  { id: 'watermark-adder', c: 'image', n: 'Watermark Adder', d: 'Add customizable text and logo/image watermarks with drag positioning, tiling, blend modes, and batch ZIP export.', i: '💧', b: '#fff0eb', popular: true },
   { id: 'image-metadata-viewer', c: 'image', n: 'Image Metadata Viewer', d: 'View EXIF data of images.', i: '🔍', b: '#fff0eb' },
   { id: 'image-color-picker', c: 'image', n: 'Image Color Picker', d: 'Pick colors from an image.', i: '🎯', b: '#fff0eb' },
   { id: 'gif-maker', c: 'image', n: 'GIF Maker', d: 'Create GIFs from images.', i: '🎬', b: '#fff0eb' },
   { id: 'favicon-generator', c: 'image', n: 'Favicon Generator', d: 'Create pixel-perfect multi-size favicons from any image.', i: '🌟', b: '#fff0eb', popular: true },
   { id: 'svg-to-png', c: 'image', n: 'SVG to PNG Converter', d: 'Convert SVG files to PNG with custom resolution and background.', i: '🔄', b: '#fff0eb' },
+  { id: 'photo-collage-maker', c: 'image', n: 'Photo Collage Maker', d: 'Create custom grid photo collages with drag-to-pan slots, aspect ratios, frames, and captions.', i: '🧩', b: '#fff0eb', popular: true },
+  { id: 'image-border-frame-maker', c: 'image', n: 'Image Border & Frame Maker', d: 'Add Polaroid, wood, gold luxury, neon glow, 35mm film, and gallery mat frames to photos.', i: '🖼️', b: '#fff0eb', popular: true },
+  { id: 'photo-mosaic-maker', c: 'image', n: 'Photo Mosaic Maker', d: 'Build artistic pixel mosaics or true multi-photo tile mosaics with custom shapes and grout.', i: '🎨', b: '#fff0eb' },
+  { id: 'image-to-ascii-art', c: 'image', n: 'Image to ASCII Art', d: 'Convert any photo into monochrome, matrix green, or full-color ASCII art (.TXT, .HTML, .PNG).', i: '⌨️', b: '#fff0eb' },
+  { id: 'image-watermark-remover', c: 'image', n: 'Image Watermark Remover', d: 'Remove text watermarks, logos, and blemishes with edge-aware inpainting, texture cloning, and clone stamp.', i: '🪄', b: '#fff0eb', popular: true },
 
   // PDF CONVERSION TOOLS (bg: #fef3c7)
   { id: 'pdf-to-jpg', c: 'pdf', n: 'PDF to JPG', d: 'Convert PDF pages to JPG images.', i: '🖼️', b: '#fef3c7' },
@@ -64,6 +69,9 @@ export const tools = [
   { id: 'flatten-pdf', c: 'pdf', n: 'Flatten PDF', d: 'Flatten PDF forms and layers.', i: '🥞', b: '#fef3c7' },
   { id: 'pdf-to-zip', c: 'pdf', n: 'PDF to ZIP', d: 'Extract PDF pages to ZIP.', i: '🗜️', b: '#fef3c7' },
   { id: 'pdf-reader-online', c: 'pdf', n: 'PDF Reader Online', d: 'Read PDF files online.', i: '👁️', b: '#fef3c7' },
+  { id: 'pdf-metadata-editor', c: 'pdf', n: 'PDF Metadata Editor', d: 'Edit PDF title, author, subject, keywords, dates, and custom properties or strip metadata cleanly.', i: '🏷️', b: '#fef3c7' },
+  { id: 'pdf-image-extractor', c: 'pdf', n: 'PDF Image Extractor', d: 'Extract all embedded photos, logos, and graphics from PDF files at native resolution with ZIP export.', i: '🖼️', b: '#fef3c7', popular: true },
+  { id: 'pdf-grayscale-converter', c: 'pdf', n: 'PDF Grayscale Converter', d: 'Convert color PDFs to grayscale, print-crisp monochrome, or 1-bit B&W with live side-by-side preview.', i: '🌗', b: '#fef3c7' },
 
   // SEO TOOLS (bg: #d1fae5)
   { id: 'google-index-request', c: 'seo', n: 'Google Index Request Tool', d: 'Alternative way to ping Google/Bing to index your URLs when Search Console fails.', i: '🚀', b: '#d1fae5', popular: true },

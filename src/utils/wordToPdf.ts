@@ -2,6 +2,7 @@ import { renderAsync } from 'docx-preview';
 import html2canvas from 'html2canvas-pro';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
+import { encryptPdf } from './pdfDecryption';
 
 export type WordToPdfDpi = '150' | '200' | '300';
 
@@ -9,6 +10,7 @@ export interface WordToPdfOptions {
   dpi: WordToPdfDpi;
   renderHeaders: boolean;
   renderFooters: boolean;
+  password?: string;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -32,9 +34,29 @@ export interface WordToPdfStats {
 export interface WordToPdfResult {
   pdfBlob: Blob;
   pdfUrl: string;
+  rawPdfBytes: Uint8Array;
+  isPasswordProtected: boolean;
   fileName: string;
   pagePreviews: WordToPdfPagePreview[];
   stats: WordToPdfStats;
+}
+
+function uint8ToPdfBlob(bytes: Uint8Array): Blob {
+  const buf = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buf).set(bytes);
+  return new Blob([buf], { type: 'application/pdf' });
+}
+
+export async function buildProtectedPdfBlob(
+  rawPdfBytes: Uint8Array,
+  password?: string
+): Promise<{ blob: Blob; isProtected: boolean }> {
+  const trimmed = password?.trim() ?? '';
+  if (!trimmed) {
+    return { blob: uint8ToPdfBlob(rawPdfBytes), isProtected: false };
+  }
+  const encryptedBytes = await encryptPdf(rawPdfBytes, trimmed);
+  return { blob: uint8ToPdfBlob(encryptedBytes), isProtected: true };
 }
 
 function getDpiScale(dpi: WordToPdfDpi, cssW: number, cssH: number): number {
@@ -325,10 +347,17 @@ export async function convertWordToPdf(
     }
 
     onProgress?.(95, 'Assembling final PDF document...');
-    const pdfBytes = await pdfDoc.save();
-    const pdfArrayBuffer = new ArrayBuffer(pdfBytes.byteLength);
-    new Uint8Array(pdfArrayBuffer).set(pdfBytes);
-    const pdfBlob = new Blob([pdfArrayBuffer], { type: 'application/pdf' });
+    const rawPdfBytes = await pdfDoc.save();
+    const trimmedPassword = options.password?.trim() ?? '';
+    let finalBytes: Uint8Array = rawPdfBytes;
+    let isPasswordProtected = false;
+    if (trimmedPassword) {
+      onProgress?.(98, 'Encrypting PDF with password...');
+      finalBytes = await encryptPdf(rawPdfBytes, trimmedPassword);
+      isPasswordProtected = true;
+    }
+
+    const pdfBlob = uint8ToPdfBlob(finalBytes);
     const pdfUrl = URL.createObjectURL(pdfBlob);
 
     const baseName = file.name.replace(/\.docx?$/i, '') || 'document';
@@ -343,6 +372,8 @@ export async function convertWordToPdf(
     return {
       pdfBlob,
       pdfUrl,
+      rawPdfBytes,
+      isPasswordProtected,
       fileName: `${baseName}.pdf`,
       pagePreviews,
       stats: {
