@@ -2,9 +2,15 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categories, tools } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
-import { Zap, CheckCircle2, ArrowUpRight, Search, X } from 'lucide-react';
+import { Zap, CheckCircle2, ArrowUpRight, Search, X, History, Trash2 } from 'lucide-react';
 import SEO from '../components/SEO';
 import AdSlot from '../components/AdSlot';
+import {
+  clearRecentTools,
+  getRecentTools,
+  subscribeRecentTools,
+  type RecentToolItem,
+} from '../utils/recentTools';
 
 export default function Home({ categoryProp }: { categoryProp?: string }) {
   const [searchParams] = useSearchParams();
@@ -12,11 +18,19 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const urlSearchParam = searchParams.get('search') || '';
   const [activeCategory, setActiveCategory] = useState(categoryParam);
   const [toolSearch, setToolSearch] = useState(urlSearchParam);
+  const [showMobileRecent, setShowMobileRecent] = useState(false);
+  const [recentTools, setRecentTools] = useState<RecentToolItem[]>(() => getRecentTools());
 
   useEffect(() => {
     setActiveCategory(categoryParam);
     setToolSearch(urlSearchParam);
   }, [categoryParam, urlSearchParam]);
+
+  useEffect(() => {
+    return subscribeRecentTools(() => {
+      setRecentTools(getRecentTools());
+    });
+  }, []);
 
   const rankedTools = getRankedTools(activeCategory);
   const trimmedSearch = toolSearch.trim().toLowerCase();
@@ -161,30 +175,99 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           <div className="flex items-center gap-1 sm:gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-success" /> 100% Private</div>
         </div>
 
-        {/* Mobile Homepage Tool Search */}
+        {/* Mobile Homepage Tool Search + Recently Used Button */}
         <div className="mt-3 md:hidden max-w-md mx-auto">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4 pointer-events-none" />
-            <input
-              type="text"
-              inputMode="search"
-              value={toolSearch}
-              onChange={(e) => setToolSearch(e.target.value)}
-              placeholder="Search 100+ tools..."
-              aria-label="Search tools"
-              className="w-full min-h-[44px] bg-surface border border-border rounded-xl py-2.5 pl-10 pr-10 text-base text-text-primary placeholder:text-text-muted shadow-xs focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-all"
-            />
-            {toolSearch && (
-              <button
-                type="button"
-                onClick={() => setToolSearch('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4 pointer-events-none" />
+              <input
+                type="text"
+                inputMode="search"
+                value={toolSearch}
+                onChange={(e) => setToolSearch(e.target.value)}
+                placeholder="Search 100+ tools..."
+                aria-label="Search tools"
+                className="w-full min-h-[44px] bg-surface border border-border rounded-xl py-2.5 pl-10 pr-10 text-base text-text-primary placeholder:text-text-muted shadow-xs focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-all"
+              />
+              {toolSearch && (
+                <button
+                  type="button"
+                  onClick={() => setToolSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMobileRecent(prev => !prev)}
+              aria-expanded={showMobileRecent}
+              aria-label="Recently used tools"
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-xs transition-colors ${
+                showMobileRecent
+                  ? 'bg-accent text-white border-accent'
+                  : 'bg-surface border-border text-text-primary hover:border-accent/50'
+              }`}
+            >
+              <History className={`w-4 h-4 ${showMobileRecent ? 'text-white' : 'text-accent'}`} />
+              <span>Recent</span>
+              {recentTools.length > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
+                    showMobileRecent ? 'bg-white/20 text-white' : 'bg-accent/15 text-accent'
+                  }`}
+                >
+                  {recentTools.length}
+                </span>
+              )}
+            </button>
           </div>
+
+          {showMobileRecent && (
+            <div className="mt-2 bg-surface border border-border rounded-xl shadow-md text-left overflow-hidden">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-bg-secondary/40">
+                <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-accent" /> Recently Used Tools
+                </span>
+                {recentTools.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearRecentTools}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-red-500"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear
+                  </button>
+                )}
+              </div>
+              <div className="max-h-56 overflow-y-auto divide-y divide-border/70">
+                {recentTools.length > 0 ? (
+                  recentTools.map(rt => (
+                    <Link
+                      key={rt.id}
+                      to={`/${rt.id}`}
+                      onClick={() => setShowMobileRecent(false)}
+                      className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary/60"
+                    >
+                      <div
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0"
+                        style={{ backgroundColor: rt.b }}
+                      >
+                        {rt.i}
+                      </div>
+                      <span className="flex-1 text-xs font-semibold text-text-primary truncate">{rt.n}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                    </Link>
+                  ))
+                ) : (
+                  <div className="p-3.5 text-center text-xs text-text-muted">
+                    No recently used tools yet. Open any tool to see it here.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

@@ -1,15 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
-import { Search, Moon, Sun, Menu, X, Heart, Wrench } from 'lucide-react';
+import { Search, Moon, Sun, Menu, X, Heart, Wrench, History, Trash2, ArrowUpRight } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { categories, tools } from '../data/tools';
 import { useFocusMode } from '../contexts/FocusModeContext';
+import {
+  clearRecentTools,
+  getRecentTools,
+  recordRecentTool,
+  subscribeRecentTools,
+  type RecentToolItem,
+} from '../utils/recentTools';
 
 export default function Layout() {
   const [isDark, setIsDark] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+  const [isRecentOpen, setIsRecentOpen] = useState(false);
+  const [isMobileRecentOpen, setIsMobileRecentOpen] = useState(false);
+  const [recentTools, setRecentTools] = useState<RecentToolItem[]>(() => getRecentTools());
+  const desktopRecentRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const categoryIds = categories.map(c => c.id);
@@ -39,8 +50,40 @@ export default function Layout() {
 
   useEffect(() => {
     setIsMobileSearchOpen(false);
+    setIsMobileRecentOpen(false);
+    setIsRecentOpen(false);
     setIsMenuOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    return subscribeRecentTools(() => {
+      setRecentTools(getRecentTools());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (currentTool?.id) {
+      recordRecentTool(currentTool.id);
+    }
+  }, [currentTool?.id]);
+
+  useEffect(() => {
+    if (!isRecentOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (desktopRecentRef.current && !desktopRecentRef.current.contains(e.target as Node)) {
+        setIsRecentOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsRecentOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isRecentOpen]);
 
   const toggleTheme = () => {
     const nextDark = !isDark;
@@ -99,39 +142,123 @@ export default function Layout() {
               </div>
             </Link>
 
-            <div className="flex-1 max-w-xl relative hidden md:block">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-5 h-5" />
-                <input
-                  type="text"
-                  placeholder="Search 100+ tools..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-bg-secondary/50 hover:bg-bg-secondary border border-border rounded-full py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:bg-surface transition-all shadow-sm"
-                />
-              </div>
-              {searchQuery && (
-                <div className="absolute top-full mt-2 w-full bg-surface border border-border rounded-xl shadow-lg overflow-hidden max-h-96 overflow-y-auto">
-                  {filteredTools.length > 0 ? (
-                    filteredTools.map(tool => (
-                      <Link
-                        key={tool.id}
-                        to={`/${tool.id}`}
-                        onClick={() => setSearchQuery('')}
-                        className="flex items-center gap-3 p-3 hover:bg-bg-secondary transition-colors border-b border-border last:border-0"
-                      >
-                        <span className="text-2xl">{tool.i}</span>
-                        <div>
-                          <div className="font-semibold text-text-primary">{tool.n}</div>
-                          <div className="text-xs text-text-muted">{tool.d}</div>
-                        </div>
-                      </Link>
-                    ))
-                  ) : (
-                    <div className="p-4 text-center text-text-muted">No tools found.</div>
-                  )}
+            <div className="flex-1 max-w-2xl hidden md:flex items-center gap-2">
+              <div className="flex-1 relative">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-5 h-5" />
+                  <input
+                    type="text"
+                    placeholder="Search 100+ tools..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (e.target.value) setIsRecentOpen(false);
+                    }}
+                    className="w-full bg-bg-secondary/50 hover:bg-bg-secondary border border-border rounded-full py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:bg-surface transition-all shadow-sm"
+                  />
                 </div>
-              )}
+                {searchQuery && (
+                  <div className="absolute top-full mt-2 w-full bg-surface border border-border rounded-xl shadow-lg overflow-hidden max-h-96 overflow-y-auto z-[80]">
+                    {filteredTools.length > 0 ? (
+                      filteredTools.map(tool => (
+                        <Link
+                          key={tool.id}
+                          to={`/${tool.id}`}
+                          onClick={() => setSearchQuery('')}
+                          className="flex items-center gap-3 p-3 hover:bg-bg-secondary transition-colors border-b border-border last:border-0"
+                        >
+                          <span className="text-2xl">{tool.i}</span>
+                          <div>
+                            <div className="font-semibold text-text-primary">{tool.n}</div>
+                            <div className="text-xs text-text-muted">{tool.d}</div>
+                          </div>
+                        </Link>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-text-muted">No tools found.</div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Recently Used Tools Button beside Search */}
+              <div className="relative shrink-0" ref={desktopRecentRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsRecentOpen(prev => !prev)}
+                  aria-expanded={isRecentOpen}
+                  aria-label="Recently used tools"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border text-xs font-semibold transition-all shadow-sm whitespace-nowrap ${
+                    isRecentOpen
+                      ? 'border-accent bg-accent text-white'
+                      : 'border-border bg-bg-secondary/60 hover:bg-bg-secondary hover:border-accent/50 text-text-primary'
+                  }`}
+                >
+                  <History className={`w-4 h-4 shrink-0 ${isRecentOpen ? 'text-white' : 'text-accent'}`} />
+                  <span>Recently Used</span>
+                  {recentTools.length > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
+                        isRecentOpen ? 'bg-white/20 text-white' : 'bg-accent/15 text-accent'
+                      }`}
+                    >
+                      {recentTools.length}
+                    </span>
+                  )}
+                </button>
+
+                {isRecentOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-80 bg-surface border border-border rounded-2xl shadow-xl overflow-hidden z-[80]">
+                    <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-border bg-bg-secondary/40">
+                      <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                        <History className="w-3.5 h-3.5 text-accent" /> Recently Used Tools
+                      </span>
+                      {recentTools.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearRecentTools}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-red-500 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" /> Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-border/70">
+                      {recentTools.length > 0 ? (
+                        recentTools.map(rt => {
+                          const catName = categories.find(c => c.id === rt.c)?.name || rt.c;
+                          return (
+                            <Link
+                              key={rt.id}
+                              to={`/${rt.id}`}
+                              onClick={() => setIsRecentOpen(false)}
+                              className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary/70 transition-colors group"
+                            >
+                              <div
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0"
+                                style={{ backgroundColor: rt.b }}
+                              >
+                                {rt.i}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="font-semibold text-xs text-text-primary group-hover:text-accent transition-colors truncate">
+                                  {rt.n}
+                                </div>
+                                <div className="text-[11px] text-text-muted truncate">{catName}</div>
+                              </div>
+                              <ArrowUpRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent shrink-0" />
+                            </Link>
+                          );
+                        })
+                      ) : (
+                        <div className="p-5 text-center text-xs text-text-muted">
+                          No recently used tools yet. Open any tool and it will appear here.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-1 sm:gap-5 shrink-0">
@@ -144,12 +271,30 @@ export default function Layout() {
                   className="md:hidden p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
                   onClick={() => {
                     setIsMenuOpen(false);
+                    setIsMobileRecentOpen(false);
                     setIsMobileSearchOpen(prev => !prev);
                   }}
                   aria-label="Search tools"
                   aria-expanded={isMobileSearchOpen}
                 >
                   {isMobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  className="md:hidden relative p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setIsMobileSearchOpen(false);
+                    setIsMobileRecentOpen(prev => !prev);
+                  }}
+                  aria-label="Recently used tools"
+                  aria-expanded={isMobileRecentOpen}
+                  title="Recently Used Tools"
+                >
+                  {isMobileRecentOpen ? <X className="w-4 h-4" /> : <History className="w-4 h-4" />}
+                  {!isMobileRecentOpen && recentTools.length > 0 && (
+                    <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent" />
+                  )}
                 </button>
                 <button
                   onClick={toggleTheme}
@@ -162,6 +307,7 @@ export default function Layout() {
                   className="md:hidden p-1.5 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"
                   onClick={() => {
                     setIsMobileSearchOpen(false);
+                    setIsMobileRecentOpen(false);
                     setIsMenuOpen(!isMenuOpen);
                   }}
                   aria-label="Toggle Menu"
@@ -219,6 +365,57 @@ export default function Layout() {
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Expandable Mobile Recently Used Drawer */}
+          {isMobileRecentOpen && (
+            <div className="md:hidden px-2.5 pb-2.5 pt-2 border-t border-border/60 bg-surface">
+              <div className="flex items-center justify-between mb-1.5 px-1">
+                <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-accent" /> Recently Used Tools
+                </span>
+                {recentTools.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearRecentTools}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-red-500"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear
+                  </button>
+                )}
+              </div>
+              <div className="bg-bg-secondary/35 border border-border rounded-xl max-h-64 overflow-y-auto divide-y divide-border/70">
+                {recentTools.length > 0 ? (
+                  recentTools.map(rt => {
+                    const catName = categories.find(c => c.id === rt.c)?.name || rt.c;
+                    return (
+                      <Link
+                        key={rt.id}
+                        to={`/${rt.id}`}
+                        onClick={() => setIsMobileRecentOpen(false)}
+                        className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary transition-colors"
+                      >
+                        <div
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0"
+                          style={{ backgroundColor: rt.b }}
+                        >
+                          {rt.i}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-xs text-text-primary truncate">{rt.n}</div>
+                          <div className="text-[10px] text-text-muted truncate">{catName}</div>
+                        </div>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                      </Link>
+                    );
+                  })
+                ) : (
+                  <div className="p-4 text-center text-xs text-text-muted">
+                    No recently used tools yet. Open any tool to see it here.
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </header>
