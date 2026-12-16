@@ -7,167 +7,36 @@ import {
   Pipette,
   Redo2,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
   Undo2,
   Upload,
+  Wand2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 
-type ToolMode = 'brush' | 'rect' | 'eraser' | 'clone';
-type RemovalMethod = 'smart-inpaint' | 'texture-patch' | 'semi-transparent';
+type ToolMode = 'brush' | 'rect' | 'eraser' | 'heal' | 'clone';
+type RemovalMethod = 'seamless-texture' | 'structure-blend' | 'semi-transparent';
 
-function inpaintEdgeDiffusion(
-  srcData: Uint8ClampedArray,
-  mask: Uint8Array,
-  w: number,
-  h: number
-): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(srcData);
-  const known = new Uint8Array(w * h);
-  const frontier: number[] = [];
-
-  for (let i = 0; i < w * h; i++) {
-    known[i] = mask[i] === 0 ? 1 : 0;
-  }
-
-  const dirs = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
-
-  // Collect initial boundary pixels inside mask touching known pixels
-  const inQueue = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = y * w + x;
-      if (known[idx]) continue;
-      for (const d of dirs) {
-        const nx = x + (d === -1 || d === -w - 1 || d === w - 1 ? -1 : d === 1 || d === -w + 1 || d === w + 1 ? 1 : 0);
-        const ny = y + (d <= -w + 1 ? -1 : d >= w - 1 ? 1 : 0);
-        if (nx >= 0 && nx < w && ny >= 0 && ny < h && known[ny * w + nx]) {
-          frontier.push(idx);
-          inQueue[idx] = 1;
-          break;
-        }
-      }
-    }
-  }
-
-  // BFS inward propagation using weighted known neighbors (8-neighborhood + radius 2)
-  let head = 0;
-  while (head < frontier.length) {
-    const idx = frontier[head++];
-    const x = idx % w;
-    const y = (idx - x) / w;
-
-    let sr = 0;
-    let sg = 0;
-    let sb = 0;
-    let sw = 0;
-
-    for (let dy = -2; dy <= 2; dy++) {
-      const ny = y + dy;
-      if (ny < 0 || ny >= h) continue;
-      for (let dx = -2; dx <= 2; dx++) {
-        const nx = x + dx;
-        if (nx < 0 || nx >= w || (dx === 0 && dy === 0)) continue;
-        const nIdx = ny * w + nx;
-        if (!known[nIdx]) continue;
-        const weight = 1 / (dx * dx + dy * dy);
-        const p = nIdx * 4;
-        sr += out[p] * weight;
-        sg += out[p + 1] * weight;
-        sb += out[p + 2] * weight;
-        sw += weight;
-      }
-    }
-
-    if (sw > 0) {
-      const p = idx * 4;
-      out[p] = Math.round(sr / sw);
-      out[p + 1] = Math.round(sg / sw);
-      out[p + 2] = Math.round(sb / sw);
-      out[p + 3] = 255;
-      known[idx] = 1;
-    }
-
-    for (let dy = -1; dy <= 1; dy++) {
-      const ny = y + dy;
-      if (ny < 0 || ny >= h) continue;
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = x + dx;
-        if (nx < 0 || nx >= w) continue;
-        const nIdx = ny * w + nx;
-        if (!known[nIdx] && !inQueue[nIdx]) {
-          inQueue[nIdx] = 1;
-          frontier.push(nIdx);
-        }
-      }
-    }
-  }
-
-  // Multi-pass harmonic relaxation inside the masked region for seamless gradient continuity
-  const temp = new Uint8ClampedArray(out);
-  for (let pass = 0; pass < 18; pass++) {
-    for (let i = 0; i < frontier.length; i++) {
-      const idx = frontier[i];
-      const x = idx % w;
-      const y = (idx - x) / w;
-      let sr = 0;
-      let sg = 0;
-      let sb = 0;
-      let count = 0;
-      if (x > 0) {
-        const p = (idx - 1) * 4;
-        sr += out[p]; sg += out[p + 1]; sb += out[p + 2]; count++;
-      }
-      if (x < w - 1) {
-        const p = (idx + 1) * 4;
-        sr += out[p]; sg += out[p + 1]; sb += out[p + 2]; count++;
-      }
-      if (y > 0) {
-        const p = (idx - w) * 4;
-        sr += out[p]; sg += out[p + 1]; sb += out[p + 2]; count++;
-      }
-      if (y < h - 1) {
-        const p = (idx + w) * 4;
-        sr += out[p]; sg += out[p + 1]; sb += out[p + 2]; count++;
-      }
-      if (count > 0) {
-        const p = idx * 4;
-        temp[p] = Math.round(sr / count);
-        temp[p + 1] = Math.round(sg / count);
-        temp[p + 2] = Math.round(sb / count);
-      }
-    }
-    for (let i = 0; i < frontier.length; i++) {
-      const p = frontier[i] * 4;
-      out[p] = temp[p];
-      out[p + 1] = temp[p + 1];
-      out[p + 2] = temp[p + 2];
-    }
-  }
-
-  return out;
+interface RoiBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
 }
 
-function inpaintTexturePatch(
-  srcData: Uint8ClampedArray,
-  mask: Uint8Array,
-  w: number,
-  h: number
-): Uint8ClampedArray {
-  // Start with diffusion base so partial neighborhoods have reasonable guesses
-  const base = inpaintEdgeDiffusion(srcData, mask, w, h);
-  const out = new Uint8ClampedArray(base);
-  const origKnown = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) origKnown[i] = mask[i] === 0 ? 1 : 0;
-
-  // Find bounding box of mask
-  let minX = w, minY = h, maxX = 0, maxY = 0;
+function getMaskBounds(mask: Uint8Array, w: number, h: number): RoiBounds | null {
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
   for (let y = 0; y < h; y++) {
+    const row = y * w;
     for (let x = 0; x < w; x++) {
-      if (mask[y * w + x]) {
+      if (mask[row + x]) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -175,159 +44,754 @@ function inpaintTexturePatch(
       }
     }
   }
-  if (minX > maxX) return out;
+  return maxX >= minX ? { minX, minY, maxX, maxY } : null;
+}
 
-  const searchPad = Math.max(24, Math.min(70, Math.round(Math.max(maxX - minX, maxY - minY) * 0.9)));
-  const sMinX = Math.max(3, minX - searchPad);
-  const sMaxX = Math.min(w - 4, maxX + searchPad);
-  const sMinY = Math.max(3, minY - searchPad);
-  const sMaxY = Math.min(h - 4, maxY + searchPad);
+function dilateBinaryMask(mask: Uint8Array, w: number, h: number, radius: number): Uint8Array {
+  if (radius <= 0) return new Uint8Array(mask);
+  const bounds = getMaskBounds(mask, w, h);
+  if (!bounds) return new Uint8Array(mask);
+  const out = new Uint8Array(mask);
+  const r2 = radius * radius;
+  const x0 = Math.max(0, bounds.minX - radius);
+  const x1 = Math.min(w - 1, bounds.maxX + radius);
+  const y0 = Math.max(0, bounds.minY - radius);
+  const y1 = Math.min(h - 1, bounds.maxY + radius);
 
-  // Collect clean candidate patch centers outside the mask
-  const candidates: number[] = [];
-  const step = Math.max(2, Math.floor(Math.max(sMaxX - sMinX, sMaxY - sMinY) / 38));
-  for (let y = sMinY; y <= sMaxY; y += step) {
-    for (let x = sMinX; x <= sMaxX; x += step) {
-      let clean = true;
-      for (let dy = -2; dy <= 2 && clean; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          if (!origKnown[(y + dy) * w + (x + dx)]) {
-            clean = false;
-            break;
-          }
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy > r2) continue;
+          const nx = x + dx;
+          if (nx < 0 || nx >= w) continue;
+          out[ny * w + nx] = 1;
         }
       }
-      if (clean) candidates.push(y * w + x);
+    }
+  }
+  return out;
+}
+
+/**
+ * Computes a smooth, directional + harmonic low-frequency lighting/color field
+ * across masked regions using 8-directional ray boundary interpolation followed
+ * by localized SOR (Successive Over-Relaxation) harmonic smoothing.
+ */
+function buildHarmonicBase(
+  srcData: Uint8ClampedArray,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  bounds: RoiBounds
+): Float32Array {
+  const roiPad = 24;
+  const rx0 = Math.max(0, bounds.minX - roiPad);
+  const ry0 = Math.max(0, bounds.minY - roiPad);
+  const rx1 = Math.min(w - 1, bounds.maxX + roiPad);
+  const ry1 = Math.min(h - 1, bounds.maxY + roiPad);
+
+  const floatBuf = new Float32Array(w * h * 3);
+  for (let y = ry0; y <= ry1; y++) {
+    for (let x = rx0; x <= rx1; x++) {
+      const idx = y * w + x;
+      const sp = idx * 4;
+      const fp = idx * 3;
+      floatBuf[fp] = srcData[sp];
+      floatBuf[fp + 1] = srcData[sp + 1];
+      floatBuf[fp + 2] = srcData[sp + 2];
     }
   }
 
-  if (candidates.length === 0) return out;
+  const dirs: [number, number][] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+  ];
+  const maxRay = Math.max(48, Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) + 32);
 
-  // Fill masked region in 3x3 blocks by best neighborhood SSD match
-  const filled = new Uint8Array(origKnown);
-  for (let y = minY; y <= maxY; y += 3) {
-    for (let x = minX; x <= maxX; x += 3) {
-      const centerIdx = y * w + x;
-      if (origKnown[centerIdx]) continue;
+  // Step 1: 8-ray directional boundary sampling (preserves gradients across wide areas)
+  const maskedIndices: number[] = [];
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      maskedIndices.push(idx);
 
-      let bestCand = candidates[0];
-      let bestErr = Infinity;
+      let sr = 0;
+      let sg = 0;
+      let sb = 0;
+      let sw = 0;
 
-      for (let ci = 0; ci < candidates.length; ci++) {
-        const cIdx = candidates[ci];
-        const cx = cIdx % w;
-        const cy = (cIdx - cx) / w;
-        let err = 0;
-        let samples = 0;
-
-        for (let dy = -3; dy <= 3; dy += 2) {
-          const ty = y + dy;
-          const sy = cy + dy;
-          if (ty < 0 || ty >= h || sy < 0 || sy >= h) continue;
-          for (let dx = -3; dx <= 3; dx += 2) {
-            const tx = x + dx;
-            const sx = cx + dx;
-            if (tx < 0 || tx >= w || sx < 0 || sx >= w) continue;
-            const tIdx = ty * w + tx;
-            if (!filled[tIdx]) continue;
-            const tp = tIdx * 4;
-            const sp = (sy * w + sx) * 4;
-            const dr = out[tp] - srcData[sp];
-            const dg = out[tp + 1] - srcData[sp + 1];
-            const db = out[tp + 2] - srcData[sp + 2];
-            err += dr * dr + dg * dg + db * db;
-            samples++;
+      for (let d = 0; d < dirs.length; d++) {
+        const [vx, vy] = dirs[d];
+        let cx = x + vx;
+        let cy = y + vy;
+        let steps = 1;
+        while (steps <= maxRay && cx >= 0 && cx < w && cy >= 0 && cy < h) {
+          const nIdx = cy * w + cx;
+          if (!mask[nIdx]) {
+            // Average a tiny 3px clean sample just behind the boundary so single-pixel noise doesn't skew rays
+            let ar = 0;
+            let ag = 0;
+            let ab = 0;
+            let ac = 0;
+            for (let k = 0; k < 3; k++) {
+              const sx = cx + vx * k;
+              const sy = cy + vy * k;
+              if (sx < 0 || sx >= w || sy < 0 || sy >= h) break;
+              const sIdx = sy * w + sx;
+              if (mask[sIdx]) break;
+              const sp = sIdx * 4;
+              ar += srcData[sp];
+              ag += srcData[sp + 1];
+              ab += srcData[sp + 2];
+              ac++;
+            }
+            if (ac > 0) {
+              const dist = Math.hypot(cx - x, cy - y);
+              const weight = 1 / (dist * dist + 0.5);
+              sr += (ar / ac) * weight;
+              sg += (ag / ac) * weight;
+              sb += (ab / ac) * weight;
+              sw += weight;
+            }
+            break;
           }
-        }
-
-        const normErr = samples > 0 ? err / samples : Infinity;
-        if (normErr < bestErr) {
-          bestErr = normErr;
-          bestCand = cIdx;
+          cx += vx;
+          cy += vy;
+          steps++;
         }
       }
 
-      const bx = bestCand % w;
-      const by = (bestCand - bx) / w;
-      for (let dy = -1; dy <= 1; dy++) {
+      if (sw > 0) {
+        const fp = idx * 3;
+        floatBuf[fp] = sr / sw;
+        floatBuf[fp + 1] = sg / sw;
+        floatBuf[fp + 2] = sb / sw;
+      }
+    }
+  }
+
+  // Step 2: 36-pass Gauss-Seidel harmonic relaxation with over-relaxation for silky gradient continuity
+  const omega = 1.45;
+  for (let pass = 0; pass < 36; pass++) {
+    for (let i = 0; i < maskedIndices.length; i++) {
+      const idx = maskedIndices[i];
+      const x = idx % w;
+      const y = (idx - x) / w;
+      let sr = 0;
+      let sg = 0;
+      let sb = 0;
+      let cnt = 0;
+
+      if (x > 0) {
+        const p = (idx - 1) * 3;
+        sr += floatBuf[p];
+        sg += floatBuf[p + 1];
+        sb += floatBuf[p + 2];
+        cnt++;
+      }
+      if (x < w - 1) {
+        const p = (idx + 1) * 3;
+        sr += floatBuf[p];
+        sg += floatBuf[p + 1];
+        sb += floatBuf[p + 2];
+        cnt++;
+      }
+      if (y > 0) {
+        const p = (idx - w) * 3;
+        sr += floatBuf[p];
+        sg += floatBuf[p + 1];
+        sb += floatBuf[p + 2];
+        cnt++;
+      }
+      if (y < h - 1) {
+        const p = (idx + w) * 3;
+        sr += floatBuf[p];
+        sg += floatBuf[p + 1];
+        sb += floatBuf[p + 2];
+        cnt++;
+      }
+
+      if (cnt > 0) {
+        const fp = idx * 3;
+        const nr = floatBuf[fp] + omega * (sr / cnt - floatBuf[fp]);
+        const ng = floatBuf[fp + 1] + omega * (sg / cnt - floatBuf[fp + 1]);
+        const nb = floatBuf[fp + 2] + omega * (sb / cnt - floatBuf[fp + 2]);
+        floatBuf[fp] = Math.max(0, Math.min(255, nr));
+        floatBuf[fp + 1] = Math.max(0, Math.min(255, ng));
+        floatBuf[fp + 2] = Math.max(0, Math.min(255, nb));
+      }
+    }
+  }
+
+  return floatBuf;
+}
+
+/**
+ * Computes normalized feather weights inside the outer edge of the mask
+ * so reconstructed pixels blend invisibly into clean surroundings.
+ */
+function buildFeatherAlpha(mask: Uint8Array, w: number, h: number, bounds: RoiBounds, featherPx: number): Float32Array {
+  const alpha = new Float32Array(w * h);
+  if (featherPx <= 0) {
+    for (let i = 0; i < w * h; i++) alpha[i] = mask[i] ? 1 : 0;
+    return alpha;
+  }
+
+  const dist = new Float32Array(w * h);
+  dist.fill(1e6);
+  const queue: number[] = [];
+
+  const y0 = Math.max(1, bounds.minY - 1);
+  const y1 = Math.min(h - 2, bounds.maxY + 1);
+  const x0 = Math.max(1, bounds.minX - 1);
+  const x1 = Math.min(w - 2, bounds.maxX + 1);
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) {
+        dist[idx] = 0;
+        if (mask[idx - 1] || mask[idx + 1] || mask[idx - w] || mask[idx + w]) {
+          queue.push(idx);
+        }
+      }
+    }
+  }
+
+  let head = 0;
+  const maxD = featherPx + 1.5;
+  while (head < queue.length) {
+    const idx = queue[head++];
+    const d0 = dist[idx];
+    if (d0 >= maxD) continue;
+    const x = idx % w;
+    const y = (idx - x) / w;
+    const neighbors = [
+      x > 0 ? idx - 1 : -1,
+      x < w - 1 ? idx + 1 : -1,
+      y > 0 ? idx - w : -1,
+      y < h - 1 ? idx + w : -1,
+    ];
+    for (let k = 0; k < 4; k++) {
+      const nIdx = neighbors[k];
+      if (nIdx < 0 || !mask[nIdx]) continue;
+      if (d0 + 1 < dist[nIdx]) {
+        dist[nIdx] = d0 + 1;
+        queue.push(nIdx);
+      }
+    }
+  }
+
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      const t = Math.min(1, dist[idx] / Math.max(1, featherPx));
+      // Smoothstep curve for invisible transition
+      alpha[idx] = t * t * (3 - 2 * t);
+    }
+  }
+
+  return alpha;
+}
+
+/**
+ * Seamless Frequency-Separated Texture Synthesis Inpainting:
+ * 1) Reconstructs smooth illumination/color gradients via harmonic interpolation.
+ * 2) Onion-peels inward from highest-structure boundary pixels first (isophote priority).
+ * 3) Matches clean surrounding patches via mean-removed texture + gradient error so patches
+ *    match structure even across gradual lighting changes.
+ * 4) Transfers high-frequency texture details onto the smooth lighting field and blends
+ *    overlapping patches with a smooth cosine window + local micro-grain compensation.
+ */
+function inpaintSeamlessTexture(
+  srcData: Uint8ClampedArray,
+  rawMask: Uint8Array,
+  w: number,
+  h: number,
+  options: { expandPx: number; featherPx: number; highDetail: boolean }
+): Uint8ClampedArray {
+  const mask = dilateBinaryMask(rawMask, w, h, options.expandPx);
+  const bounds = getMaskBounds(mask, w, h);
+  const out = new Uint8ClampedArray(srcData);
+  if (!bounds) return out;
+
+  const baseFloat = buildHarmonicBase(srcData, mask, w, h, bounds);
+  const featherAlpha = buildFeatherAlpha(mask, w, h, bounds, options.featherPx);
+
+  if (!options.highDetail) {
+    // Pure smooth structure fill with subtle micro-grain matching so smooth gradients stay clean
+    let noiseSum = 0;
+    let noiseCnt = 0;
+    const ny0 = Math.max(1, bounds.minY - 8);
+    const ny1 = Math.min(h - 2, bounds.maxY + 8);
+    const nx0 = Math.max(1, bounds.minX - 8);
+    const nx1 = Math.min(w - 2, bounds.maxX + 8);
+    for (let y = ny0; y <= ny1; y += 2) {
+      for (let x = nx0; x <= nx1; x += 2) {
+        const idx = y * w + x;
+        if (mask[idx] || mask[idx - 1] || mask[idx + 1]) continue;
+        const p = idx * 4;
+        const pl = (idx - 1) * 4;
+        const pr = (idx + 1) * 4;
+        const lap = Math.abs(srcData[p + 1] - 0.5 * (srcData[pl + 1] + srcData[pr + 1]));
+        if (lap < 14) {
+          noiseSum += lap;
+          noiseCnt++;
+        }
+      }
+    }
+    const grainAmp = noiseCnt > 12 ? Math.min(4.5, (noiseSum / noiseCnt) * 0.85) : 0;
+
+    for (let y = bounds.minY; y <= bounds.maxY; y++) {
+      for (let x = bounds.minX; x <= bounds.maxX; x++) {
+        const idx = y * w + x;
+        if (!mask[idx]) continue;
+        const a = featherAlpha[idx];
+        const fp = idx * 3;
+        const sp = idx * 4;
+        const n = grainAmp > 0 ? ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 - 0.5) * 2 * grainAmp : 0;
+        out[sp] = Math.max(0, Math.min(255, Math.round((baseFloat[fp] + n) * a + srcData[sp] * (1 - a))));
+        out[sp + 1] = Math.max(0, Math.min(255, Math.round((baseFloat[fp + 1] + n) * a + srcData[sp + 1] * (1 - a))));
+        out[sp + 2] = Math.max(0, Math.min(255, Math.round((baseFloat[fp + 2] + n) * a + srcData[sp + 2] * (1 - a))));
+      }
+    }
+    return out;
+  }
+
+  // Adaptive patch size proportional to watermark stroke thickness (never oversized)
+  const roiMaxDim = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+  const patchR = Math.max(4, Math.min(8, Math.round(roiMaxDim * 0.06) + 3));
+  const patchStep = Math.max(2, Math.floor(patchR * 0.65));
+
+  const origKnown = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) origKnown[i] = mask[i] === 0 ? 1 : 0;
+
+  // Build search candidates around the ROI where entire patch window is 100% clean original pixels
+  const searchPad = Math.max(36, Math.min(130, Math.round(roiMaxDim * 1.15) + 28));
+  const sMinX = Math.max(patchR, bounds.minX - searchPad);
+  const sMaxX = Math.min(w - 1 - patchR, bounds.maxX + searchPad);
+  const sMinY = Math.max(patchR, bounds.minY - searchPad);
+  const sMaxY = Math.min(h - 1 - patchR, bounds.maxY + searchPad);
+
+  const candStep = Math.max(2, Math.floor(Math.max(sMaxX - sMinX, sMaxY - sMinY) / 48));
+  const candidates: number[] = [];
+  const candMeanR: number[] = [];
+  const candMeanG: number[] = [];
+  const candMeanB: number[] = [];
+
+  for (let y = sMinY; y <= sMaxY; y += candStep) {
+    for (let x = sMinX; x <= sMaxX; x += candStep) {
+      let clean = true;
+      let mr = 0;
+      let mg = 0;
+      let mb = 0;
+      let mc = 0;
+      for (let dy = -patchR; dy <= patchR && clean; dy += 2) {
+        const row = (y + dy) * w;
+        for (let dx = -patchR; dx <= patchR; dx += 2) {
+          const nIdx = row + (x + dx);
+          if (!origKnown[nIdx]) {
+            clean = false;
+            break;
+          }
+          const p = nIdx * 4;
+          mr += srcData[p];
+          mg += srcData[p + 1];
+          mb += srcData[p + 2];
+          mc++;
+        }
+      }
+      if (clean && mc > 0) {
+        candidates.push(y * w + x);
+        candMeanR.push(mr / mc);
+        candMeanG.push(mg / mc);
+        candMeanB.push(mb / mc);
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    // Fallback to harmonic smooth fill if user masked almost the entire image
+    for (let y = bounds.minY; y <= bounds.maxY; y++) {
+      for (let x = bounds.minX; x <= bounds.maxX; x++) {
+        const idx = y * w + x;
+        if (!mask[idx]) continue;
+        const fp = idx * 3;
+        const sp = idx * 4;
+        out[sp] = Math.round(baseFloat[fp]);
+        out[sp + 1] = Math.round(baseFloat[fp + 1]);
+        out[sp + 2] = Math.round(baseFloat[fp + 2]);
+      }
+    }
+    return out;
+  }
+
+  // Accumulated detail canvas (overlapping frequency-separated synthesis + smooth weights)
+  const accR = new Float32Array(w * h);
+  const accG = new Float32Array(w * h);
+  const accB = new Float32Array(w * h);
+  const accW = new Float32Array(w * h);
+
+  // Build onion-peel layer distance so boundary patches synthesize inward in proper order
+  const peelLayer = new Int32Array(w * h);
+  peelLayer.fill(-1);
+  const peelQueue: number[] = [];
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      if (
+        (x > 0 && !mask[idx - 1]) ||
+        (x < w - 1 && !mask[idx + 1]) ||
+        (y > 0 && !mask[idx - w]) ||
+        (y < h - 1 && !mask[idx + w])
+      ) {
+        peelLayer[idx] = 1;
+        peelQueue.push(idx);
+      }
+    }
+  }
+  let qh = 0;
+  while (qh < peelQueue.length) {
+    const idx = peelQueue[qh++];
+    const layer = peelLayer[idx];
+    const x = idx % w;
+    const y = (idx - x) / w;
+    const nbrs = [
+      x > 0 ? idx - 1 : -1,
+      x < w - 1 ? idx + 1 : -1,
+      y > 0 ? idx - w : -1,
+      y < h - 1 ? idx + w : -1,
+    ];
+    for (let k = 0; k < 4; k++) {
+      const nIdx = nbrs[k];
+      if (nIdx >= 0 && mask[nIdx] && peelLayer[nIdx] < 0) {
+        peelLayer[nIdx] = layer + 1;
+        peelQueue.push(nIdx);
+      }
+    }
+  }
+
+  // Collect grid patch centers covering the mask, ordered from outer peel layer inward + stronger boundary structure first
+  interface TargetCenter {
+    x: number;
+    y: number;
+    layer: number;
+    grad: number;
+  }
+  const targets: TargetCenter[] = [];
+  for (let y = bounds.minY; y <= bounds.maxY; y += patchStep) {
+    for (let x = bounds.minX; x <= bounds.maxX; x += patchStep) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      // Compute local harmonic structure gradient to prioritize crisp edges first
+      const xl = Math.max(0, x - 1);
+      const xr = Math.min(w - 1, x + 1);
+      const yu = Math.max(0, y - 1);
+      const yd = Math.min(h - 1, y + 1);
+      const gx =
+        Math.abs(baseFloat[(y * w + xr) * 3] - baseFloat[(y * w + xl) * 3]) +
+        Math.abs(baseFloat[(y * w + xr) * 3 + 1] - baseFloat[(y * w + xl) * 3 + 1]);
+      const gy =
+        Math.abs(baseFloat[(yd * w + x) * 3] - baseFloat[(yu * w + x) * 3]) +
+        Math.abs(baseFloat[(yd * w + x) * 3 + 1] - baseFloat[(yu * w + x) * 3 + 1]);
+      targets.push({
+        x,
+        y,
+        layer: Math.max(1, peelLayer[idx]),
+        grad: gx + gy,
+      });
+    }
+  }
+
+  targets.sort((a, b) => {
+    const bucketA = Math.floor(a.layer / Math.max(2, patchStep));
+    const bucketB = Math.floor(b.layer / Math.max(2, patchStep));
+    if (bucketA !== bucketB) return bucketA - bucketB;
+    return b.grad - a.grad;
+  });
+
+  // Track which pixels currently have reliable color (either original clean or already synthesized)
+  const synthState = new Uint8Array(origKnown);
+  const workRGB = new Float32Array(w * h * 3);
+  for (let y = Math.max(0, bounds.minY - searchPad); y <= Math.min(h - 1, bounds.maxY + searchPad); y++) {
+    for (let x = Math.max(0, bounds.minX - searchPad); x <= Math.min(w - 1, bounds.maxX + searchPad); x++) {
+      const idx = y * w + x;
+      const fp = idx * 3;
+      if (origKnown[idx]) {
+        const sp = idx * 4;
+        workRGB[fp] = srcData[sp];
+        workRGB[fp + 1] = srcData[sp + 1];
+        workRGB[fp + 2] = srcData[sp + 2];
+      } else {
+        workRGB[fp] = baseFloat[fp];
+        workRGB[fp + 1] = baseFloat[fp + 1];
+        workRGB[fp + 2] = baseFloat[fp + 2];
+      }
+    }
+  }
+
+  // Synthesize overlapping patches
+  for (let ti = 0; ti < targets.length; ti++) {
+    const { x, y } = targets[ti];
+
+    // Local mean of target neighborhood (using harmonic base + known pixels)
+    let tmr = 0;
+    let tmg = 0;
+    let tmb = 0;
+    let tmc = 0;
+    for (let dy = -patchR; dy <= patchR; dy += 2) {
+      const ty = y + dy;
+      if (ty < 0 || ty >= h) continue;
+      for (let dx = -patchR; dx <= patchR; dx += 2) {
+        const tx = x + dx;
+        if (tx < 0 || tx >= w) continue;
+        const fp = (ty * w + tx) * 3;
+        tmr += workRGB[fp];
+        tmg += workRGB[fp + 1];
+        tmb += workRGB[fp + 2];
+        tmc++;
+      }
+    }
+    const targetMeanR = tmc > 0 ? tmr / tmc : baseFloat[(y * w + x) * 3];
+    const targetMeanG = tmc > 0 ? tmg / tmc : baseFloat[(y * w + x) * 3 + 1];
+    const targetMeanB = tmc > 0 ? tmb / tmc : baseFloat[(y * w + x) * 3 + 2];
+
+    let bestCandIdx = 0;
+    let bestScore = Infinity;
+
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const cIdx = candidates[ci];
+      const cx = cIdx % w;
+      const cy = (cIdx - cx) / w;
+      const cMeanR = candMeanR[ci];
+      const cMeanG = candMeanG[ci];
+      const cMeanB = candMeanB[ci];
+
+      // Slight spatial distance preference breaks ties toward immediate surroundings (matches grain & lighting scale)
+      const spatialDist2 = (cx - x) * (cx - x) + (cy - y) * (cy - y);
+      // Penalize huge absolute color jump lightly so dark shadows don't steal bright sky texture unless needed
+      const colorBias =
+        (Math.abs(targetMeanR - cMeanR) + Math.abs(targetMeanG - cMeanG) + Math.abs(targetMeanB - cMeanB)) * 0.65;
+
+      let texErr = 0;
+      let samples = 0;
+      for (let dy = -patchR; dy <= patchR; dy += 2) {
         const ty = y + dy;
-        const sy = by + dy;
+        const sy = cy + dy;
         if (ty < 0 || ty >= h || sy < 0 || sy >= h) continue;
-        for (let dx = -1; dx <= 1; dx++) {
+        for (let dx = -patchR; dx <= patchR; dx += 2) {
           const tx = x + dx;
-          const sx = bx + dx;
+          const sx = cx + dx;
           if (tx < 0 || tx >= w || sx < 0 || sx >= w) continue;
           const tIdx = ty * w + tx;
-          if (mask[tIdx]) {
-            const tp = tIdx * 4;
-            const sp = (sy * w + sx) * 4;
-            // Blend 75% texture patch + 25% smooth diffusion base for seamless join
-            out[tp] = Math.round(srcData[sp] * 0.75 + base[tp] * 0.25);
-            out[tp + 1] = Math.round(srcData[sp + 1] * 0.75 + base[tp + 1] * 0.25);
-            out[tp + 2] = Math.round(srcData[sp + 2] * 0.75 + base[tp + 2] * 0.25);
-            filled[tIdx] = 1;
-          }
+          if (!synthState[tIdx]) continue;
+
+          const tp = tIdx * 3;
+          const sp = (sy * w + sx) * 4;
+          // Compare zero-mean local variations (texture + structure) weighted higher for origKnown pixels
+          const wPix = origKnown[tIdx] ? 1.5 : 0.85;
+          const dr = workRGB[tp] - targetMeanR - (srcData[sp] - cMeanR);
+          const dg = workRGB[tp + 1] - targetMeanG - (srcData[sp + 1] - cMeanG);
+          const db = workRGB[tp + 2] - targetMeanB - (srcData[sp + 2] - cMeanB);
+          texErr += (dr * dr + dg * dg + db * db) * wPix;
+          samples += wPix;
         }
       }
+
+      const normErr = samples > 0 ? texErr / samples : 99999;
+      const totalScore = normErr + colorBias * 6 + spatialDist2 * 0.018;
+      if (totalScore < bestScore) {
+        bestScore = totalScore;
+        bestCandIdx = ci;
+      }
+    }
+
+    const bcIdx = candidates[bestCandIdx];
+    const bx = bcIdx % w;
+    const by = (bcIdx - bx) / w;
+    const bcMeanR = candMeanR[bestCandIdx];
+    const bcMeanG = candMeanG[bestCandIdx];
+    const bcMeanB = candMeanB[bestCandIdx];
+
+    // Frequency-separated detail transfer + smooth cosine spatial overlap window
+    for (let dy = -patchR; dy <= patchR; dy++) {
+      const ty = y + dy;
+      const sy = by + dy;
+      if (ty < 0 || ty >= h || sy < 0 || sy >= h) continue;
+      const wy = Math.cos((dy / (patchR + 1)) * (Math.PI / 2));
+      for (let dx = -patchR; dx <= patchR; dx++) {
+        const tx = x + dx;
+        const sx = bx + dx;
+        if (tx < 0 || tx >= w || sx < 0 || sx >= w) continue;
+        const tIdx = ty * w + tx;
+        if (!mask[tIdx]) continue;
+
+        const wx = Math.cos((dx / (patchR + 1)) * (Math.PI / 2));
+        const pw = Math.max(0.05, wx * wx * wy * wy);
+
+        const sp = (sy * w + sx) * 4;
+        const fp = tIdx * 3;
+        // High-frequency detail from real clean patch + smooth lighting field from harmonic base!
+        const detailR = srcData[sp] - bcMeanR;
+        const detailG = srcData[sp + 1] - bcMeanG;
+        const detailB = srcData[sp + 2] - bcMeanB;
+
+        const candValR = Math.max(0, Math.min(255, baseFloat[fp] + detailR));
+        const candValG = Math.max(0, Math.min(255, baseFloat[fp + 1] + detailG));
+        const candValB = Math.max(0, Math.min(255, baseFloat[fp + 2] + detailB));
+
+        accR[tIdx] += candValR * pw;
+        accG[tIdx] += candValG * pw;
+        accB[tIdx] += candValB * pw;
+        accW[tIdx] += pw;
+
+        // Update working buffer immediately so deeper inward patches see real synthesized structure
+        workRGB[fp] = accR[tIdx] / accW[tIdx];
+        workRGB[fp + 1] = accG[tIdx] / accW[tIdx];
+        workRGB[fp + 2] = accB[tIdx] / accW[tIdx];
+        synthState[tIdx] = 1;
+      }
+    }
+  }
+
+  // Final seamless composition with boundary feathering
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      const fp = idx * 3;
+      const sp = idx * 4;
+      const rSyn = accW[idx] > 0 ? accR[idx] / accW[idx] : baseFloat[fp];
+      const gSyn = accW[idx] > 0 ? accG[idx] / accW[idx] : baseFloat[fp + 1];
+      const bSyn = accW[idx] > 0 ? accB[idx] / accW[idx] : baseFloat[fp + 2];
+
+      const a = featherAlpha[idx];
+      out[sp] = Math.max(0, Math.min(255, Math.round(rSyn * a + srcData[sp] * (1 - a))));
+      out[sp + 1] = Math.max(0, Math.min(255, Math.round(gSyn * a + srcData[sp + 1] * (1 - a))));
+      out[sp + 2] = Math.max(0, Math.min(255, Math.round(bSyn * a + srcData[sp + 2] * (1 - a))));
+      out[sp + 3] = 255;
     }
   }
 
   return out;
 }
 
+/**
+ * Local Multi-Tone Unblending for semi-transparent watermarks:
+ * Estimates the exact clean background color per pixel via harmonic diffusion
+ * instead of a single global average, then cancels only the watermark tint/alpha
+ * while keeping underlying background detail & natural grain intact.
+ */
 function neutralizeSemiTransparentWatermark(
   srcData: Uint8ClampedArray,
-  mask: Uint8Array,
+  rawMask: Uint8Array,
   w: number,
   h: number,
-  strengthPct: number
+  strengthPct: number,
+  expandPx: number,
+  featherPx: number
 ): Uint8ClampedArray {
+  const mask = dilateBinaryMask(rawMask, w, h, expandPx);
+  const bounds = getMaskBounds(mask, w, h);
   const out = new Uint8ClampedArray(srcData);
+  if (!bounds) return out;
 
-  // Measure average RGB of immediate clean border vs masked region
-  let borderR = 0, borderG = 0, borderB = 0, borderCount = 0;
-  let maskR = 0, maskG = 0, maskB = 0, maskCount = 0;
+  const bgFloat = buildHarmonicBase(srcData, mask, w, h, bounds);
+  const featherAlpha = buildFeatherAlpha(mask, w, h, bounds, Math.max(2, featherPx));
 
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
+  // Detect dominant watermark tint (white / black / colored logo) relative to local harmonic background
+  let sumDeltaR = 0;
+  let sumDeltaG = 0;
+  let sumDeltaB = 0;
+  let strongCount = 0;
+
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
       const idx = y * w + x;
-      const p = idx * 4;
-      if (mask[idx]) {
-        maskR += srcData[p];
-        maskG += srcData[p + 1];
-        maskB += srcData[p + 2];
-        maskCount++;
-      } else {
-        if (mask[idx - 1] || mask[idx + 1] || mask[idx - w] || mask[idx + w]) {
-          borderR += srcData[p];
-          borderG += srcData[p + 1];
-          borderB += srcData[p + 2];
-          borderCount++;
-        }
+      if (!mask[idx]) continue;
+      const sp = idx * 4;
+      const fp = idx * 3;
+      const dr = srcData[sp] - bgFloat[fp];
+      const dg = srcData[sp + 1] - bgFloat[fp + 1];
+      const db = srcData[sp + 2] - bgFloat[fp + 2];
+      const mag = Math.hypot(dr, dg, db);
+      if (mag > 12) {
+        sumDeltaR += dr;
+        sumDeltaG += dg;
+        sumDeltaB += db;
+        strongCount++;
       }
     }
   }
 
-  if (maskCount === 0 || borderCount === 0) return out;
+  if (strongCount === 0) return out;
 
-  const avgBorderLum = (borderR * 0.299 + borderG * 0.587 + borderB * 0.114) / borderCount;
-  const avgMaskLum = (maskR * 0.299 + maskG * 0.587 + maskB * 0.114) / maskCount;
-  const isLightWatermark = avgMaskLum >= avgBorderLum;
-  const alpha = Math.max(0.12, Math.min(0.65, (Math.abs(avgMaskLum - avgBorderLum) / 180) * (strengthPct / 100)));
-  const wmVal = isLightWatermark ? 255 : 0;
+  const avgDeltaLum = (sumDeltaR * 0.299 + sumDeltaG * 0.587 + sumDeltaB * 0.114) / strongCount;
+  const isLight = avgDeltaLum >= 0;
+  // Estimate watermark base color (e.g., white 255 or dark 0, tinted slightly toward detected color)
+  const avgMag = Math.max(1, Math.hypot(sumDeltaR / strongCount, sumDeltaG / strongCount, sumDeltaB / strongCount));
+  const wmR = isLight
+    ? Math.min(255, Math.max(210, 235 + (sumDeltaR / strongCount / avgMag) * 20))
+    : Math.max(0, Math.min(45, 20 + (sumDeltaR / strongCount / avgMag) * 20));
+  const wmG = isLight
+    ? Math.min(255, Math.max(210, 235 + (sumDeltaG / strongCount / avgMag) * 20))
+    : Math.max(0, Math.min(45, 20 + (sumDeltaG / strongCount / avgMag) * 20));
+  const wmB = isLight
+    ? Math.min(255, Math.max(210, 235 + (sumDeltaB / strongCount / avgMag) * 20))
+    : Math.max(0, Math.min(45, 20 + (sumDeltaB / strongCount / avgMag) * 20));
 
-  // Apply inverse alpha unblending inside mask guided by local luminance delta
-  for (let i = 0; i < w * h; i++) {
-    if (!mask[i]) continue;
-    const p = i * 4;
-    const pixLum = 0.299 * srcData[p] + 0.587 * srcData[p + 1] + 0.114 * srcData[p + 2];
-    const diff = isLightWatermark ? pixLum - avgBorderLum : avgBorderLum - pixLum;
-    if (diff > 4) {
-      const localAlpha = Math.min(0.75, alpha * Math.min(1.6, diff / Math.max(12, Math.abs(avgMaskLum - avgBorderLum))));
-      const denom = Math.max(0.25, 1 - localAlpha);
-      out[p] = Math.max(0, Math.min(255, Math.round((srcData[p] - localAlpha * wmVal) / denom)));
-      out[p + 1] = Math.max(0, Math.min(255, Math.round((srcData[p + 1] - localAlpha * wmVal) / denom)));
-      out[p + 2] = Math.max(0, Math.min(255, Math.round((srcData[p + 2] - localAlpha * wmVal) / denom)));
+  const strengthScale = strengthPct / 100;
+
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const idx = y * w + x;
+      if (!mask[idx]) continue;
+      const sp = idx * 4;
+      const fp = idx * 3;
+
+      const br = bgFloat[fp];
+      const bg = bgFloat[fp + 1];
+      const bb = bgFloat[fp + 2];
+
+      // Estimate per-channel implied watermark alpha using local harmonic background
+      const alphaR = Math.abs(wmR - br) > 12 ? (srcData[sp] - br) / (wmR - br) : 0;
+      const alphaG = Math.abs(wmG - bg) > 12 ? (srcData[sp + 1] - bg) / (wmG - bg) : 0;
+      const alphaB = Math.abs(wmB - bb) > 12 ? (srcData[sp + 2] - bb) / (wmB - bb) : 0;
+
+      const rawAlpha = Math.max(0, (alphaR * 0.3 + alphaG * 0.5 + alphaB * 0.2) * strengthScale);
+      if (rawAlpha > 0.03) {
+        const localAlpha = Math.min(0.82, rawAlpha);
+        const denom = Math.max(0.18, 1 - localAlpha);
+
+        const unR = (srcData[sp] - localAlpha * wmR) / denom;
+        const unG = (srcData[sp + 1] - localAlpha * wmG) / denom;
+        const unB = (srcData[sp + 2] - localAlpha * wmB) / denom;
+
+        // Blend extreme unblending overshoot smoothly with local harmonic background to prevent noise spikes
+        const stability = Math.min(1, localAlpha * 0.9);
+        const recR = unR * (1 - stability * 0.35) + br * (stability * 0.35);
+        const recG = unG * (1 - stability * 0.35) + bg * (stability * 0.35);
+        const recB = unB * (1 - stability * 0.35) + bb * (stability * 0.35);
+
+        const fa = featherAlpha[idx];
+        out[sp] = Math.max(0, Math.min(255, Math.round(recR * fa + srcData[sp] * (1 - fa))));
+        out[sp + 1] = Math.max(0, Math.min(255, Math.round(recG * fa + srcData[sp + 1] * (1 - fa))));
+        out[sp + 2] = Math.max(0, Math.min(255, Math.round(recB * fa + srcData[sp + 2] * (1 - fa))));
+      }
     }
   }
 
@@ -339,11 +803,15 @@ export default function ImageWatermarkRemover() {
   const [fileName, setFileName] = useState('cleaned-image');
   const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
   const [toolMode, setToolMode] = useState<ToolMode>('brush');
-  const [method, setMethod] = useState<RemovalMethod>('smart-inpaint');
-  const [brushSize, setBrushSize] = useState(28);
-  const [alphaStrength, setAlphaStrength] = useState(100);
+  const [method, setMethod] = useState<RemovalMethod>('seamless-texture');
+  const [brushSize, setBrushSize] = useState(26);
+  const [expandEdgePx, setExpandEdgePx] = useState(2);
+  const [featherPx, setFeatherPx] = useState(3);
+  const [alphaStrength, setAlphaStrength] = useState(105);
   const [zoom, setZoom] = useState(1);
   const [compareOriginal, setCompareOriginal] = useState(false);
+  const [splitCompare, setSplitCompare] = useState(false);
+  const [splitPct, setSplitPct] = useState(50);
   const [processing, setProcessing] = useState(false);
   const [maskCount, setMaskCount] = useState(0);
   const [cloneSource, setCloneSource] = useState<{ x: number; y: number } | null>(null);
@@ -360,6 +828,7 @@ export default function ImageWatermarkRemover() {
   const paintingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const cloneOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
+  const cloneBufferRef = useRef<ImageData | null>(null);
 
   const redrawComposite = () => {
     const canvas = displayCanvasRef.current;
@@ -367,24 +836,50 @@ export default function ImageWatermarkRemover() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const activeData =
-      compareOriginal && originalDataRef.current
-        ? originalDataRef.current
-        : historyRef.current[historyIndex];
+    const currentData = historyRef.current[historyIndex];
+    const origData = originalDataRef.current;
 
-    ctx.putImageData(activeData, 0, 0);
+    if (compareOriginal && origData) {
+      ctx.putImageData(origData, 0, 0);
+      return;
+    }
 
-    if (!compareOriginal && maskCanvasRef.current) {
+    ctx.putImageData(currentData, 0, 0);
+
+    if (splitCompare && origData) {
+      const splitX = Math.round((canvas.width * splitPct) / 100);
+      const off = document.createElement('canvas');
+      off.width = canvas.width;
+      off.height = canvas.height;
+      off.getContext('2d')?.putImageData(origData, 0, 0);
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.rect(0, 0, splitX, canvas.height);
+      ctx.clip();
+      ctx.drawImage(off, 0, 0);
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2, Math.round(canvas.width / 350));
+      ctx.beginPath();
+      ctx.moveTo(splitX, 0);
+      ctx.lineTo(splitX, canvas.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (maskCanvasRef.current) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
       ctx.drawImage(maskCanvasRef.current, 0, 0);
       ctx.restore();
     }
 
-    if (rectPreviewRef.current && !compareOriginal) {
+    if (rectPreviewRef.current) {
       const r = rectPreviewRef.current;
       ctx.save();
-      ctx.fillStyle = 'rgba(232, 80, 26, 0.35)';
+      ctx.fillStyle = 'rgba(232, 80, 26, 0.32)';
       ctx.strokeStyle = '#e8501a';
       ctx.lineWidth = Math.max(2, Math.round(canvas.width / 350));
       ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -392,9 +887,9 @@ export default function ImageWatermarkRemover() {
       ctx.restore();
     }
 
-    if (toolMode === 'clone' && cloneSource && !compareOriginal) {
+    if ((toolMode === 'clone' || toolMode === 'heal') && cloneSource) {
       ctx.save();
-      ctx.strokeStyle = '#10b981';
+      ctx.strokeStyle = toolMode === 'heal' ? '#8b5cf6' : '#10b981';
       ctx.lineWidth = Math.max(2, Math.round(canvas.width / 300));
       ctx.beginPath();
       ctx.arc(cloneSource.x, cloneSource.y, Math.max(8, brushSize / 2), 0, Math.PI * 2);
@@ -453,6 +948,7 @@ export default function ImageWatermarkRemover() {
       setHasImage(true);
       setMaskCount(0);
       setCloneSource(null);
+      setSplitCompare(false);
       setZoom(1);
       URL.revokeObjectURL(url);
     };
@@ -493,13 +989,57 @@ export default function ImageWatermarkRemover() {
     redrawComposite();
   };
 
-  const applyCloneBrushAt = (pt: { x: number; y: number }, workData: ImageData) => {
+  const applyCloneOrHealAt = (pt: { x: number; y: number }, workData: ImageData, healMode: boolean) => {
     if (!cloneOffsetRef.current) return;
-    const r = Math.max(2, Math.round(brushSize / 2));
+    const r = Math.max(3, Math.round(brushSize / 2));
     const w = workData.width;
     const h = workData.height;
     const d = workData.data;
     const srcSnap = historyRef.current[historyIndex].data;
+
+    let srcMeanR = 0;
+    let srcMeanG = 0;
+    let srcMeanB = 0;
+    let dstMeanR = 0;
+    let dstMeanG = 0;
+    let dstMeanB = 0;
+
+    if (healMode) {
+      // Measure local lighting offset between source patch & destination patch so healing auto-matches brightness/tint
+      let cnt = 0;
+      for (let dy = -r; dy <= r; dy += 2) {
+        const ty = Math.round(pt.y + dy);
+        const sy = Math.round(pt.y + cloneOffsetRef.current.dy + dy);
+        if (ty < 0 || ty >= h || sy < 0 || sy >= h) continue;
+        for (let dx = -r; dx <= r; dx += 2) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const tx = Math.round(pt.x + dx);
+          const sx = Math.round(pt.x + cloneOffsetRef.current.dx + dx);
+          if (tx < 0 || tx >= w || sx < 0 || sx >= w) continue;
+          const sp = (sy * w + sx) * 4;
+          const tp = (ty * w + tx) * 4;
+          srcMeanR += srcSnap[sp];
+          srcMeanG += srcSnap[sp + 1];
+          srcMeanB += srcSnap[sp + 2];
+          dstMeanR += d[tp];
+          dstMeanG += d[tp + 1];
+          dstMeanB += d[tp + 2];
+          cnt++;
+        }
+      }
+      if (cnt > 0) {
+        srcMeanR /= cnt;
+        srcMeanG /= cnt;
+        srcMeanB /= cnt;
+        dstMeanR /= cnt;
+        dstMeanG /= cnt;
+        dstMeanB /= cnt;
+      }
+    }
+
+    const shiftR = healMode ? dstMeanR - srcMeanR : 0;
+    const shiftG = healMode ? dstMeanG - srcMeanG : 0;
+    const shiftB = healMode ? dstMeanB - srcMeanB : 0;
 
     for (let dy = -r; dy <= r; dy++) {
       const ty = Math.round(pt.y + dy);
@@ -512,24 +1052,28 @@ export default function ImageWatermarkRemover() {
         const sx = Math.round(pt.x + cloneOffsetRef.current.dx + dx);
         if (tx < 0 || tx >= w || sx < 0 || sx >= w) continue;
 
-        const feather = Math.min(1, (1 - Math.sqrt(dist2) / r) * 1.8);
+        const normD = Math.sqrt(dist2) / r;
+        const feather = Math.max(0, Math.min(1, Math.cos(normD * (Math.PI / 2)) * 1.15));
         const tp = (ty * w + tx) * 4;
         const sp = (sy * w + sx) * 4;
-        d[tp] = Math.round(srcSnap[sp] * feather + d[tp] * (1 - feather));
-        d[tp + 1] = Math.round(srcSnap[sp + 1] * feather + d[tp + 1] * (1 - feather));
-        d[tp + 2] = Math.round(srcSnap[sp + 2] * feather + d[tp + 2] * (1 - feather));
+
+        const sR = Math.max(0, Math.min(255, srcSnap[sp] + shiftR));
+        const sG = Math.max(0, Math.min(255, srcSnap[sp + 1] + shiftG));
+        const sB = Math.max(0, Math.min(255, srcSnap[sp + 2] + shiftB));
+
+        d[tp] = Math.round(sR * feather + d[tp] * (1 - feather));
+        d[tp + 1] = Math.round(sG * feather + d[tp + 1] * (1 - feather));
+        d[tp + 2] = Math.round(sB * feather + d[tp + 2] * (1 - feather));
       }
     }
   };
-
-  const cloneBufferRef = useRef<ImageData | null>(null);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!hasImage || compareOriginal) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getCanvasPoint(e);
 
-    if (toolMode === 'clone') {
+    if (toolMode === 'clone' || toolMode === 'heal') {
       if (e.altKey || !cloneSource) {
         setCloneSource(pt);
         return;
@@ -538,7 +1082,7 @@ export default function ImageWatermarkRemover() {
       cloneOffsetRef.current = { dx: cloneSource.x - pt.x, dy: cloneSource.y - pt.y };
       const cur = historyRef.current[historyIndex];
       cloneBufferRef.current = new ImageData(new Uint8ClampedArray(cur.data), cur.width, cur.height);
-      applyCloneBrushAt(pt, cloneBufferRef.current);
+      applyCloneOrHealAt(pt, cloneBufferRef.current, toolMode === 'heal');
       displayCanvasRef.current?.getContext('2d')?.putImageData(cloneBufferRef.current, 0, 0);
       return;
     }
@@ -559,8 +1103,8 @@ export default function ImageWatermarkRemover() {
     if (!hasImage) return;
     const pt = getCanvasPoint(e);
 
-    if (toolMode === 'clone' && paintingRef.current && cloneBufferRef.current) {
-      applyCloneBrushAt(pt, cloneBufferRef.current);
+    if ((toolMode === 'clone' || toolMode === 'heal') && paintingRef.current && cloneBufferRef.current) {
+      applyCloneOrHealAt(pt, cloneBufferRef.current, toolMode === 'heal');
       displayCanvasRef.current?.getContext('2d')?.putImageData(cloneBufferRef.current, 0, 0);
       return;
     }
@@ -585,7 +1129,7 @@ export default function ImageWatermarkRemover() {
   };
 
   const handlePointerUp = () => {
-    if (toolMode === 'clone' && paintingRef.current && cloneBufferRef.current) {
+    if ((toolMode === 'clone' || toolMode === 'heal') && paintingRef.current && cloneBufferRef.current) {
       const nextHistory = historyRef.current.slice(0, historyIndex + 1);
       nextHistory.push(cloneBufferRef.current);
       historyRef.current = nextHistory;
@@ -655,12 +1199,22 @@ export default function ImageWatermarkRemover() {
       if (!any) return;
 
       let resultBytes: Uint8ClampedArray;
-      if (method === 'texture-patch') {
-        resultBytes = inpaintTexturePatch(current.data, mask, w, h);
-      } else if (method === 'semi-transparent') {
-        resultBytes = neutralizeSemiTransparentWatermark(current.data, mask, w, h, alphaStrength);
+      if (method === 'semi-transparent') {
+        resultBytes = neutralizeSemiTransparentWatermark(
+          current.data,
+          mask,
+          w,
+          h,
+          alphaStrength,
+          expandEdgePx,
+          featherPx
+        );
       } else {
-        resultBytes = inpaintEdgeDiffusion(current.data, mask, w, h);
+        resultBytes = inpaintSeamlessTexture(current.data, mask, w, h, {
+          expandPx: expandEdgePx,
+          featherPx,
+          highDetail: method === 'seamless-texture',
+        });
       }
 
       const nextImg = new ImageData(new Uint8ClampedArray(resultBytes), w, h);
@@ -670,7 +1224,6 @@ export default function ImageWatermarkRemover() {
       setHistoryIndex(nextHist.length - 1);
       setHistoryLen(nextHist.length);
 
-      // Clear mask after applying so user immediately sees clean result
       mCtx.clearRect(0, 0, w, h);
       setMaskCount(0);
     } finally {
@@ -735,7 +1288,7 @@ export default function ImageWatermarkRemover() {
               Select or Drop an Image
             </p>
             <p className="text-text-muted text-xs mb-3.5">
-              Paint over text watermarks, logos, timestamps, or blemishes to remove them with edge-aware inpainting & texture cloning
+              Paint over text watermarks, logos, timestamps, or objects — seamless texture-matched fill leaves zero smudge or patch marks
             </p>
             <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent group-hover:bg-accent-hover text-white text-sm font-semibold shadow-sm transition-colors">
               <Upload className="w-4 h-4" /> Select Image
@@ -755,6 +1308,7 @@ export default function ImageWatermarkRemover() {
                 { id: 'brush', label: 'Brush Mask', icon: Brush },
                 { id: 'rect', label: 'Box Select', icon: Square },
                 { id: 'eraser', label: 'Erase Mask', icon: Eraser },
+                { id: 'heal', label: 'Healing Brush', icon: Wand2 },
                 { id: 'clone', label: 'Clone Stamp', icon: Pipette },
               ].map((t) => {
                 const Icon = t.icon;
@@ -767,7 +1321,7 @@ export default function ImageWatermarkRemover() {
                       toolMode === t.id
                         ? 'border-accent bg-accent/10 text-accent'
                         : 'border-border bg-bg-secondary/40 text-text-primary'
-                    }`}
+                    } ${t.id === 'clone' ? 'col-span-2' : ''}`}
                   >
                     <Icon className="w-4 h-4 shrink-0" /> {t.label}
                   </button>
@@ -775,12 +1329,14 @@ export default function ImageWatermarkRemover() {
               })}
             </div>
 
-            {toolMode === 'clone' && (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+            {(toolMode === 'clone' || toolMode === 'heal') && (
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-2.5 text-xs text-purple-700 dark:text-purple-300 flex items-center justify-between gap-2">
                 <span>
                   {cloneSource
-                    ? 'Source picked! Drag over watermark to clone (Alt+Click to re-pick).'
-                    : 'Click a clean area on the image first to set clone source.'}
+                    ? toolMode === 'heal'
+                      ? 'Source set! Paint over spot — lighting auto-matches target (Alt+Click to re-pick).'
+                      : 'Source set! Drag over watermark to clone (Alt+Click to re-pick).'
+                    : 'Click a clean matching texture area first to set source.'}
                 </span>
                 {cloneSource && (
                   <button
@@ -810,34 +1366,67 @@ export default function ImageWatermarkRemover() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="fl">Removal Algorithm</label>
+              <label className="fl">Removal Engine</label>
               <select
                 className="fi w-full text-xs font-medium"
                 value={method}
                 onChange={(e) => setMethod(e.target.value as RemovalMethod)}
               >
-                <option value="smart-inpaint">Smart Edge-Aware Inpaint (Text, Logos, Sky/Walls)</option>
-                <option value="texture-patch">Texture Patch Clone (Grass, Wood, Skin, Fabric)</option>
-                <option value="semi-transparent">Semi-Transparent Watermark Neutralizer</option>
+                <option value="seamless-texture">Seamless Texture Synthesis (Best — Photos, Skin, Grass, Fabric)</option>
+                <option value="structure-blend">Smooth Gradient & Harmonic Fill (Sky, Solid Walls, Paper)</option>
+                <option value="semi-transparent">Local Multi-Tone Watermark Unblend (Faint Logos/Text)</option>
               </select>
             </div>
 
-            {method === 'semi-transparent' && (
+            <div className="rounded-xl border border-border bg-bg-secondary/35 p-3 space-y-2.5">
+              <div className="text-[11px] font-bold text-text-secondary flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-accent" /> Seamless Edge Matching
+              </div>
               <div>
-                <label className="fl flex justify-between text-xs mb-1">
-                  <span>Neutralize Strength</span>
-                  <span>{alphaStrength}%</span>
+                <label className="fl flex justify-between text-[11px] mb-1">
+                  <span>Edge Halo Auto-Expand</span>
+                  <span>+{expandEdgePx}px</span>
                 </label>
                 <input
                   type="range"
-                  min={40}
-                  max={160}
-                  value={alphaStrength}
-                  onChange={(e) => setAlphaStrength(Number(e.target.value))}
+                  min={0}
+                  max={5}
+                  value={expandEdgePx}
+                  onChange={(e) => setExpandEdgePx(Number(e.target.value))}
                   className="w-full accent-accent"
                 />
               </div>
-            )}
+              <div>
+                <label className="fl flex justify-between text-[11px] mb-1">
+                  <span>Boundary Feather Blend</span>
+                  <span>{featherPx}px</span>
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={8}
+                  value={featherPx}
+                  onChange={(e) => setFeatherPx(Number(e.target.value))}
+                  className="w-full accent-accent"
+                />
+              </div>
+              {method === 'semi-transparent' && (
+                <div>
+                  <label className="fl flex justify-between text-[11px] mb-1">
+                    <span>Unblend Strength</span>
+                    <span>{alphaStrength}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={40}
+                    max={170}
+                    value={alphaStrength}
+                    onChange={(e) => setAlphaStrength(Number(e.target.value))}
+                    className="w-full accent-accent"
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="flex gap-2">
               <button
@@ -847,7 +1436,7 @@ export default function ImageWatermarkRemover() {
                 className="btn bp flex-1 gap-2"
               >
                 {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {processing ? 'Removing...' : 'Remove Watermark'}
+                {processing ? 'Matching...' : 'Remove Seamlessly'}
               </button>
               <button
                 type="button"
@@ -888,6 +1477,33 @@ export default function ImageWatermarkRemover() {
               </button>
             </div>
 
+            {historyIndex > 0 && (
+              <div className="rounded-xl border border-border bg-bg-secondary/35 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold">Before / After Split Check</span>
+                  <button
+                    type="button"
+                    onClick={() => setSplitCompare((v) => !v)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                      splitCompare ? 'border-accent bg-accent text-white' : 'border-border bg-surface text-text-secondary'
+                    }`}
+                  >
+                    {splitCompare ? 'On' : 'Off'}
+                  </button>
+                </div>
+                {splitCompare && (
+                  <input
+                    type="range"
+                    min={5}
+                    max={95}
+                    value={splitPct}
+                    onChange={(e) => setSplitPct(Number(e.target.value))}
+                    className="w-full accent-accent"
+                  />
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2 pt-1">
               <button type="button" onClick={() => handleDownload('png')} className="btn bp text-xs gap-1">
                 <Download className="w-3.5 h-3.5" /> PNG
@@ -905,7 +1521,7 @@ export default function ImageWatermarkRemover() {
           <div className="lg:col-span-8 bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm order-1 lg:order-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text-secondary">
-                {imgSize.w} × {imgSize.h} px • {maskCount > 0 ? 'Mask ready — click Remove Watermark' : 'Highlight watermark area'}
+                {imgSize.w} × {imgSize.h} px • {maskCount > 0 ? 'Mask ready — click Remove Seamlessly' : 'Highlight watermark tightly for best match'}
               </span>
               <div className="flex items-center gap-2">
                 <div className="flex items-center bg-bg-secondary border border-border rounded-lg p-0.5">

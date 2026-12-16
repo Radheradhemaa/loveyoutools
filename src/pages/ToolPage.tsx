@@ -93,7 +93,11 @@ const ImageWatermarkRemover = lazyWithRetry(() => import('../tools/ImageWatermar
 const PdfMetadataEditor = lazyWithRetry(() => import('../tools/PdfMetadataEditor'));
 const PdfImageExtractor = lazyWithRetry(() => import('../tools/PdfImageExtractor'));
 const PdfGrayscaleConverter = lazyWithRetry(() => import('../tools/PdfGrayscaleConverter'));
+const PdfWatermarkTool = lazyWithRetry(() => import('../tools/PdfWatermarkTool'));
 const WatermarkAdder = lazyWithRetry(() => import('../tools/WatermarkAdder'));
+const SavingsRetirementCalculators = lazyWithRetry(() => import('../tools/SavingsRetirementCalculators'));
+const LoanCalculators = lazyWithRetry(() => import('../tools/LoanCalculators'));
+const BusinessTaxCalculators = lazyWithRetry(() => import('../tools/BusinessTaxCalculators'));
 
 const ToolLoader = () => (
   <div className="flex flex-col items-center justify-center py-20 animate-pulse">
@@ -161,6 +165,7 @@ export default function ToolPage() {
     if (tool.id === 'pdf-metadata-editor') return <PdfMetadataEditor />;
     if (tool.id === 'pdf-image-extractor') return <PdfImageExtractor />;
     if (tool.id === 'pdf-grayscale-converter') return <PdfGrayscaleConverter />;
+    if (tool.id === 'add-watermark-to-pdf' || tool.id === 'pdf-watermark') return <PdfWatermarkTool />;
     if (tool.id === 'photo-collage-maker') return <PhotoCollageMaker />;
     if (tool.id === 'image-border-frame-maker') return <ImageBorderFrameMaker />;
     if (tool.id === 'photo-mosaic-maker') return <PhotoMosaicMaker />;
@@ -186,6 +191,15 @@ export default function ToolPage() {
     if (tool.id === 'pregnancy-conception-calculator') return <PregnancyConceptionCalculator />;
     if (tool.id === 'conception-calculator') return <ConceptionCalculator />;
     if (tool.id === 'salary-calculator') return <SalaryCalculator />;
+    if (['fd-calculator', 'rd-calculator', 'ppf-calculator', 'epf-calculator', 'gratuity-calculator'].includes(tool.id)) {
+      return <SavingsRetirementCalculators key={tool.id} toolId={tool.id} />;
+    }
+    if (['home-loan-emi-calculator', 'car-loan-emi-calculator', 'personal-loan-emi-calculator', 'loan-emi-calculator'].includes(tool.id)) {
+      return <LoanCalculators key={tool.id} toolId={tool.id} />;
+    }
+    if (['gst-calculator-india', 'gst-calculator', 'discount-calculator', 'profit-margin-calculator', 'break-even-calculator'].includes(tool.id)) {
+      return <BusinessTaxCalculators key={tool.id} toolId={tool.id} />;
+    }
 
     // Category handlers
     if (tool.c === 'text') return <TextTools toolId={tool.id} />;
