@@ -11,6 +11,7 @@ import {
   subscribeRecentTools,
   type RecentToolItem,
 } from '../utils/recentTools';
+import LanguageSelector from './LanguageSelector';
 
 export default function Layout() {
   const [isDark, setIsDark] = useState(false);
@@ -136,7 +137,7 @@ export default function Layout() {
                   <Heart className="w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 fill-accent text-accent transition-transform group-hover:scale-105" />
                   <Wrench className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 absolute text-white" strokeWidth={2.5} />
                 </div>
-                <span className="font-extrabold text-[15px] sm:text-lg md:text-xl tracking-tight text-accent leading-none">
+                <span className="font-extrabold text-[15px] sm:text-lg md:text-xl tracking-tight text-accent leading-none notranslate" translate="no">
                   LoveYou<span className="text-text-primary">Tools</span>
                 </span>
               </div>
@@ -261,10 +262,16 @@ export default function Layout() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1 sm:gap-5 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
               <Link to="/blog" className="text-sm font-medium text-text-secondary hover:text-accent transition-colors hidden sm:block">
                 Blog
               </Link>
+              <div className="hidden sm:block">
+                <LanguageSelector />
+              </div>
+              <div className="sm:hidden">
+                <LanguageSelector compact />
+              </div>
               <div className="flex items-center gap-0.5 sm:gap-2">
                 <button
                   type="button"

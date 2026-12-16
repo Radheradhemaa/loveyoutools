@@ -72,6 +72,15 @@
 
   body {
     @apply bg-bg text-text-primary font-sans antialiased transition-colors duration-200;
+    top: 0 !important;
+  }
+
+  .goog-te-banner-frame.skiptranslate,
+  iframe.skiptranslate,
+  .VIpgJd-ZVi9od-ORHb-OEVmcd,
+  .goog-te-gadget-simple,
+  #goog-gt-tt {
+    display: none !important;
   }
 }
 
