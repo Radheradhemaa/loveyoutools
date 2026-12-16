@@ -36,6 +36,7 @@ const urls = [...urlSet];
 const currentDate = new Date().toISOString().split('T')[0];
 
 const categoryIds = new Set(categories.map((c) => c.id));
+const popularToolUrls = new Set(tools.filter((t) => t.popular).map((t) => `/${t.id}`));
 
 const sitemap =
   '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -48,11 +49,11 @@ const sitemap =
       if (url === '/') {
         priority = 1.0;
         changefreq = 'daily';
-      } else if (url === '/blog' || categoryIds.has(url.slice(1))) {
+      } else if (url === '/blog' || categoryIds.has(url.slice(1)) || popularToolUrls.has(url)) {
         priority = 0.9;
         changefreq = 'weekly';
       } else if (url.startsWith('/blog/')) {
-        priority = 0.6;
+        priority = 0.7;
         changefreq = 'monthly';
       } else if (['/about', '/contact', '/privacy', '/terms', '/disclaimer'].includes(url)) {
         priority = 0.5;

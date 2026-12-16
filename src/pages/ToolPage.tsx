@@ -9,6 +9,7 @@ import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
 import PdfEditorSeo from '../components/seo/PdfEditorSeo';
+import { getToolSeoProfile } from '../utils/seoCopy.js';
 
 // Lazy load helper with automatic retry & stale-chunk recovery
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -98,6 +99,16 @@ const WatermarkAdder = lazyWithRetry(() => import('../tools/WatermarkAdder'));
 const SavingsRetirementCalculators = lazyWithRetry(() => import('../tools/SavingsRetirementCalculators'));
 const LoanCalculators = lazyWithRetry(() => import('../tools/LoanCalculators'));
 const BusinessTaxCalculators = lazyWithRetry(() => import('../tools/BusinessTaxCalculators'));
+const PdfPageNumberDesigner = lazyWithRetry(() => import('../tools/PdfPageNumberDesigner'));
+const PdfBookletLayoutTools = lazyWithRetry(() => import('../tools/PdfBookletLayoutTools'));
+const PdfOrganizeTools = lazyWithRetry(() => import('../tools/PdfOrganizeTools'));
+const PdfSecurityAndContentTools = lazyWithRetry(() => import('../tools/PdfSecurityAndContentTools'));
+const PdfFormSignCompareTools = lazyWithRetry(() => import('../tools/PdfFormSignCompareTools'));
+const PdfInvoiceGenerator = lazyWithRetry(() => import('../tools/PdfInvoiceGenerator'));
+const DeveloperDataTools = lazyWithRetry(() => import('../tools/DeveloperDataTools'));
+const DeveloperWebSecurityTools = lazyWithRetry(() => import('../tools/DeveloperWebSecurityTools'));
+const DataSpreadsheetTools = lazyWithRetry(() => import('../tools/DataSpreadsheetTools'));
+const TextDiffTool = lazyWithRetry(() => import('../tools/TextDiffTool'));
 
 const ToolLoader = () => (
   <div className="flex flex-col items-center justify-center py-20 animate-pulse">
@@ -136,7 +147,7 @@ export default function ToolPage() {
   }
 
   const category = categories.find(c => c.id === tool.c);
-  const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 4);
+  const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 8);
   const blogPost = blogPosts.find(p => p.toolId === tool.id);
 
   const handleCopyLink = () => {
@@ -166,6 +177,20 @@ export default function ToolPage() {
     if (tool.id === 'pdf-image-extractor') return <PdfImageExtractor />;
     if (tool.id === 'pdf-grayscale-converter') return <PdfGrayscaleConverter />;
     if (tool.id === 'add-watermark-to-pdf' || tool.id === 'pdf-watermark') return <PdfWatermarkTool />;
+    if (tool.id === 'pdf-page-number-designer') return <PdfPageNumberDesigner />;
+    if (['pdf-booklet-maker', 'pdf-print-layout-optimizer', 'pdf-page-size-converter'].includes(tool.id)) {
+      return <PdfBookletLayoutTools key={tool.id} toolId={tool.id} />;
+    }
+    if (['pdf-page-reorder-studio', 'pdf-blank-page-remover', 'pdf-to-long-image'].includes(tool.id)) {
+      return <PdfOrganizeTools key={tool.id} toolId={tool.id} />;
+    }
+    if (['pdf-redaction-tool', 'pdf-bookmark-generator', 'pdf-to-editable-html'].includes(tool.id)) {
+      return <PdfSecurityAndContentTools key={tool.id} toolId={tool.id} />;
+    }
+    if (['pdf-form-filler', 'pdf-signature-studio', 'pdf-compare-tool'].includes(tool.id)) {
+      return <PdfFormSignCompareTools key={tool.id} toolId={tool.id} />;
+    }
+    if (tool.id === 'pdf-invoice-generator') return <PdfInvoiceGenerator />;
     if (tool.id === 'photo-collage-maker') return <PhotoCollageMaker />;
     if (tool.id === 'image-border-frame-maker') return <ImageBorderFrameMaker />;
     if (tool.id === 'photo-mosaic-maker') return <PhotoMosaicMaker />;
@@ -200,6 +225,18 @@ export default function ToolPage() {
     if (['gst-calculator-india', 'gst-calculator', 'discount-calculator', 'profit-margin-calculator', 'break-even-calculator'].includes(tool.id)) {
       return <BusinessTaxCalculators key={tool.id} toolId={tool.id} />;
     }
+    if (['json-to-excel-converter', 'json-schema-generator', 'xml-to-json-converter', 'sql-query-formatter'].includes(tool.id)) {
+      return <DeveloperDataTools key={tool.id} toolId={tool.id} />;
+    }
+    if (['html-to-markdown-converter', 'jwt-decoder', 'cron-expression-builder', 'regex-tester'].includes(tool.id)) {
+      return <DeveloperWebSecurityTools key={tool.id} toolId={tool.id} />;
+    }
+    if (['csv-data-cleaner', 'duplicate-row-remover', 'excel-formula-generator', 'markdown-table-generator'].includes(tool.id)) {
+      return <DataSpreadsheetTools key={tool.id} toolId={tool.id} />;
+    }
+    if (tool.id === 'text-diff-checker' || tool.id === 'text-compare-diff') {
+      return <TextDiffTool key={tool.id} />;
+    }
 
     // Category handlers
     if (tool.c === 'text') return <TextTools toolId={tool.id} />;
@@ -216,7 +253,6 @@ export default function ToolPage() {
   };
 
   const toolUrl = `https://loveyoutools.in/${tool.id}`;
-  const keywords = `${tool.n.toLowerCase()}, free ${tool.n.toLowerCase()}, online ${tool.n.toLowerCase()}, ${category?.name.toLowerCase()} tools`;
   const deterministicRatingCount =
     140 + (tool.id.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 420);
 
@@ -266,35 +302,32 @@ export default function ToolPage() {
     ]
   };
 
+  const seoProfile = getToolSeoProfile(tool, category?.name);
+
+  const howToSchema = {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    "name": `How to use ${tool.n}`,
+    "description": seoProfile.description,
+    "step": seoProfile.steps.map((st, idx) => ({
+      "@type": "HowToStep",
+      "position": idx + 1,
+      "name": st.title,
+      "text": st.text
+    }))
+  };
+
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": `Is ${tool.n} free to use?`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": `Yes, ${tool.n} is completely free to use. There are no hidden charges, subscriptions, or limits.`
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Is my data secure?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Absolutely. All processing happens directly in your browser. We do not upload your files or data to any external servers."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": `How do I use the ${tool.n}?`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": `Simply upload your file or enter your input in the tool area above, configure any available options, and click the process button to get your results instantly.`
-        }
+    "mainEntity": seoProfile.faqs.map((f) => ({
+      "@type": "Question",
+      "name": f.q,
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": f.a
       }
-    ]
+    }))
   };
 
   const handleCopy = () => {
@@ -326,10 +359,10 @@ export default function ToolPage() {
     instagram: `https://www.instagram.com/`, // Instagram doesn't support direct URL sharing via web links
   };
 
-  let pageTitle = `${tool.n} Online Free – LoveYouTools (Love You Tools)`;
-  let pageDesc = `${tool.d} Fast, secure, and 100% free online ${tool.n.toLowerCase()} on LoveYouTools (Love You Tools). No signup required.`;
-  let pageKeywords = `${tool.n}, ${tool.n} online, free ${tool.n.toLowerCase()}, LoveYouTools, love you tools, love you, loveyoutools in, ${keywords}`;
-  
+  let pageTitle = seoProfile.title;
+  let pageDesc = seoProfile.description;
+  let pageKeywords = seoProfile.keywords;
+
   let pageFaqSchema = faqSchema;
 
   if (tool.id === 'pdf-editor') {
@@ -419,7 +452,7 @@ export default function ToolPage() {
           keywords={pageKeywords}
           url={toolUrl}
           type="SoftwareApplication"
-          schema={[softwareSchema, breadcrumbSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
+          schema={[softwareSchema, breadcrumbSchema, howToSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
         />
         <Suspense fallback={<ToolLoader />}>
           <PassportPhotoMaker />
@@ -436,7 +469,7 @@ export default function ToolPage() {
         keywords={pageKeywords}
         url={toolUrl}
         type="SoftwareApplication"
-        schema={[softwareSchema, breadcrumbSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
+        schema={[softwareSchema, breadcrumbSchema, howToSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
       />
 
       {/* Breadcrumb */}

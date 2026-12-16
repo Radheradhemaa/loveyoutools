@@ -1,5 +1,6 @@
 import express from "express";
 import dotenv from "dotenv";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -157,9 +158,61 @@ async function startServer() {
     });
   } else {
     const distPath = path.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
-    app.get("/{*path}", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    app.use(express.static(distPath, { index: false, maxAge: "7d" }));
+
+    app.get("/{*path}", (req, res) => {
+      const reqPath = req.path || "/";
+      const queryIdx = req.originalUrl.indexOf("?");
+      const querySuffix = queryIdx >= 0 ? req.originalUrl.slice(queryIdx) : "";
+
+      // 1. Canonical trailing slash redirect (except root)
+      if (reqPath.length > 1 && reqPath.endsWith("/")) {
+        const clean = reqPath.replace(/\/+$/, "") || "/";
+        res.redirect(301, `${clean}${querySuffix}`);
+        return;
+      }
+
+      // 2. Canonical redirect from legacy /tool/<id> -> /<id>
+      if (reqPath.startsWith("/tool/") && reqPath.length > 6) {
+        const slug = reqPath.slice(6).replace(/\/+$/, "");
+        if (slug) {
+          res.redirect(301, `/${slug}${querySuffix}`);
+          return;
+        }
+      }
+
+      // 3. Canonical redirect from /<category>-tools -> /<category> if pre-rendered category exists
+      if (reqPath.endsWith("-tools")) {
+        const catSlug = reqPath.slice(1, -6);
+        const catHtml = path.resolve(distPath, `${catSlug}.html`);
+        if (catHtml.startsWith(distPath + path.sep) && fs.existsSync(catHtml)) {
+          res.redirect(301, `/${catSlug}${querySuffix}`);
+          return;
+        }
+      }
+
+      // 4. Reject missing asset extensions with 404 instead of returning HTML
+      if (/\.[a-zA-Z0-9]{1,8}$/.test(reqPath) && !reqPath.endsWith(".html")) {
+        res.status(404).type("text/plain").send("Not Found");
+        return;
+      }
+
+      // 5. Serve exact pre-rendered SEO HTML file if present (/, /<tool>, /<cat>, /blog/<slug>)
+      const normalized = reqPath === "/" ? "index" : reqPath.replace(/^\/+/, "").replace(/\.html$/, "");
+      const candidateHtml = path.resolve(distPath, `${normalized}.html`);
+      if (candidateHtml.startsWith(distPath + path.sep) && fs.existsSync(candidateHtml)) {
+        res.setHeader("Cache-Control", "public, max-age=300");
+        res.sendFile(candidateHtml);
+        return;
+      }
+
+      // 6. Serve real HTTP 404 page (eliminates soft-404 crawl issues)
+      const notFoundHtml = path.join(distPath, "404.html");
+      if (fs.existsSync(notFoundHtml)) {
+        res.status(404).setHeader("Cache-Control", "no-store").sendFile(notFoundHtml);
+        return;
+      }
+      res.status(404).sendFile(path.join(distPath, "index.html"));
     });
   }
 

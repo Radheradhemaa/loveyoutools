@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { loadSiteData } from './seo-data-loader.js';
+import { getToolSeoProfile } from './src/utils/seoCopy.js';
 
 const BASE_URL = 'https://loveyoutools.in';
 const DEFAULT_IMAGE = `${BASE_URL}/social-preview/og-image.png?v=2`;
@@ -82,35 +83,35 @@ function buildHtmlPage({
   let html = templateHtml;
 
   const canonicalTag = includeCanonical
-    ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`
+    ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" data-rh="true" />`
     : '';
 
   html = html.replace(/<link\s+rel="canonical"[^>]*\/?>/i, () => canonicalTag);
-  html = html.replace(/<meta\s+name="robots"[^>]*\/?>/i, () => `<meta name="robots" content="${escapeHtml(robots)}" />`);
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(title)}</title>`);
-  html = html.replace(/<meta\s+name="description"[^>]*\/?>/i, () => `<meta name="description" content="${escapeHtml(description)}" />`);
-  html = html.replace(/<meta\s+name="keywords"[^>]*\/?>/i, () => `<meta name="keywords" content="${escapeHtml(keywords)}" />`);
+  html = html.replace(/<meta\s+name="robots"[^>]*\/?>/i, () => `<meta name="robots" content="${escapeHtml(robots)}" data-rh="true" />`);
+  html = html.replace(/<title[^>]*>[\s\S]*?<\/title>/i, () => `<title data-rh="true">${escapeHtml(title)}</title>`);
+  html = html.replace(/<meta\s+name="description"[^>]*\/?>/i, () => `<meta name="description" content="${escapeHtml(description)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+name="keywords"[^>]*\/?>/i, () => `<meta name="keywords" content="${escapeHtml(keywords)}" data-rh="true" />`);
 
-  html = html.replace(/<meta\s+property="og:type"[^>]*\/?>/i, () => `<meta property="og:type" content="${escapeHtml(ogType)}" />`);
-  html = html.replace(/<meta\s+property="og:url"[^>]*\/?>/i, () => `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`);
-  html = html.replace(/<meta\s+property="og:title"[^>]*\/?>/i, () => `<meta property="og:title" content="${escapeHtml(title)}" />`);
-  html = html.replace(/<meta\s+property="og:description"[^>]*\/?>/i, () => `<meta property="og:description" content="${escapeHtml(description)}" />`);
-  html = html.replace(/<meta\s+property="og:image"[^>]*\/?>/i, () => `<meta property="og:image" content="${escapeHtml(image)}" />`);
-  html = html.replace(/<meta\s+property="og:image:secure_url"[^>]*\/?>/i, () => `<meta property="og:image:secure_url" content="${escapeHtml(image)}" />`);
+  html = html.replace(/<meta\s+property="og:type"[^>]*\/?>/i, () => `<meta property="og:type" content="${escapeHtml(ogType)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+property="og:url"[^>]*\/?>/i, () => `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+property="og:title"[^>]*\/?>/i, () => `<meta property="og:title" content="${escapeHtml(title)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+property="og:description"[^>]*\/?>/i, () => `<meta property="og:description" content="${escapeHtml(description)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+property="og:image"[^>]*\/?>/i, () => `<meta property="og:image" content="${escapeHtml(image)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+property="og:image:secure_url"[^>]*\/?>/i, () => `<meta property="og:image:secure_url" content="${escapeHtml(image)}" data-rh="true" />`);
 
-  html = html.replace(/<meta\s+name="twitter:url"[^>]*\/?>/i, () => `<meta name="twitter:url" content="${escapeHtml(canonicalUrl)}" />`);
-  html = html.replace(/<meta\s+name="twitter:title"[^>]*\/?>/i, () => `<meta name="twitter:title" content="${escapeHtml(title)}" />`);
-  html = html.replace(/<meta\s+name="twitter:description"[^>]*\/?>/i, () => `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
-  html = html.replace(/<meta\s+name="twitter:image"[^>]*\/?>/i, () => `<meta name="twitter:image" content="${escapeHtml(image)}" />`);
+  html = html.replace(/<meta\s+name="twitter:url"[^>]*\/?>/i, () => `<meta name="twitter:url" content="${escapeHtml(canonicalUrl)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+name="twitter:title"[^>]*\/?>/i, () => `<meta name="twitter:title" content="${escapeHtml(title)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+name="twitter:description"[^>]*\/?>/i, () => `<meta name="twitter:description" content="${escapeHtml(description)}" data-rh="true" />`);
+  html = html.replace(/<meta\s+name="twitter:image"[^>]*\/?>/i, () => `<meta name="twitter:image" content="${escapeHtml(image)}" data-rh="true" />`);
 
   if (schema) {
     html = html.replace(
-      /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
-      () => `<script type="application/ld+json">${safeJsonLd(schema)}</script>`
+      /<script\s+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/i,
+      () => `<script type="application/ld+json" data-rh="true">${safeJsonLd(schema)}</script>`
     );
   }
 
-  html = html.replace(/<div\s+id="root"><\/div>/i, () => `<div id="root"></div>\n    <noscript>${rootHtml}</noscript>`);
+  html = html.replace(/<div\s+id="root"><\/div>/i, () => `<div id="root">${rootHtml}</div>`);
   return html;
 }
 
@@ -160,21 +161,21 @@ let count = 0;
     .join('\n');
 
   const homeHtml = buildHtmlPage({
-    title: 'LoveYouTools – Free Online Tools Hub (100+ Free Web Tools)',
+    title: `LoveYouTools – Free Online Tools Hub (${tools.length}+ Free Web Tools)`,
     description:
-      "LoveYouTools (Love You Tools) is India's leading 100% free online utility suite offering 100+ fast, client-side tools for PDF editing, background removal, passport photos, resume builder, AI text humanizer, and calculators with zero signup.",
+      `LoveYouTools is India's leading 100% free online utility suite offering ${tools.length}+ fast, client-side tools for PDF editing, background removal, passport photos, financial calculators, developer utilities, and resume builder with zero signup.`,
     keywords:
-      'LoveYouTools, love you tools, free online tools, background remover, passport photo maker, pdf editor, merge pdf, ai text humanizer, resume maker, image compressor',
+      'LoveYouTools, love you tools, free online tools, background remover, passport photo maker, pdf editor, merge pdf, ai text humanizer, resume maker, image compressor, fd calculator, gst calculator india, json to excel, jwt decoder',
     canonicalUrl: `${BASE_URL}/`,
     schema: {
       '@context': 'https://schema.org',
       '@graph': [websiteSchema, orgSchema],
     },
     rootHtml: renderShell({
-      heading: 'LoveYouTools – Free Online Tools Hub (Love You Tools)',
-      intro: `Explore ${tools.length}+ free, fast, privacy-first browser tools for PDF editing, AI background removal, passport photos, SEO, text formatting, development, and calculators.`,
+      heading: `LoveYouTools – ${tools.length}+ Free Online Tools Hub`,
+      intro: `Explore ${tools.length}+ free, fast, privacy-first browser tools for PDF editing, AI background removal, passport photos, financial & GST calculators, JSON/SQL/JWT developer utilities, SEO, and text formatting.`,
       categoriesList: categories,
-      bodyHtml: `<section><h2>All Free Online Tools</h2><ul>${toolsListHtml}</ul></section><section><h2>Latest Guides & Blog</h2><ul>${blogListHtml}</ul></section>`,
+      bodyHtml: `<section><h2>All Free Online Tools (${tools.length})</h2><ul>${toolsListHtml}</ul></section><section><h2>Latest Guides & Blog</h2><ul>${blogListHtml}</ul></section>`,
     }),
   });
   writeRouteHtml('index.html', homeHtml);
@@ -187,7 +188,7 @@ for (const cat of categories) {
   const sampleNames = catTools.slice(0, 4).map((t) => t.n).join(', ');
   const title =
     cat.id === 'all'
-      ? 'All 100+ Free Online Tools Directory – LoveYouTools'
+      ? `All ${tools.length}+ Free Online Tools Directory – LoveYouTools`
       : `Free Online ${cat.name} Tools – ${catTools.length}+ Web Utilities | LoveYouTools`;
   const description =
     cat.id === 'all'
@@ -313,49 +314,39 @@ for (const page of staticPages) {
 for (const tool of tools) {
   const category = categories.find((c) => c.id === tool.c);
   const categoryName = category?.name || 'Online';
-  const relatedTools = tools.filter((t) => t.c === tool.c && t.id !== tool.id).slice(0, 6);
+  const relatedTools = tools.filter((t) => t.c === tool.c && t.id !== tool.id).slice(0, 8);
   const blogPost = blogPosts.find((p) => p.toolId === tool.id);
   const toolUrl = `${BASE_URL}/${tool.id}`;
   const deterministicRatingCount =
     140 + (tool.id.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 420);
 
-  let pageTitle = `${tool.n} Online Free – LoveYouTools`;
-  let pageDesc = `${tool.d} Fast, secure, and 100% free online ${tool.n.toLowerCase()} on LoveYouTools. No signup required.`;
-  let pageKeywords = `${tool.n}, ${tool.n} online, free ${tool.n.toLowerCase()}, ${categoryName.toLowerCase()} tools`;
-
-  if (tool.id === 'pdf-editor') {
-    pageTitle = 'Free Online PDF Editor Without Watermark | Edit PDF Text Fast – LoveYouTools';
-    pageDesc =
-      'Edit PDF text online free with no signup required. Modify PDF text directly, change fonts easily. Free online PDF editor without watermark.';
-    pageKeywords =
-      'free online pdf editor without watermark, edit pdf text online free no signup, modify pdf text, browser based pdf editor';
-  } else if (tool.id === 'passport-photo-maker') {
-    pageTitle = 'Instant Passport Size Photo Maker | Auto Crop & HD Background Edit – LoveYouTools';
-    pageDesc =
-      'Create instant passport size photos online for free. HD background remover, auto crop passport photo 35x45mm, India specs, US Visa specs.';
-    pageKeywords =
-      'instant passport size photo maker india, create passport photo online free, background remover online HD free, passport photo 35x45mm';
-  }
+  const seoProfile = getToolSeoProfile(tool, categoryName);
+  const pageTitle = seoProfile.title;
+  const pageDesc = seoProfile.description;
+  const pageKeywords = seoProfile.keywords;
 
   const relatedHtml = relatedTools
-    .map((rt) => `<li><a href="/${rt.id}">${escapeHtml(rt.n)}</a></li>`)
+    .map((rt) => `<li><a href="/${rt.id}">${escapeHtml(rt.n)}</a> — ${escapeHtml(rt.d)}</li>`)
+    .join('\n');
+
+  const stepsHtml = seoProfile.steps
+    .map((st) => `<li><strong>${escapeHtml(st.title)}:</strong> ${escapeHtml(st.text)}</li>`)
+    .join('\n');
+  const useCasesHtml = seoProfile.useCases.map((u) => `<li>${escapeHtml(u)}</li>`).join('\n');
+  const faqsHtml = seoProfile.faqs
+    .map((f) => `<h3>${escapeHtml(f.q)}</h3><p>${escapeHtml(f.a)}</p>`)
     .join('\n');
 
   const bodyHtml = `
     <section>
       <h2>About ${escapeHtml(tool.n)}</h2>
-      <p>${escapeHtml(tool.d)} Runs directly in your browser with client-side speed and zero uploads.</p>
+      ${seoProfile.aboutParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}
+      <h2>Popular Use Cases</h2>
+      <ul>${useCasesHtml}</ul>
       <h2>How to Use ${escapeHtml(tool.n)}</h2>
-      <ol>
-        <li>Upload your file or enter your input inside the ${escapeHtml(tool.n)} workspace.</li>
-        <li>Configure your preferred output settings and review live results.</li>
-        <li>Download or copy your result instantly for free with no watermarks.</li>
-      </ol>
+      <ol>${stepsHtml}</ol>
       <h2>Frequently Asked Questions</h2>
-      <h3>Is ${escapeHtml(tool.n)} free to use?</h3>
-      <p>Yes, ${escapeHtml(tool.n)} on LoveYouTools is 100% free with no limits or registration.</p>
-      <h3>Are my files kept private?</h3>
-      <p>Yes, processing occurs locally in your browser memory and files never leave your device.</p>
+      ${faqsHtml}
     </section>
     ${blogPost ? `<section><h2>${escapeHtml(blogPost.title)}</h2><div>${blogPost.content}</div></section>` : ''}
     ${relatedHtml ? `<section><h2>Related ${escapeHtml(categoryName)} Tools</h2><ul>${relatedHtml}</ul></section>` : ''}
@@ -369,7 +360,7 @@ for (const tool of tools) {
         '@type': 'SoftwareApplication',
         name: tool.n,
         url: toolUrl,
-        description: tool.d,
+        description: pageDesc,
         applicationCategory: 'BrowserApplication',
         operatingSystem: 'All',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -386,6 +377,25 @@ for (const tool of tools) {
           { '@type': 'ListItem', position: 2, name: categoryName, item: `${BASE_URL}/${tool.c}` },
           { '@type': 'ListItem', position: 3, name: tool.n, item: toolUrl },
         ],
+      },
+      {
+        '@type': 'HowTo',
+        name: `How to use ${tool.n}`,
+        description: pageDesc,
+        step: seoProfile.steps.map((st, idx) => ({
+          '@type': 'HowToStep',
+          position: idx + 1,
+          name: st.title,
+          text: st.text,
+        })),
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: seoProfile.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
       },
     ],
   };

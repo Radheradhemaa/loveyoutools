@@ -52,15 +52,15 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const sampleNames = rankedTools.slice(0, 4).map(t => t.n).join(', ');
   const pageTitle = isCategoryRoute
     ? (categoryProp === 'all'
-        ? 'All 100+ Free Online Tools Directory – LoveYouTools'
+        ? `All ${tools.length}+ Free Online Tools Directory – LoveYouTools`
         : `Free Online ${activeCategoryName} Tools – ${rankedTools.length}+ Web Utilities | LoveYouTools`)
-    : 'LoveYouTools – Free Online Tools Hub (100+ Free Web Tools)';
+    : `LoveYouTools – Free Online Tools Hub (${tools.length}+ Free Web Tools)`;
 
   const pageDescription = isCategoryRoute
     ? (categoryProp === 'all'
         ? `Browse all ${tools.length}+ free online tools on LoveYouTools including ${sampleNames}. Fast, private, browser-based tools with zero signup.`
         : `Explore ${rankedTools.length} free online ${activeCategoryName.toLowerCase()} tools on LoveYouTools: ${sampleNames}, and more. 100% browser-based with zero signup.`)
-    : "LoveYouTools (Love You Tools) is India's leading 100% free online utility suite with 100+ browser-based tools for PDF editing, background removal, passport photos, resume maker, AI text humanizer, and calculators with zero signup.";
+    : `LoveYouTools is India's leading 100% free online utility suite with ${tools.length}+ browser-based tools for PDF editing, background removal, passport photos, financial calculators, developer utilities, and resume builder with zero signup.`;
 
   const pageSchema = isCategoryRoute
     ? [
