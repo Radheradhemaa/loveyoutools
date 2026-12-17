@@ -14,6 +14,7 @@ import {
   type PdfToWordStats,
 } from '../utils/pdfToWord';
 import AddImageToPdfTool from '../components/AddImageToPdfTool';
+import CompressPdfTool from '../components/CompressPdfTool';
 import EditableWordPreview from '../components/EditableWordPreview';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -56,7 +57,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   // Quality & Resolution states for maintaining 100% fidelity
   const [qualityDpi, setQualityDpi] = useState<'300' | '200' | '150'>('300');
   const [imageFitMode, setImageFitMode] = useState<'original' | 'a4'>('original');
-  const [compressionMode, setCompressionMode] = useState<'lossless' | 'balanced'>('lossless');
 
   // PDF to Word (.docx) states
   const [wordMode, setWordMode] = useState<PdfToWordMode>('exact');
@@ -637,11 +637,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             }
             break;
           }
-          case 'compress-pdf': {
-            pdfDoc.setProducer('High-Fidelity PDF Optimizer');
-            // Structural optimization: cleans uncompressed objects and optimizes streams losslessly
-            break;
-          }
         }
       }
 
@@ -775,6 +770,10 @@ export default function PdfTools({ toolId }: { toolId: string }) {
 
   if (['add-image-to-pdf', 'pdf-add-image'].includes(toolId)) {
     return <AddImageToPdfTool />;
+  }
+
+  if (toolId === 'compress-pdf') {
+    return <CompressPdfTool />;
   }
 
   return (
@@ -923,23 +922,6 @@ export default function PdfTools({ toolId }: { toolId: string }) {
                 </select>
                 <p className="text-[11px] text-text-muted mt-1.5">
                   Embeds the source image bytes directly into the PDF document with zero compression loss.
-                </p>
-              </div>
-            )}
-
-            {/* Preset Settings for Compress PDF */}
-            {['compress-pdf'].includes(toolId) && (
-              <div className="fg">
-                <label className="fl flex items-center justify-between">
-                  <span>Optimization Mode</span>
-                  <span className="text-xs text-emerald-600 font-semibold">Lossless Quality</span>
-                </label>
-                <select className="fi font-medium" value={compressionMode} onChange={e => setCompressionMode(e.target.value as any)}>
-                  <option value="lossless">Lossless Stream Optimization (100% Quality, Cleans Metadata & Redundant Objects)</option>
-                  <option value="balanced">Balanced PDF Optimization (Lossless Document Structure)</option>
-                </select>
-                <p className="text-[11px] text-text-muted mt-1.5">
-                  Safely reduces document size by re-compressing PDF object tables and streams while preserving 100% visual fidelity.
                 </p>
               </div>
             )}

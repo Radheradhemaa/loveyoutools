@@ -127,6 +127,11 @@ export async function renderDecryptedPdfWithPdfjs(
     password: password || undefined,
     cMapUrl: `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/cmaps/`,
     cMapPacked: true,
+    standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/standard_fonts/`,
+    iccUrl: `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/iccs/`,
+    wasmUrl: `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/wasm/`,
+    useSystemFonts: true,
+    useWorkerFetch: true,
   });
 
   const pdfProxy = await loadingTask.promise;
@@ -153,7 +158,12 @@ export async function renderDecryptedPdfWithPdfjs(
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    await page.render({ canvasContext: ctx, viewport: hiresVp }).promise;
+    await page.render({
+      canvas,
+      canvasContext: ctx,
+      viewport: hiresVp,
+      annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+    }).promise;
 
     const dataUrl = canvas.toDataURL('image/png');
     const embeddedImg = await doc.embedPng(dataUrl);
