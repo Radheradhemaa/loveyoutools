@@ -375,7 +375,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
           }
         }
         const pdfBytes = await pdfDoc.save();
-        setOutput(URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' })));
+        setOutput(URL.createObjectURL(new Blob([pdfBytes as BlobPart], { type: 'application/pdf' })));
         setLoading(false);
         return;
       }
@@ -455,7 +455,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             }
           }
           
-          await page.render({ canvasContext: ctx!, viewport: viewport }).promise;
+          await page.render({ canvas, canvasContext: ctx!, viewport: viewport }).promise;
           
           const isPng = toolId === 'pdf-to-png';
           const format = isPng ? 'image/png' : 'image/jpeg';
@@ -645,7 +645,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
         pdfBytes = await encryptPdf(pdfBytes, password.trim());
       }
 
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const blob = new Blob([pdfBytes as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       setOutput(url);
     } catch (err: any) {

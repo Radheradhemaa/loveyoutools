@@ -2,12 +2,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, type UserConfig } from 'vite';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-export default defineConfig(({mode}) => {
-  const env = loadEnv(mode, '.', '');
+export default defineConfig((): UserConfig => {
   return {
     plugins: [tailwindcss(), react()],
     worker: {
@@ -17,9 +16,15 @@ export default defineConfig(({mode}) => {
       sourcemap: false,
       chunkSizeWarningLimit: 5000,
       rollupOptions: {
-        cache: false,
-        maxParallelFileOps: 1,
-        treeshake: false,
+        maxParallelFileOps: 2,
+        output: {
+          manualChunks: {
+            'react-vendor': ['react', 'react-dom', 'react-router-dom', 'react-helmet-async'],
+            'lucide-vendor': ['lucide-react'],
+            'pdf-lib-vendor': ['pdf-lib', '@pdfsmaller/pdf-decrypt', '@pdfsmaller/pdf-encrypt'],
+            'pdfjs-vendor': ['pdfjs-dist'],
+          },
+        },
       },
     },
     resolve: {

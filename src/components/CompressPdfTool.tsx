@@ -401,7 +401,7 @@ export default function CompressPdfTool() {
 
       if (runId !== runIdRef.current) return;
 
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
+      const blob = new Blob([finalBytes as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       if (outputUrlRef.current) {
         URL.revokeObjectURL(outputUrlRef.current);

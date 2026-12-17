@@ -2,14 +2,15 @@ import { useParams, Link } from 'react-router-dom';
 import { ChevronRight, Share2, Copy, Twitter, Info, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
 import { tools, categories } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
-import { blogPosts } from '../data/blog';
+import type { BlogPost } from '../data/blog';
 import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react';
 import SEO from '../components/SEO';
 import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
-import PdfEditorSeo from '../components/seo/PdfEditorSeo';
 import { getToolSeoProfile } from '../utils/seoCopy.js';
+
+const PdfEditorSeo = lazyWithRetry(() => import('../components/seo/PdfEditorSeo'));
 
 // Lazy load helper with automatic retry & stale-chunk recovery
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -148,7 +149,20 @@ export default function ToolPage() {
 
   const category = categories.find(c => c.id === tool.c);
   const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 8);
-  const blogPost = blogPosts.find(p => p.toolId === tool.id);
+  const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    import('../data/blog')
+      .then((mod) => {
+        if (!active) return;
+        setBlogPost(mod.blogPosts.find((p) => p.toolId === tool.id) || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tool.id]);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -576,7 +590,9 @@ export default function ToolPage() {
           {!isFocusMode && (
             <>
               {tool.id === 'pdf-editor' ? (
-                <PdfEditorSeo tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
+                <Suspense fallback={null}>
+                  <PdfEditorSeo tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
+                </Suspense>
               ) : (
                 <ToolSeoContent tool={tool} categoryName={category?.name} relatedTools={relatedTools} />
               )}

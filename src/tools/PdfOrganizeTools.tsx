@@ -762,7 +762,7 @@ function PdfToLongImage() {
         if (ctx) {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, c.width, c.height);
-          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
         }
         rendered.push(c);
       }

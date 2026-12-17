@@ -310,7 +310,7 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
   const generateUuids = () => {
     const list: string[] = [];
     for (let i = 0; i < uuidCount; i++) {
-      let id = crypto.randomUUID();
+      let id: string = crypto.randomUUID();
       if (!uuidHyphens) id = id.replace(/-/g, '');
       if (uuidUppercase) id = id.toUpperCase();
       if (uuidBraces) id = `{${id}}`;

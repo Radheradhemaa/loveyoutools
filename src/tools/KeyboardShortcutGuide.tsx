@@ -231,7 +231,7 @@ export default function KeyboardShortcutGuide() {
       // Reset display if all keys released
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         setTimeout(() => {
-          if (feedback !== 'correct') setPressedKeysStr('');
+          setPressedKeysStr('');
         }, 500);
       }
     };

@@ -144,7 +144,7 @@ export default function PdfGrayscaleConverter() {
     if (!ctx) return;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, origCanvas.width, origCanvas.height);
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    await page.render({ canvas: origCanvas, canvasContext: ctx, viewport: vp }).promise;
 
     rawPreviewDataRef.current = ctx.getImageData(0, 0, origCanvas.width, origCanvas.height);
     updateGrayscalePreview();
@@ -290,7 +290,7 @@ export default function PdfGrayscaleConverter() {
 
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport: hiresVp }).promise;
+        await page.render({ canvas, canvasContext: ctx, viewport: hiresVp }).promise;
 
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         applyGrayscaleToImageData(imgData.data, mode, contrastVal, brightnessVal, thresholdVal);

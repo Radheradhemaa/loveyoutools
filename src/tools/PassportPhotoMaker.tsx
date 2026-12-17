@@ -3390,7 +3390,7 @@ export default function PassportPhotoMaker() {
 
     const { bytes, mime } = dataURLtoBytes(rawPngUrl);
     const dpiBytes = mime === 'image/png' ? injectPngDpiBytes(bytes, exportDpi) : bytes;
-    const blob = new Blob([dpiBytes], { type: mime });
+    const blob = new Blob([dpiBytes as BlobPart], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -3490,7 +3490,7 @@ export default function PassportPhotoMaker() {
     const dpiBytes = format === 'png'
       ? injectPngDpiBytes(bytes, rendered.effectiveDpi)
       : injectJpegDpiBytes(bytes, rendered.effectiveDpi);
-    const blob = new Blob([dpiBytes], { type: mime });
+    const blob = new Blob([dpiBytes as BlobPart], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -3765,7 +3765,7 @@ export default function PassportPhotoMaker() {
               height: `${Math.round(singleBaseH * zoom)}px`,
               width: 'auto',
               maxWidth: 'none',
-              imageRendering: 'high-quality',
+              imageRendering: 'auto',
             }}
           />
         </div>
@@ -3836,7 +3836,7 @@ export default function PassportPhotoMaker() {
                 alt="Copy"
                 className="shadow-xs absolute block"
                 style={{
-                  imageRendering: 'high-quality',
+                  imageRendering: 'auto',
                   width: layout.isHorizontal ? `${(layout.origPhotoWidthMm / layout.photoWidthMm) * 100}%` : '100%',
                   height: layout.isHorizontal ? `${(layout.origPhotoHeightMm / layout.photoHeightMm) * 100}%` : '100%',
                   top: '50%',
@@ -6290,7 +6290,7 @@ export default function PassportPhotoMaker() {
                             maxWidth: 'none',
                             maxHeight: 'none',
                             display: 'block',
-                            imageRendering: 'high-quality',
+                            imageRendering: 'auto',
                             boxShadow: '0 16px 36px -12px rgba(15, 23, 42, 0.25)',
                           }}
                         />

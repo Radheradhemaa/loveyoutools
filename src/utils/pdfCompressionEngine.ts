@@ -82,7 +82,7 @@ export function createScaledCanvas(
 }
 
 async function decodeJpegBytesToCanvas(jpegBytes: Uint8Array, expectedW: number, expectedH: number): Promise<HTMLCanvasElement | null> {
-  const blob = new Blob([jpegBytes], { type: 'image/jpeg' });
+  const blob = new Blob([jpegBytes as BlobPart], { type: 'image/jpeg' });
   try {
     if (typeof createImageBitmap === 'function') {
       const bitmap = await createImageBitmap(blob);

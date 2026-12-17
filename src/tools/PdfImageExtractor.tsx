@@ -217,7 +217,7 @@ export default function PdfImageExtractor() {
             sCtx.fillStyle = '#ffffff';
             sCtx.fillRect(0, 0, scratchCanvas.width, scratchCanvas.height);
           }
-          await page.render({ canvasContext: sCtx, viewport: vp }).promise;
+          await page.render({ canvas: scratchCanvas, canvasContext: sCtx, viewport: vp }).promise;
         }
 
         const opList = await page.getOperatorList();

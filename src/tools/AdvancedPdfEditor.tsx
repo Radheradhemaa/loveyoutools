@@ -72,6 +72,7 @@ import {
   Path,
   Group,
   PencilBrush,
+  Shadow,
 } from "fabric";
 import { PDFDocument, rgb, degrees, StandardFonts } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
@@ -141,6 +142,7 @@ interface EditorState {
     color: string;
     targetObj: any | null;
     cssScaleY: number;
+    blockId?: string;
   } | null;
 }
 
@@ -793,8 +795,8 @@ const PdfEditorWorkspace = React.forwardRef(
       // Small timeout to ensure Fabric has fully updated the objects
       setTimeout(() => {
         if (!fabricCanvas.current) return;
-        // CRITICAL: Include 'data' and 'visible' properties in toJSON to preserve original text info and whiteout rect visibility
-        const json = fabricCanvas.current.toJSON(["data", "visible"]);
+        // CRITICAL: Include 'data' and 'visible' properties in toObject to preserve original text info and whiteout rect visibility
+        const json = fabricCanvas.current.toObject(["data", "visible"]);
         
         // Remove background from serialized JSON to prevent doubling up on load
         if (json.objects) {
@@ -1363,8 +1365,9 @@ const PdfEditorWorkspace = React.forwardRef(
               
               if (currentCallId !== renderPageRef.current) return;
 
-              if (ret.data && ret.data.words) {
-                ret.data.words.forEach((word) => {
+              const ocrWords = (ret.data as any)?.words;
+              if (Array.isArray(ocrWords)) {
+                ocrWords.forEach((word: any) => {
                   const left = word.bbox.x0 / renderScale;
                   const top = word.bbox.y0 / renderScale;
                   const width = (word.bbox.x1 - word.bbox.x0) / renderScale;
@@ -1546,6 +1549,7 @@ const PdfEditorWorkspace = React.forwardRef(
               resolvedFont = `"${cleanedFontName}", Roboto, sans-serif`;
             }
 
+            const textWidth = item.textWidth;
             let color = "#000000";
             if (item.color && Array.isArray(item.color) && item.color.length >= 3) {
               const isNormalized = item.color.some((val: number) => val > 0 && val <= 1) && !item.color.some((val: number) => val > 1);
@@ -1589,7 +1593,6 @@ const PdfEditorWorkspace = React.forwardRef(
               }
             }
 
-            const textWidth = item.textWidth;
             const blockId = Math.random().toString(36).substring(7);
 
             // Multi-point sampling around the text block to get true paper/background color
@@ -1728,7 +1731,7 @@ const PdfEditorWorkspace = React.forwardRef(
         });
 
         canvas.on("mouse:down", (e) => {
-          const obj = e.target;
+          const obj = e.target as any;
           if (obj && !obj.data?.isBackground && !obj.data?.isWhiteout) {
             showControls(obj);
             canvas.renderAll();
@@ -2556,7 +2559,7 @@ const PdfEditorWorkspace = React.forwardRef(
           width: 150,
           height: 150,
           fill: "#fef08a",
-          shadow: "rgba(0,0,0,0.2) 2px 2px 5px",
+          shadow: new Shadow({ color: "rgba(0,0,0,0.2)", offsetX: 2, offsetY: 2, blur: 5 }),
         });
         const text = new IText("Write note...", {
           fontSize: 14,
@@ -2730,7 +2733,7 @@ const PdfEditorWorkspace = React.forwardRef(
       // 2. Capture live Fabric canvas objects for the active page
       let activeCanvasJson: any = null;
       if (fabricCanvas.current) {
-        activeCanvasJson = fabricCanvas.current.toJSON(["data", "visible"]);
+        activeCanvasJson = fabricCanvas.current.toObject(["data", "visible"]);
         if (activeCanvasJson && activeCanvasJson.objects) {
           activeCanvasJson.objects = activeCanvasJson.objects.filter((obj: any) => !obj.data?.isBackground);
         }
@@ -3334,7 +3337,7 @@ const PdfEditorWorkspace = React.forwardRef(
           addDefaultPage: false,
         });
 
-        const blob = new Blob([pdfBytes], { type: "application/pdf" });
+        const blob = new Blob([pdfBytes as BlobPart], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
 
         // Immediate direct browser download so the user receives their file without delay

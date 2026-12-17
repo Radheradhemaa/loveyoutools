@@ -245,7 +245,7 @@ export default function PdfWatermarkTool() {
         if (!ctx) return;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, off.width, off.height);
-        await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+        await page.render({ canvas: off, canvasContext: ctx, viewport: renderVp }).promise;
         if (cancelled) return;
 
         basePageCanvasRef.current = off;
@@ -623,7 +623,7 @@ export default function PdfWatermarkTool() {
 
       setProgressText('Saving watermarked PDF...');
       const outBytes = await pdfDoc.save();
-      const blob = new Blob([outBytes], { type: 'application/pdf' });
+      const blob = new Blob([outBytes as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const outName = `${file.name.replace(/\.pdf$/i, '')}-watermarked.pdf`;
 

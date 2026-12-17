@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categories, tools } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
@@ -11,6 +11,8 @@ import {
   subscribeRecentTools,
   type RecentToolItem,
 } from '../utils/recentTools';
+
+const CATEGORY_NAME_MAP = new Map(categories.map((c) => [c.id, c.name]));
 
 export default function Home({ categoryProp }: { categoryProp?: string }) {
   const [searchParams] = useSearchParams();
@@ -32,17 +34,18 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     });
   }, []);
 
-  const rankedTools = getRankedTools(activeCategory);
+  const rankedTools = useMemo(() => getRankedTools(activeCategory), [activeCategory]);
   const trimmedSearch = toolSearch.trim().toLowerCase();
-  const displayedTools = trimmedSearch
-    ? getRankedTools('all').filter(
-        (t) =>
-          t.n.toLowerCase().includes(trimmedSearch) ||
-          t.d.toLowerCase().includes(trimmedSearch) ||
-          t.c.toLowerCase().includes(trimmedSearch)
-      )
-    : rankedTools;
-  const activeCategoryName = categories.find(c => c.id === activeCategory)?.name || 'All';
+  const displayedTools = useMemo(() => {
+    if (!trimmedSearch) return rankedTools;
+    return getRankedTools('all').filter(
+      (t) =>
+        t.n.toLowerCase().includes(trimmedSearch) ||
+        t.d.toLowerCase().includes(trimmedSearch) ||
+        t.c.toLowerCase().includes(trimmedSearch)
+    );
+  }, [rankedTools, trimmedSearch]);
+  const activeCategoryName = CATEGORY_NAME_MAP.get(activeCategory) || 'All';
 
   const isCategoryRoute = Boolean(categoryProp);
   const canonicalUrl = isCategoryRoute
@@ -312,13 +315,13 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5 mb-6 sm:mb-10">
             {displayedTools.map((tool, idx) => {
-              const catLabel = categories.find(c => c.id === tool.c)?.name || tool.c;
+              const catLabel = CATEGORY_NAME_MAP.get(tool.c) || tool.c;
               const isTopRanked = idx < 3;
               return (
                 <Link 
                   key={tool.id} 
                   to={`/${tool.id}`}
-                  className="group bg-surface border border-border rounded-xl p-2.5 sm:p-4 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-w-0"
+                  className="tool-card-perf group bg-surface border border-border rounded-xl p-2.5 sm:p-4 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-w-0"
                 >
                   <div className="absolute top-0 left-0 w-full h-[2px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform origin-left"></div>
                   <div>

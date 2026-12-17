@@ -2,6 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 
 dotenv.config();
@@ -158,6 +159,86 @@ async function startServer() {
     });
   } else {
     const distPath = path.resolve(__dirname, "dist");
+    const compressibleExt = /\.(js|mjs|css|html|json|svg|xml|txt)$/i;
+
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      const ae = String(req.headers["accept-encoding"] || "");
+      const useBr = ae.includes("br");
+      const useGzip = ae.includes("gzip");
+      if (!useBr && !useGzip) return next();
+
+      const originalWrite = res.write.bind(res);
+      const originalEnd = res.end.bind(res);
+      const chunks: Buffer[] = [];
+      let bypassed = false;
+
+      const shouldCompress = () => {
+        if (res.getHeader("Content-Encoding")) return false;
+        const ct = String(res.getHeader("Content-Type") || "");
+        if (ct) {
+          return /text\/|javascript|json|svg\+xml|xml/i.test(ct);
+        }
+        return compressibleExt.test(req.path || "");
+      };
+
+      res.write = ((chunk: any, encoding?: any, cb?: any) => {
+        const callback = typeof encoding === "function" ? encoding : cb;
+        const enc = typeof encoding === "string" ? (encoding as BufferEncoding) : undefined;
+        if (bypassed || !shouldCompress()) {
+          bypassed = true;
+          return originalWrite(chunk, encoding, cb);
+        }
+        if (chunk) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, enc));
+        }
+        if (typeof callback === "function") callback();
+        return true;
+      }) as typeof res.write;
+
+      res.end = ((chunk?: any, encoding?: any, cb?: any) => {
+        const callback = typeof encoding === "function" ? encoding : cb;
+        const enc = typeof encoding === "string" ? (encoding as BufferEncoding) : undefined;
+        if (bypassed) return originalEnd(chunk, encoding, cb);
+        if (chunk) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, enc));
+        }
+        const raw = Buffer.concat(chunks as unknown as readonly Uint8Array[]);
+        if (raw.length < 1024 || raw.length > 5 * 1024 * 1024 || !shouldCompress()) {
+          return originalEnd(raw, callback);
+        }
+
+        const finish = (err: Error | null, encoded: Buffer, encName: string) => {
+          if (err || res.headersSent) {
+            return originalEnd(raw, callback);
+          }
+          res.removeHeader("Content-Length");
+          res.setHeader("Content-Encoding", encName);
+          res.setHeader("Vary", "Accept-Encoding");
+          return originalEnd(encoded, callback);
+        };
+
+        if (useBr) {
+          zlib.brotliCompress(raw as unknown as zlib.InputType, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, (e, out) =>
+            finish(e, out, "br")
+          );
+        } else {
+          zlib.gzip(raw as unknown as zlib.InputType, { level: 6 }, (e, out) => finish(e, out, "gzip"));
+        }
+        return res;
+      }) as typeof res.end;
+
+      next();
+    });
+
+    app.use(
+      "/assets",
+      express.static(path.join(distPath, "assets"), {
+        index: false,
+        maxAge: "365d",
+        immutable: true,
+      })
+    );
     app.use(express.static(distPath, { index: false, maxAge: "7d" }));
 
     app.get("/{*path}", (req, res) => {

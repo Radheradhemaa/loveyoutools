@@ -1214,7 +1214,7 @@ export default function AddImageToPdfTool() {
       }
 
       const finalBytes = await pdfDoc.save({ useObjectStreams: true });
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
+      const blob = new Blob([finalBytes as BlobPart], { type: 'application/pdf' });
       if (outputUrl) URL.revokeObjectURL(outputUrl);
       const url = URL.createObjectURL(blob);
 

@@ -565,7 +565,7 @@ export default function AdvancedPdfCropper() {
 
               // Translate canvas to crop offset
               ctx.translate(-crop.x * renderScale, -crop.y * renderScale);
-              await page.render({ canvasContext: ctx, viewport: highResViewport }).promise;
+              await page.render({ canvas, canvasContext: ctx, viewport: highResViewport }).promise;
 
               const imgData = canvas.toDataURL('image/png');
               const embeddedImg = await finalPdfDoc.embedPng(imgData);
@@ -589,7 +589,7 @@ export default function AdvancedPdfCropper() {
 
         if (pdfBytes) {
           if (files.length === 1) {
-            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const blob = new Blob([pdfBytes as BlobPart], { type: 'application/pdf' });
             setResultBlob(blob);
             setResultName(`cropped_${file.name}`);
           } else {

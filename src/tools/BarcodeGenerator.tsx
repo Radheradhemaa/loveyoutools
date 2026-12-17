@@ -238,8 +238,7 @@ export default function BarcodeGenerator() {
       const svgElement = barcodeSvgRef.current;
       const svgData = new XMLSerializer().serializeToString(svgElement);
       const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-      const URL_OBJ = window.URL || window.webkitURL || window;
-      const blobURL = URL_OBJ.createObjectURL(svgBlob);
+      const blobURL = window.URL.createObjectURL(svgBlob);
       
       const image = new Image();
       image.onload = () => {
@@ -267,7 +266,7 @@ export default function BarcodeGenerator() {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL_OBJ.revokeObjectURL(blobURL);
+        window.URL.revokeObjectURL(blobURL);
       };
       image.src = blobURL;
     }

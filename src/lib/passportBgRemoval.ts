@@ -158,7 +158,7 @@ async function requestServerMaskRaw(
         "X-Width": String(width),
         "X-Height": String(height),
       },
-      body: payload,
+      body: payload as unknown as BodyInit,
       signal: controller.signal,
     });
     if (!res.ok) return null;

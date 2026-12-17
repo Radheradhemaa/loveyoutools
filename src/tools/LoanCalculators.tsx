@@ -246,7 +246,7 @@ export default function LoanCalculators({ toolId }: { toolId: string }) {
     }
 
     // Home loan tax benefits in Year 1 (Sec 24b interest <= 2L + Sec 80C principal <= 1.5L)
-    const y1 = yearlyRows[0] || { principal: 0, interest: 0 };
+    const y1 = yearlyRows[0] || { principal: 0, interest: 0, prepayment: 0 };
     const sec24bDeduction = Math.min(200000, y1.interest);
     const sec80cDeduction = Math.min(150000, y1.principal + y1.prepayment);
     const estYear1TaxSaving = (sec24bDeduction + sec80cDeduction) * (taxBracketPct / 100);
