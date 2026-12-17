@@ -29,43 +29,64 @@ function safeJsonLd(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList }) {
+function renderToolCardsGrid(toolItems) {
+  return `<div class="lyt-ssr-grid">${toolItems
+    .map(
+      (t, idx) =>
+        `<a class="lyt-ssr-card" href="/${t.id}"><div class="lyt-ssr-card-top"><span class="lyt-ssr-ico" style="background:${escapeHtml(t.b || '#f5f3ef')}">${escapeHtml(t.i || '🛠️')}</span><span class="lyt-ssr-rk">#${idx + 1}</span></div><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></a>`
+    )
+    .join('')}</div>`;
+}
+
+function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList, activeCategoryId = 'all', showCategoryBar = true, isHeroCenter = false }) {
   const navLinks = categoriesList
-    .map((c) => `<a href="${c.id === 'all' ? '/all' : `/${c.id}`}">${escapeHtml(c.name)}</a>`)
-    .join(' | ');
+    .map(
+      (c) =>
+        `<a class="lyt-ssr-pill${c.id === activeCategoryId ? ' active' : ''}" href="${c.id === 'all' ? '/all' : `/${c.id}`}">${escapeHtml(c.name)}</a>`
+    )
+    .join('');
 
   const crumbHtml = breadcrumbs?.length
-    ? `<nav aria-label="Breadcrumb">${breadcrumbs
-        .map((b) => (b.href ? `<a href="${b.href}">${escapeHtml(b.label)}</a>` : `<span>${escapeHtml(b.label)}</span>`))
+    ? `<nav aria-label="Breadcrumb" style="font-size:12px;color:var(--lyt-tm);margin-bottom:8px">${breadcrumbs
+        .map((b) => (b.href ? `<a style="color:var(--lyt-t2);text-decoration:none" href="${b.href}">${escapeHtml(b.label)}</a>` : `<span style="color:var(--lyt-t1);font-weight:600">${escapeHtml(b.label)}</span>`))
         .join(' &rsaquo; ')}</nav>`
     : '';
 
-  return `
-    <header>
-      <a href="/">LoveYouTools</a>
-      <nav aria-label="Primary">
-        <a href="/">Home</a> | <a href="/all">All Tools</a> | <a href="/blog">Blog</a> | <a href="/about">About</a> | <a href="/contact">Contact</a>
+  const catBarHtml = showCategoryBar
+    ? `<nav class="lyt-ssr-catbar" aria-label="Categories"><div class="lyt-ssr-catbar-in">${navLinks}</div></nav>`
+    : '';
+
+  const heroHtml = isHeroCenter
+    ? `<section class="lyt-ssr-hero"><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(intro)}</p></section>`
+    : `<section style="margin-bottom:10px">${crumbHtml}<h1 style="margin:0 0 4px;font-size:clamp(18px,2.5vw,26px);font-weight:800;color:var(--lyt-t1)">${escapeHtml(heading)}</h1><p style="margin:0;font-size:13px;color:var(--lyt-t2);line-height:1.5">${escapeHtml(intro)}</p></section>`;
+
+  return `<div class="lyt-ssr-wrap">
+    <header class="lyt-ssr-hd"><div class="lyt-ssr-hd-in">
+      <a class="lyt-ssr-brand" href="/"><svg width="24" height="24" viewBox="0 0 24 24" fill="#e8501a" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>LoveYou<b>Tools</b></span></a>
+      <nav class="lyt-ssr-links" aria-label="Primary">
+        <a href="/blog">Blog</a>
+        <a class="lyt-hide-sm" href="/all">All Tools</a>
+        <a class="lyt-hide-sm" href="/about">About</a>
+        <a class="lyt-hide-sm" href="/contact">Contact</a>
       </nav>
-      <nav aria-label="Categories">${navLinks}</nav>
-    </header>
-    <main>
-      ${crumbHtml}
-      <h1>${escapeHtml(heading)}</h1>
-      <p>${escapeHtml(intro)}</p>
+    </div></header>
+    ${catBarHtml}
+    <main class="lyt-ssr-main">
+      ${heroHtml}
       ${bodyHtml}
     </main>
-    <footer>
-      <p>&copy; ${new Date().getFullYear()} LoveYouTools. All rights reserved.</p>
+    <footer class="lyt-ssr-ft">
+      <p style="margin:0 0 8px">&copy; ${new Date().getFullYear()} LoveYouTools. All rights reserved.</p>
       <nav aria-label="Footer">
-        <a href="/about">About Us</a> |
-        <a href="/contact">Contact</a> |
-        <a href="/blog">Blog</a> |
-        <a href="/privacy">Privacy Policy</a> |
-        <a href="/terms">Terms of Service</a> |
+        <a href="/about">About Us</a>
+        <a href="/contact">Contact</a>
+        <a href="/blog">Blog</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
         <a href="/disclaimer">Disclaimer</a>
       </nav>
     </footer>
-  `;
+  </div>`;
 }
 
 function buildHtmlPage({
@@ -111,7 +132,12 @@ function buildHtmlPage({
     );
   }
 
-  html = html.replace(/<div\s+id="root"><\/div>/i, () => `<div id="root">${rootHtml}</div>`);
+  const ssrRegex = /<div\s+id="root"><!--LYT_SSR_START-->[\s\S]*?<!--LYT_SSR_END--><\/div>/i;
+  if (ssrRegex.test(html)) {
+    html = html.replace(ssrRegex, () => `<div id="root">${rootHtml}</div>`);
+  } else {
+    html = html.replace(/<div\s+id="root"><\/div>/i, () => `<div id="root">${rootHtml}</div>`);
+  }
   return html;
 }
 
@@ -152,9 +178,7 @@ let count = 0;
 
 // 1. Homepage (dist/index.html)
 {
-  const toolsListHtml = tools
-    .map((t) => `<li><a href="/${t.id}">${escapeHtml(t.n)}</a> — ${escapeHtml(t.d)}</li>`)
-    .join('\n');
+  const toolsGridHtml = renderToolCardsGrid(tools);
   const blogListHtml = blogPosts
     .slice(0, 12)
     .map((p) => `<li><a href="/blog/${p.id}">${escapeHtml(p.title)}</a></li>`)
@@ -175,7 +199,9 @@ let count = 0;
       heading: `LoveYouTools – ${tools.length}+ Free Online Tools Hub`,
       intro: `Explore ${tools.length}+ free, fast, privacy-first browser tools for PDF editing, AI background removal, passport photos, financial & GST calculators, JSON/SQL/JWT developer utilities, SEO, and text formatting.`,
       categoriesList: categories,
-      bodyHtml: `<section><h2>All Free Online Tools (${tools.length})</h2><ul>${toolsListHtml}</ul></section><section><h2>Latest Guides & Blog</h2><ul>${blogListHtml}</ul></section>`,
+      activeCategoryId: 'all',
+      isHeroCenter: true,
+      bodyHtml: `<section>${toolsGridHtml}</section><section class="lyt-ssr-seo"><h2>Latest Guides & Blog</h2><ul>${blogListHtml}</ul></section>`,
     }),
   });
   writeRouteHtml('index.html', homeHtml);
@@ -195,9 +221,7 @@ for (const cat of categories) {
       ? `Browse all ${tools.length}+ free online tools on LoveYouTools including ${sampleNames}. Fast, private, browser-based tools with zero signup.`
       : `Explore ${catTools.length} free online ${cat.name.toLowerCase()} tools on LoveYouTools: ${sampleNames}, and more. 100% browser-based with zero signup.`;
 
-  const listHtml = catTools
-    .map((t) => `<li><a href="/${t.id}">${escapeHtml(t.n)}</a> — ${escapeHtml(t.d)}</li>`)
-    .join('\n');
+  const gridHtml = renderToolCardsGrid(catTools);
 
   const html = buildHtmlPage({
     title,
@@ -226,7 +250,9 @@ for (const cat of categories) {
         { label: cat.name },
       ],
       categoriesList: categories,
-      bodyHtml: `<section><h2>${escapeHtml(cat.name)} Tools (${catTools.length})</h2><ul>${listHtml}</ul></section>`,
+      activeCategoryId: cat.id,
+      isHeroCenter: true,
+      bodyHtml: `<section>${gridHtml}</section>`,
     }),
   });
   writeRouteHtml(`${cat.id}.html`, html);
@@ -303,7 +329,8 @@ for (const page of staticPages) {
         { label: page.heading },
       ],
       categoriesList: categories,
-      bodyHtml: `<section>${page.body}</section>`,
+      showCategoryBar: false,
+      bodyHtml: `<section class="lyt-ssr-seo">${page.body}</section>`,
     }),
   });
   writeRouteHtml(`${page.slug}.html`, html);
@@ -338,7 +365,12 @@ for (const tool of tools) {
     .join('\n');
 
   const bodyHtml = `
-    <section>
+    <div class="lyt-ssr-ws" aria-hidden="true">
+      <div class="lyt-ssr-skel" style="width:36%;height:20px"></div>
+      <div class="lyt-ssr-skel" style="width:68%"></div>
+      <div class="lyt-ssr-skel" style="width:100%;height:170px;margin-top:18px"></div>
+    </div>
+    <section class="lyt-ssr-seo">
       <h2>About ${escapeHtml(tool.n)}</h2>
       ${seoProfile.aboutParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}
       <h2>Popular Use Cases</h2>
@@ -348,8 +380,8 @@ for (const tool of tools) {
       <h2>Frequently Asked Questions</h2>
       ${faqsHtml}
     </section>
-    ${blogPost ? `<section><h2>${escapeHtml(blogPost.title)}</h2><div>${blogPost.content}</div></section>` : ''}
-    ${relatedHtml ? `<section><h2>Related ${escapeHtml(categoryName)} Tools</h2><ul>${relatedHtml}</ul></section>` : ''}
+    ${blogPost ? `<section class="lyt-ssr-seo"><h2>${escapeHtml(blogPost.title)}</h2><div>${blogPost.content}</div></section>` : ''}
+    ${relatedHtml ? `<section class="lyt-ssr-seo"><h2>Related ${escapeHtml(categoryName)} Tools</h2><ul>${relatedHtml}</ul></section>` : ''}
   `;
 
   const schema = {
@@ -416,6 +448,7 @@ for (const tool of tools) {
         { label: tool.n },
       ],
       categoriesList: categories,
+      activeCategoryId: tool.c,
       bodyHtml,
     }),
   });
@@ -458,7 +491,8 @@ for (const tool of tools) {
         { label: 'Blog' },
       ],
       categoriesList: categories,
-      bodyHtml: `<section>${postsHtml}</section>`,
+      showCategoryBar: false,
+      bodyHtml: `<section class="lyt-ssr-seo">${postsHtml}</section>`,
     }),
   });
   writeRouteHtml('blog.html', blogIndexHtml);
@@ -505,7 +539,8 @@ for (const post of blogPosts) {
         { label: post.title },
       ],
       categoriesList: categories,
-      bodyHtml: `<article><div>${post.content}</div>${
+      showCategoryBar: false,
+      bodyHtml: `<article class="lyt-ssr-seo"><div>${post.content}</div>${
         relatedTool
           ? `<p>Related Tool: <a href="/${relatedTool.id}">${escapeHtml(relatedTool.n)}</a></p>`
           : ''

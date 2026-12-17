@@ -11,6 +11,7 @@ import {
   subscribeRecentTools,
   type RecentToolItem,
 } from '../utils/recentTools';
+import { prefetchToolChunk } from '../utils/toolPrefetch';
 
 const CATEGORY_NAME_MAP = new Map(categories.map((c) => [c.id, c.name]));
 
@@ -250,6 +251,8 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                     <Link
                       key={rt.id}
                       to={`/${rt.id}`}
+                      onPointerEnter={() => prefetchToolChunk(rt.id, rt.c)}
+                      onTouchStart={() => prefetchToolChunk(rt.id, rt.c)}
                       onClick={() => setShowMobileRecent(false)}
                       className="flex items-center gap-2.5 p-2.5 hover:bg-bg-secondary/60"
                     >
@@ -321,6 +324,9 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 <Link 
                   key={tool.id} 
                   to={`/${tool.id}`}
+                  onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
+                  onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
+                  onFocus={() => prefetchToolChunk(tool.id, tool.c)}
                   className="tool-card-perf group bg-surface border border-border rounded-xl p-2.5 sm:p-4 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-w-0"
                 >
                   <div className="absolute top-0 left-0 w-full h-[2px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform origin-left"></div>

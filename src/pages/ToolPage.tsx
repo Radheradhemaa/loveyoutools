@@ -9,6 +9,7 @@ import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
 import { getToolSeoProfile } from '../utils/seoCopy.js';
+import { prefetchToolChunk } from '../utils/toolPrefetch';
 
 const PdfEditorSeo = lazyWithRetry(() => import('../components/seo/PdfEditorSeo'));
 
@@ -112,9 +113,10 @@ const DataSpreadsheetTools = lazyWithRetry(() => import('../tools/DataSpreadshee
 const TextDiffTool = lazyWithRetry(() => import('../tools/TextDiffTool'));
 
 const ToolLoader = () => (
-  <div className="flex flex-col items-center justify-center py-20 animate-pulse">
-    <div className="w-12 h-12 border-4 border-accent border-t-transparent rounded-full animate-spin mb-4"></div>
-    <p className="text-text-muted font-medium">Loading tool...</p>
+  <div className="space-y-4 py-4 animate-pulse" aria-busy="true" aria-label="Preparing tool workspace">
+    <div className="h-6 w-48 bg-bg-secondary rounded-lg" />
+    <div className="h-4 w-72 max-w-full bg-bg-secondary rounded-lg" />
+    <div className="h-44 w-full bg-bg-secondary/70 rounded-xl border border-border/50" />
   </div>
 );
 
@@ -124,12 +126,30 @@ export default function ToolPage() {
   const resolvedId = cleanId === 'pdf-to-text' ? 'pdf-to-word' : cleanId;
   const tool = tools.find(t => t.id.toLowerCase() === resolvedId);
   const [copied, setCopied] = useState(false);
+  const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
   const toolRef = useRef<HTMLDivElement>(null);
   const { isFocusMode } = useFocusMode();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [id, tool]);
+
+  useEffect(() => {
+    if (!tool?.id) {
+      setBlogPost(null);
+      return;
+    }
+    let active = true;
+    import('../data/blog')
+      .then((mod) => {
+        if (!active) return;
+        setBlogPost(mod.blogPosts.find((p) => p.toolId === tool.id) || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tool?.id]);
 
   if (!tool) {
     return (
@@ -149,20 +169,6 @@ export default function ToolPage() {
 
   const category = categories.find(c => c.id === tool.c);
   const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 8);
-  const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    import('../data/blog')
-      .then((mod) => {
-        if (!active) return;
-        setBlogPost(mod.blogPosts.find((p) => p.toolId === tool.id) || null);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [tool.id]);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -636,6 +642,8 @@ export default function ToolPage() {
                     <Link 
                       key={rt.id} 
                       to={`/${rt.id}`}
+                      onPointerEnter={() => prefetchToolChunk(rt.id, rt.c)}
+                      onTouchStart={() => prefetchToolChunk(rt.id, rt.c)}
                       className="flex items-center gap-2.5 group min-w-0"
                     >
                       <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-base sm:text-lg shrink-0" style={{ backgroundColor: rt.b }}>
