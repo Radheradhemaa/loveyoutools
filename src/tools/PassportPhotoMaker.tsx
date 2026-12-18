@@ -122,8 +122,8 @@ export default function PassportPhotoMaker() {
   const beautyFace = 0;
   const isUltraHD = false;
   
-  // Frame Border Controls
-  const [borderThickness, setBorderThickness] = useState(2); // Standard 2px thin border
+  // Frame Border Controls (Crisp Solid Black #000000, default 3px)
+  const [borderThickness, setBorderThickness] = useState(3);
 
   // Formal Suit / Outfit Overlay States
   const [suitCategory, setSuitCategory] = useState<SuitCategory>('all');
@@ -182,7 +182,7 @@ export default function PassportPhotoMaker() {
     edgeSoftness: 0,
     beautyFace: 0,
     isUltraHD: false,
-    borderThickness: 2,
+    borderThickness: 3,
   });
 
   useEffect(() => {
@@ -2675,13 +2675,9 @@ export default function PassportPhotoMaker() {
       suitEraseMaskRef.current
     );
 
-    // 3. Border on opaque studio backgrounds
-    if (hasBorder && bgColor !== 'transparent') {
-      ctx.strokeStyle = '#000000';
-      const thickness = Math.max(1, Math.round((appliedAdjustments.borderThickness / 2) * Math.max(1, canvas.width / 350)));
-      ctx.lineWidth = thickness;
-      ctx.strokeRect(thickness / 2, thickness / 2, canvas.width - thickness, canvas.height - thickness);
-    }
+    // 3. Keep Stage 2 composite canvas borderless so stepped DPI exports never blur the crisp #000000 frame
+    // (Live Edit & Manual Touchup previews render the crisp #000000 frame overlay at exact CSS pixels,
+    //  and single/sheet/PDF exports draw exact integer #000000 borders after final scaling.)
 
     // 4. Blit immediately to live Edit preview canvas for smooth 60fps suit adjustment
     const liveCanvas = editLiveCanvasRef.current;
@@ -2723,8 +2719,6 @@ export default function PassportPhotoMaker() {
     bgColor,
     customColor,
     customBgImage,
-    hasBorder,
-    appliedAdjustments.borderThickness,
     processedSuit,
     suitTransform,
     suitMaskVersion,
@@ -3171,6 +3165,27 @@ export default function PassportPhotoMaker() {
     };
   };
 
+  const getExportFrameBorderPx = (targetWidthPx: number, thicknessPx: number) =>
+    Math.max(1, Math.round(thicknessPx * Math.max(1, targetWidthPx / 280)));
+
+  const drawSolidFrameBorder = (
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    borderPx: number,
+  ) => {
+    const t = Math.max(1, Math.min(Math.floor(Math.min(width, height) / 4), Math.round(borderPx)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, t);
+    ctx.fillRect(0, height - t, width, t);
+    ctx.fillRect(0, t, t, Math.max(0, height - 2 * t));
+    ctx.fillRect(width - t, t, t, Math.max(0, height - 2 * t));
+    ctx.restore();
+  };
+
   const createHdTileCanvas = (
     origPhotoWidthMm: number,
     origPhotoHeightMm: number,
@@ -3205,6 +3220,18 @@ export default function PassportPhotoMaker() {
         sCtx.fillRect(0, 0, origWPx, origHPx);
         sCtx.drawImage(uprightCanvas, 0, 0);
         finalTile = solidCanvas;
+      }
+    }
+
+    if (hasBorder) {
+      const borderCtx = finalTile.getContext('2d');
+      if (borderCtx) {
+        drawSolidFrameBorder(
+          borderCtx,
+          finalTile.width,
+          finalTile.height,
+          getExportFrameBorderPx(finalTile.width, borderThickness),
+        );
       }
     }
 
@@ -3249,7 +3276,7 @@ export default function PassportPhotoMaker() {
     return tileCanvas.toDataURL('image/png');
   };
 
-  const currentDirectPrintKey = `${finalImageSrc || ''}|${dpi}|${paperSize.id}|${customPaper.width}x${customPaper.height}|${customGrid.cols}x${customGrid.rows}|${selectedPreset.id}|${printOrientation}|${bgColor}`;
+  const currentDirectPrintKey = `${finalImageSrc || ''}|${dpi}|${paperSize.id}|${customPaper.width}x${customPaper.height}|${customGrid.cols}x${customGrid.rows}|${selectedPreset.id}|${printOrientation}|${bgColor}|${hasBorder}|${borderThickness}`;
 
   useEffect(() => {
     if (step !== 'print' || !printImageElement || !finalImageSrc) return;
@@ -3347,12 +3374,6 @@ export default function PassportPhotoMaker() {
           suitEraseMaskRef.current
         );
 
-        if (hasBorder && bgColor !== 'transparent') {
-          cCtx.strokeStyle = '#000000';
-          const thickness = Math.max(1, Math.round((borderThickness / 2) * Math.max(1, comp.width / 350)));
-          cCtx.lineWidth = thickness;
-          cCtx.strokeRect(thickness / 2, thickness / 2, comp.width - thickness, comp.height - thickness);
-        }
         return comp;
       }
     }
@@ -3371,22 +3392,37 @@ export default function PassportPhotoMaker() {
     if (!sourceEl) return;
 
     const exportDpi = Math.max(72, Math.round(dpi));
-    let rawPngUrl: string;
+    const outCanvas = document.createElement('canvas');
     if (selectedPreset.id !== 'free') {
       const photoWidth = Math.max(1, Math.round((selectedPreset.width / 25.4) * exportDpi));
       const photoHeight = Math.max(1, Math.round((selectedPreset.height / 25.4) * exportDpi));
-      const canvas = document.createElement('canvas');
-      drawSteppedHighQuality(sourceEl, canvas, photoWidth, photoHeight);
-      rawPngUrl = canvas.toDataURL('image/png');
+      drawSteppedHighQuality(sourceEl, outCanvas, photoWidth, photoHeight);
     } else if (sourceEl instanceof HTMLCanvasElement) {
-      rawPngUrl = sourceEl.toDataURL('image/png');
+      outCanvas.width = sourceEl.width;
+      outCanvas.height = sourceEl.height;
+      const copyCtx = outCanvas.getContext('2d');
+      if (copyCtx) {
+        copyCtx.drawImage(sourceEl, 0, 0);
+      }
     } else {
       const srcW = sourceEl.naturalWidth || sourceEl.width;
       const srcH = sourceEl.naturalHeight || sourceEl.height;
-      const canvas = document.createElement('canvas');
-      drawSteppedHighQuality(sourceEl, canvas, srcW, srcH);
-      rawPngUrl = canvas.toDataURL('image/png');
+      drawSteppedHighQuality(sourceEl, outCanvas, srcW, srcH);
     }
+
+    if (hasBorder) {
+      const outCtx = outCanvas.getContext('2d');
+      if (outCtx) {
+        drawSolidFrameBorder(
+          outCtx,
+          outCanvas.width,
+          outCanvas.height,
+          getExportFrameBorderPx(outCanvas.width, borderThickness),
+        );
+      }
+    }
+
+    const rawPngUrl = outCanvas.toDataURL('image/png');
 
     const { bytes, mime } = dataURLtoBytes(rawPngUrl);
     const dpiBytes = mime === 'image/png' ? injectPngDpiBytes(bytes, exportDpi) : bytes;
@@ -3550,6 +3586,11 @@ export default function PassportPhotoMaker() {
       ? [{ xMm: (pageW - layout.photoWidthMm) / 2, yMm: 5 }]
       : layout.slots;
 
+    const origWPx = Math.max(1, Math.round((layout.origPhotoWidthMm / 25.4) * selectedDpi));
+    const frameMm = hasBorder
+      ? (getExportFrameBorderPx(origWPx, borderThickness) / selectedDpi) * 25.4
+      : 0;
+
     for (const slot of pdfSlots) {
       const x = slot.xMm;
       const y = slot.yMm;
@@ -3563,6 +3604,18 @@ export default function PassportPhotoMaker() {
         'passport-hd-tile',
         'NONE'
       );
+
+      if (hasBorder && frameMm > 0) {
+        pdf.setDrawColor(0, 0, 0);
+        pdf.setLineDashPattern([], 0);
+        pdf.setLineWidth(frameMm);
+        pdf.rect(
+          x + frameMm / 2,
+          y + frameMm / 2,
+          Math.max(0.1, layout.photoWidthMm - frameMm),
+          Math.max(0.1, layout.photoHeightMm - frameMm)
+        );
+      }
 
       if (hasCutLines && !layout.isSingle) {
         pdf.setDrawColor(160, 160, 160);
@@ -3757,17 +3810,25 @@ export default function PassportPhotoMaker() {
           <div className="mb-2.5 text-[11px] font-bold text-gray-600 bg-white/90 px-3 py-1 rounded-full border border-gray-200 shadow-xs">
             Single Photo • {selectedPreset.id === 'free' ? 'Custom Crop' : `${targetPreset.width} × ${targetPreset.height} mm`} • {dpi} DPI
           </div>
-          <img
-            src={finalImageSrc}
-            alt="Single Print"
-            className="object-contain shadow-2xl border border-gray-300 mx-auto bg-white"
-            style={{
-              height: `${Math.round(singleBaseH * zoom)}px`,
-              width: 'auto',
-              maxWidth: 'none',
-              imageRendering: 'auto',
-            }}
-          />
+          <div className="relative inline-block mx-auto shadow-2xl bg-white">
+            <img
+              src={finalImageSrc}
+              alt="Single Print"
+              className="object-contain block"
+              style={{
+                height: `${Math.round(singleBaseH * zoom)}px`,
+                width: 'auto',
+                maxWidth: 'none',
+                imageRendering: 'auto',
+              }}
+            />
+            {hasBorder && (
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{ border: `${borderThickness}px solid #000000` }}
+              />
+            )}
+          </div>
         </div>
       );
     }
@@ -3845,6 +3906,19 @@ export default function PassportPhotoMaker() {
                   objectFit: 'fill',
                 }}
               />
+              {hasBorder && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-[5]"
+                  style={{
+                    border: `${Math.max(
+                      1,
+                      Math.round(
+                        (borderThickness * (sheetPxW / Math.max(1, layout.sheetWidthMm)) * layout.origPhotoWidthMm) / 280,
+                      ),
+                    )}px solid #000000`,
+                  }}
+                />
+              )}
             </div>
           ))}
 
@@ -4181,11 +4255,19 @@ export default function PassportPhotoMaker() {
             {finalImageSrc && (
               <div className="mb-4 flex justify-center">
                 <div className="p-2.5 bg-[#F1F5F9] border border-slate-200 rounded-lg inline-flex items-center justify-center">
-                  <img
-                    src={finalImageSrc}
-                    alt="Passport output preview"
-                    className="max-h-48 w-auto rounded-sm shadow-sm bg-white"
-                  />
+                  <div className="relative inline-block shadow-sm bg-white overflow-hidden">
+                    <img
+                      src={finalImageSrc}
+                      alt="Passport output preview"
+                      className="max-h-48 w-auto block"
+                    />
+                    {hasBorder && (
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{ border: `${borderThickness}px solid #000000` }}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -4503,56 +4585,61 @@ export default function PassportPhotoMaker() {
     >
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 lg:border-slate-100">
         <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-          <Square className="w-3.5 h-3.5 text-[#F97316]" />
-          Photo Border
+          <span className="inline-block w-3.5 h-3.5 border-[2.5px] border-black bg-white shrink-0" aria-hidden="true" />
+          Photo Frame (#000000)
         </span>
         <button
           type="button"
           onClick={() => setIsPreviewBorderOpen(false)}
           className="p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-          aria-label="Close Photo Border Settings"
+          aria-label="Close Photo Frame Settings"
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
       <label className="flex items-center justify-between p-2 bg-white lg:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-100/70 transition-colors">
-        <span className="text-[11px] font-semibold text-slate-700">Add Photo Border</span>
+        <span className="text-[11px] font-semibold text-slate-700">Solid Black Frame</span>
         <input
           type="checkbox"
           checked={hasBorder}
           onChange={(e) => setHasBorder(e.target.checked)}
-          className="accent-[#F97316] w-3.5 h-3.5"
+          className="accent-[#000000] w-3.5 h-3.5"
         />
       </label>
 
       {hasBorder && (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex justify-between text-[11px] font-semibold text-slate-700">
-            <span>Border Thickness</span>
-            <span className="tabular-nums text-[#EA580C]">{borderThickness}px</span>
+            <span>Frame Thickness</span>
+            <span className="tabular-nums text-[#0F172A] font-bold">{borderThickness}px</span>
           </div>
-          <div className="grid grid-cols-4 gap-1">
-            {[1, 2, 3, 4].map((val) => (
+          <input
+            type="range"
+            min={1}
+            max={6}
+            step={1}
+            value={borderThickness}
+            onChange={(e) => setBorderThickness(Number(e.target.value))}
+            aria-label="Frame thickness in pixels"
+            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#0F172A]"
+          />
+          <div className="grid grid-cols-6 gap-1">
+            {[1, 2, 3, 4, 5, 6].map((val) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => setBorderThickness(val)}
-                className={`py-1 px-1 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
+                className={`py-1 px-0.5 rounded text-[11px] font-semibold border transition-all tabular-nums cursor-pointer ${
                   borderThickness === val
-                    ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                    ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
                 }`}
               >
                 {val}px
               </button>
             ))}
           </div>
-          {bgColor === 'transparent' && (
-            <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
-              Pick a studio background color to show border on export.
-            </p>
-          )}
         </div>
       )}
     </div>
@@ -6132,12 +6219,12 @@ export default function PassportPhotoMaker() {
                             ? 'bg-orange-50 text-[#EA580C] border-[#F97316]/40 shadow-xs'
                             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                         }`}
-                        title="Toggle & Resize Photo Border"
-                        aria-label="Photo Border"
+                        title="Toggle & Adjust Black Frame Border (1px–6px)"
+                        aria-label="Photo Frame"
                         aria-expanded={isPreviewBorderOpen}
                       >
                         <Square className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                        <span>Border {hasBorder ? `${borderThickness}px` : 'Off'}</span>
+                        <span>Frame {hasBorder ? `${borderThickness}px` : 'Off'}</span>
                       </button>
 
                       {step === 'edit' && selectedSuitId && !isManualMode && (
@@ -6343,7 +6430,7 @@ export default function PassportPhotoMaker() {
                     <div
                       ref={editFrameRef}
                       data-touchup-preview="true"
-                      className="relative shadow-lg rounded-sm overflow-hidden flex items-center justify-center shrink-0 select-none"
+                      className={`relative shadow-lg ${hasBorder ? 'rounded-none' : 'rounded-sm'} overflow-hidden flex items-center justify-center shrink-0 select-none`}
                       style={{
                         width: `${frameW}px`,
                         height: `${frameH}px`,
@@ -6351,7 +6438,7 @@ export default function PassportPhotoMaker() {
                       }}
                     >
                       <div
-                        className="relative rounded-sm overflow-hidden flex items-center justify-center shrink-0"
+                        className={`relative ${hasBorder ? 'rounded-none' : 'rounded-sm'} overflow-hidden flex items-center justify-center shrink-0`}
                         style={{
                           width: `${canvasCssW}px`,
                           height: `${canvasCssH}px`,
@@ -6534,6 +6621,15 @@ export default function PassportPhotoMaker() {
                               </div>
                             </>
                           )}
+
+                        {/* Crisp Solid Black (#000000) Frame Overlay for Live Edit Preview & Manual Touchup */}
+                        {hasBorder && (
+                          <div
+                            data-passport-frame-overlay="true"
+                            className="pointer-events-none absolute inset-0 z-30"
+                            style={{ border: `${borderThickness}px solid #000000` }}
+                          />
+                        )}
                       </div>
 
                       {processingError && (
