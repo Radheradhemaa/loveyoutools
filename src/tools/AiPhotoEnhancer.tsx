@@ -296,6 +296,8 @@ export default function AiPhotoEnhancer() {
               originalUrl={result ? result.originalAlignedUrl : sourceInfo.objectUrl}
               enhancedUrl={result ? result.enhancedPreviewUrl : null}
               isProcessing={progressState.isProcessing}
+              progress={progressState.progress}
+              progressLabel={progressState.stageLabel}
               sourceLabel={`Original: ${sourceInfo.width} × ${sourceInfo.height} px · ${formatBytes(sourceInfo.fileSizeBytes)}`}
               outputLabel={
                 result

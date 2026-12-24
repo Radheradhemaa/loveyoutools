@@ -8,6 +8,8 @@ interface ComparisonSliderProps {
   originalUrl: string;
   enhancedUrl: string | null;
   isProcessing?: boolean;
+  progress?: number;
+  progressLabel?: string;
   sourceLabel?: string;
   outputLabel?: string;
   onReplace?: () => void;
@@ -18,11 +20,71 @@ export default function ComparisonSlider({
   originalUrl,
   enhancedUrl,
   isProcessing,
+  progress = 0,
+  progressLabel,
   sourceLabel,
   outputLabel,
   onReplace,
   onRemove,
 }: ComparisonSliderProps) {
+  const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
+  const ringRadius = 40;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - clampedProgress / 100);
+
+  const renderProcessingOverlay = () => (
+    <div
+      className="absolute inset-0 z-20 overflow-hidden bg-black/45 backdrop-blur-[2px] flex items-center justify-center pointer-events-none"
+      aria-live="polite"
+      aria-label={`Enhancing photo ${clampedProgress}%`}
+    >
+      {/* Subtle GPU-composited AI scan sweep behind the circular meter */}
+      <div className="ai-scanner-grid absolute inset-0 opacity-25" />
+      <div className="ai-scanner-sweep">
+        <div className="ai-scanner-band">
+          <div className="ai-scanner-beam" />
+        </div>
+      </div>
+
+      {/* Round circular progress indicator with live percentage */}
+      <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-black/60 backdrop-blur-md shadow-2xl flex items-center justify-center">
+        {/* Subtle outer spinning shimmer ring so motion stays alive at every percentage */}
+        <div
+          className="absolute -inset-1.5 rounded-full border-2 border-transparent border-t-[#ff7a45]/90 border-r-[#ff7a45]/40 animate-spin"
+          style={{ animationDuration: '2.2s' }}
+        />
+
+        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+          <circle
+            cx="50"
+            cy="50"
+            r={ringRadius}
+            fill="none"
+            stroke="rgba(255,255,255,0.2)"
+            strokeWidth="7"
+          />
+          <circle
+            cx="50"
+            cy="50"
+            r={ringRadius}
+            fill="none"
+            stroke="#ff6b35"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={ringCircumference}
+            strokeDashoffset={ringDashOffset}
+            className="transition-[stroke-dashoffset] duration-300 ease-out"
+          />
+        </svg>
+
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-white select-none">
+          <span className="text-xl sm:text-2xl font-extrabold leading-none tabular-nums tracking-tight drop-shadow">
+            {clampedProgress}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
   const [sliderPos, setSliderPos] = useState(50);
   const [viewMode, setViewMode] = useState<ViewMode>(enhancedUrl ? 'compare' : 'original');
   const [zoom, setZoom] = useState(1);
@@ -115,6 +177,8 @@ export default function ComparisonSlider({
                   <MoveHorizontal className="w-4 h-4" />
                 </div>
               </div>
+
+              {isProcessing && renderProcessingOverlay()}
             </div>
           ) : (
             <div className="relative rounded-lg overflow-hidden shadow-md bg-white inline-block">
@@ -127,13 +191,7 @@ export default function ComparisonSlider({
               <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold">
                 {effectiveMode === 'enhanced' ? 'Enhanced' : 'Original'}
               </span>
-              {isProcessing && (
-                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                  <span className="px-3 py-1.5 rounded-lg bg-surface text-text-primary text-xs font-semibold shadow-md">
-                    Processing on device...
-                  </span>
-                </div>
-              )}
+              {isProcessing && renderProcessingOverlay()}
             </div>
           )}
         </div>
@@ -203,6 +261,24 @@ export default function ComparisonSlider({
 
       {/* Main Comparison Stage */}
       {renderViewportContent(stageRef, 'max-h-[62vh]')}
+
+      {/* Processing Message Directly Below Preview Area */}
+      {isProcessing && (
+        <div
+          className="shrink-0 rounded-xl border border-accent/30 bg-accent/8 px-3 py-2 text-center"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-xs sm:text-sm font-bold text-accent tracking-tight animate-pulse">
+            Please wait for amazing Result
+          </p>
+          {progressLabel && (
+            <p className="text-[10.5px] text-text-secondary mt-0.5 truncate">
+              {progressLabel} · {clampedProgress}%
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Subtle Dimension Meta */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted shrink-0 px-0.5">
