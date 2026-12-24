@@ -1880,5 +1880,16 @@ export const blogPosts: BlogPost[] = [
     "toolId": "break-even-calculator",
     "image": "/blog-images/break-even-calculator.svg",
     "content": "<h2>Know Exactly How Many Sales Cover Your Costs</h2>\n<p>Model itemized fixed costs, variable unit costs, target profit goals, live cost-revenue charts, and sensitivity scenarios inside <a href=\"/break-even-calculator\">Break Even Calculator</a>.</p>"
+  },
+  {
+    "id": "ai-photo-enhancer-4x-real-esrgan-gfpgan-browser-guide",
+    "title": "AI Photo Enhancer 4X: Restore Faces & Upscale Locally with Real-ESRGAN and GFPGAN",
+    "excerpt": "Improve blurry photos, restore facial details naturally, and upscale images 4× directly inside your browser using Real-ESRGAN, GFPGAN v1.4, YuNet, and ONNX Runtime Web—exporting exact 2440 × 2578 px with zero uploads.",
+    "date": "December 23, 2026",
+    "author": "LoveYouTools Editorial",
+    "category": "Image Tools",
+    "toolId": "ai-photo-enhancer",
+    "image": "/blog-images/ai-photo-enhancer.svg",
+    "content": "<h2>Private Browser-Based Photo Restoration</h2>\n<p>The <a href=\"/ai-photo-enhancer\">AI Photo Enhancer 4X</a> runs genuine neural super-resolution and face restoration directly on your device via ONNX Runtime Web—preferring WebGPU hardware acceleration with automatic WebAssembly (WASM) fallback. Your photographs are never uploaded to external servers or processed by paid AI APIs.</p>\n<h2>Four Dedicated Enhancement Modes</h2>\n<ul><li><strong>Both – Recommended:</strong> Runs YuNet face detection once, denoises, upscales with tiled Real-ESRGAN, restores faces with GFPGAN v1.4, blends naturally with color matching and skin micro-texture preservation, then exports exactly 2440 × 2578 px.</li><li><strong>Full Photo Enhancement:</strong> Reduces compression noise, restores fine edge clarity, and balances color across landscapes, documents, and old scans.</li><li><strong>Face Enhancement:</strong> Aligns each detected face to 512 × 512 using 5-point similarity transforms so eyes, eyebrows, nose, and mouth sharpen while preserving original identity.</li><li><strong>AI 4× Upscaling:</strong> Performs seamless overlapping tiled Real-ESRGAN inference at 2× or 4× scale while staying within browser memory limits.</li></ul>\n<h2>Exact 2440 × 2578 Pixel Export</h2>\n<p>Choose between face-aware <strong>Smart Crop</strong> (keeps heads and shoulders framed cleanly), centered <strong>Fill</strong>, or proportional <strong>Fit</strong> with soft blurred, white, slate, or dark padding, then download high-quality JPG or lossless PNG directly from <a href=\"/ai-photo-enhancer\">AI Photo Enhancer</a>.</p>"
   }
 ];

@@ -53,6 +53,7 @@ const QrGenerator = lazyWithRetry(() => import('../tools/QrGenerator'));
 const BarcodeGenerator = lazyWithRetry(() => import('../tools/BarcodeGenerator'));
 const ImageCompressor = lazyWithRetry(() => import('../tools/ImageCompressor'));
 const BackgroundRemover = lazyWithRetry(() => import('../tools/BackgroundRemover'));
+const AiPhotoEnhancer = lazyWithRetry(() => import('../tools/aiPhotoEnhancer/AiPhotoEnhancer'));
 const PassportPhotoMaker = lazyWithRetry(() => import('../tools/PassportPhotoMaker'));
 const A4PhotoSheetMaker = lazyWithRetry(() => import('../tools/A4PhotoSheetMaker'));
 const IdCardPrintStudio = lazyWithRetry(() => import('../tools/IdCardPrintStudio'));
@@ -193,6 +194,7 @@ export default function ToolPage() {
     if (tool.id === 'qr-code-generator') return <QrGenerator />;
     if (tool.id === 'barcode-generator') return <BarcodeGenerator />;
     if (tool.id === 'background-remover') return <BackgroundRemover />;
+    if (tool.id === 'ai-photo-enhancer') return <AiPhotoEnhancer />;
     if (tool.id === 'passport-photo-maker') return <PassportPhotoMaker />;
     if (tool.id === 'a4-photo-sheet-maker') return <A4PhotoSheetMaker />;
     if (tool.id === 'aadhaar-card-print-layout') return <IdCardPrintStudio key="aadhaar" variant="aadhaar" />;
@@ -408,6 +410,24 @@ export default function ToolPage() {
         />
         <Suspense fallback={<ToolLoader />}>
           <PassportPhotoMaker />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (tool.id === 'ai-photo-enhancer') {
+    return (
+      <div className="w-full min-h-screen bg-white" ref={toolRef}>
+        <SEO
+          title={pageTitle}
+          description={pageDesc}
+          keywords={pageKeywords}
+          url={toolUrl}
+          type="SoftwareApplication"
+          schema={[softwareSchema, breadcrumbSchema, howToSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
+        />
+        <Suspense fallback={<ToolLoader />}>
+          <AiPhotoEnhancer />
         </Suspense>
       </div>
     );

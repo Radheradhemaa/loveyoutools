@@ -354,6 +354,31 @@ const CUSTOM_META = {
     keywords:
       'ai background remover free, remove background from image online hd, transparent png maker, photo bg remover free, remove bg instant no signup',
   },
+  'ai-photo-enhancer': {
+    title: 'AI Photo Enhancer 4X Free | Face Restore & 2440×2578 Export',
+    description:
+      'Enhance blurry photos, restore faces with GFPGAN v1.4, and upscale 4× using Real-ESRGAN ONNX locally in your browser with WebGPU/WASM. Exports exact 2440 × 2578 px privately.',
+    keywords:
+      'ai photo enhancer 4x browser, real-esrgan online free no api, gfpgan face restoration browser onnx, upscale photo 2440x2578, unblur photo locally private, webgpu photo enhancer',
+    faqs: [
+      {
+        q: 'Are my photos uploaded to any server during AI enhancement?',
+        a: 'No. YuNet face detection, Real-ESRGAN 4× super-resolution, and GFPGAN v1.4 face restoration all execute locally inside your browser using ONNX Runtime Web (WebGPU or WebAssembly).',
+      },
+      {
+        q: 'Does this AI Photo Enhancer require paid APIs or API keys?',
+        a: 'Never. It runs entirely with open-source ONNX models cached inside your browser storage—zero paid APIs, zero subscriptions, and zero watermarks.',
+      },
+      {
+        q: 'What resolution is the final exported image?',
+        a: 'The default export is locked at exactly 2440 × 2578 pixels (with optional higher scale presets up to 4880 × 5156 px) using face-aware Smart Crop, Fill, or proportional Fit padding.',
+      },
+      {
+        q: 'What if my device does not support WebGPU?',
+        a: 'The runtime detects WebGPU availability automatically and falls back seamlessly to WebAssembly (WASM) so the enhancer works across modern desktop and mobile browsers.',
+      },
+    ],
+  },
   'image-compressor': {
     title: 'Image Compressor Free | Reduce JPG PNG WebP to Exact KB',
     description:
