@@ -1,4 +1,6 @@
 {
+  "framework": "vite",
+  "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
@@ -29,13 +31,48 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|favicon/|blog-images/|images/|social-preview/|pwa-icons/|logo/|.*\\..*).*)",
+      "source": "/((?!api/|assets/|models/|ort/|tesseract/|favicon/|blog-images/|images/|social-preview/|pwa-icons/|logo/|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
     {
       "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/models/(.*)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/octet-stream"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/ort/(.*)\\.wasm",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/wasm"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/ort/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

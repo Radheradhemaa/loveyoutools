@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
 interface FocusModeContextType {
   isFocusMode: boolean;
@@ -25,4 +25,22 @@ export function useFocusMode() {
     throw new Error('useFocusMode must be used within a FocusModeProvider');
   }
   return context;
+}
+
+/**
+ * Enables the fresh full-viewport tool window only while a file is loaded/active.
+ * File selection stays inside the right-side pane with the left Image Tools sidebar visible.
+ */
+export function useToolWindowMode(active: boolean) {
+  const { setIsFocusMode } = useFocusMode();
+
+  useEffect(() => {
+    setIsFocusMode(active);
+  }, [active, setIsFocusMode]);
+
+  useEffect(() => {
+    return () => {
+      setIsFocusMode(false);
+    };
+  }, [setIsFocusMode]);
 }

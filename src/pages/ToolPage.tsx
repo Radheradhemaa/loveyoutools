@@ -53,7 +53,7 @@ const QrGenerator = lazyWithRetry(() => import('../tools/QrGenerator'));
 const BarcodeGenerator = lazyWithRetry(() => import('../tools/BarcodeGenerator'));
 const ImageCompressor = lazyWithRetry(() => import('../tools/ImageCompressor'));
 const BackgroundRemover = lazyWithRetry(() => import('../tools/BackgroundRemover'));
-const AiPhotoEnhancer = lazyWithRetry(() => import('../tools/aiPhotoEnhancer/AiPhotoEnhancer'));
+const AiPhotoEnhancer = lazyWithRetry(() => import('../tools/AiPhotoEnhancer'));
 const PassportPhotoMaker = lazyWithRetry(() => import('../tools/PassportPhotoMaker'));
 const A4PhotoSheetMaker = lazyWithRetry(() => import('../tools/A4PhotoSheetMaker'));
 const IdCardPrintStudio = lazyWithRetry(() => import('../tools/IdCardPrintStudio'));
@@ -410,24 +410,6 @@ export default function ToolPage() {
         />
         <Suspense fallback={<ToolLoader />}>
           <PassportPhotoMaker />
-        </Suspense>
-      </div>
-    );
-  }
-
-  if (tool.id === 'ai-photo-enhancer') {
-    return (
-      <div className="w-full min-h-screen bg-white" ref={toolRef}>
-        <SEO
-          title={pageTitle}
-          description={pageDesc}
-          keywords={pageKeywords}
-          url={toolUrl}
-          type="SoftwareApplication"
-          schema={[softwareSchema, breadcrumbSchema, howToSchema, ...(pageFaqSchema ? [pageFaqSchema] : [])]}
-        />
-        <Suspense fallback={<ToolLoader />}>
-          <AiPhotoEnhancer />
         </Suspense>
       </div>
     );

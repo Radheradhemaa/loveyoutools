@@ -1,0 +1,504 @@
+import * as ort from 'onnxruntime-web/webgpu';
+import type { ExecutionBackend, FaceModelId } from '../types';
+import { throwIfAborted } from '../utils/memoryManager';
+
+const CACHE_NAME = 'loveyoutools-ai-enhancer-models-v1';
+
+export interface ModelSpec {
+  id: string;
+  label: string;
+  localUrl?: string;
+  localParts?: string[];
+  remoteUrl: string;
+  approxBytes: number;
+  license: string;
+}
+
+export const ENHANCER_MODELS: Record<'esrgan' | 'yunet' | FaceModelId, ModelSpec> = {
+  esrgan: {
+    id: 'realesr-general-x4v3',
+    label: 'Real-ESRGAN x4v3 (Super-Resolution)',
+    localUrl: '/models/enhancer/realesr-general-x4v3.onnx',
+    remoteUrl: 'https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/resolve/main/realesr-general-x4v3.onnx',
+    approxBytes: 4_866_417,
+    license: 'BSD-3-Clause',
+  },
+  yunet: {
+    id: 'yunet-2023mar',
+    label: 'YuNet Face & Landmark Detector',
+    localUrl: '/models/enhancer/yunet_2023mar.onnx',
+    remoteUrl: 'https://huggingface.co/cgb/photo-restore-onnx/resolve/main/yunet_2023mar.onnx',
+    approxBytes: 232_589,
+    license: 'MIT',
+  },
+  'restoreformer-int8': {
+    id: 'restoreformer-pp-int8',
+    label: 'RestoreFormer++ INT8 (Fast Face Restore)',
+    localUrl: '/models/enhancer/restoreformer_pp_int8w.onnx',
+    remoteUrl: 'https://huggingface.co/Saimon8420/restoreformer-pp-web/resolve/main/restoreformer_pp_int8w.onnx',
+    approxBytes: 74_375_477,
+    license: 'Apache-2.0',
+  },
+  'gfpgan-fp16': {
+    id: 'gfpgan-v1.4-fp16',
+    label: 'GFPGAN v1.4 FP16 (High Quality Face Restore)',
+    localParts: [
+      '/models/enhancer/gfpgan_v1.4_fp16.onnx.part0',
+      '/models/enhancer/gfpgan_v1.4_fp16.onnx.part1',
+      '/models/enhancer/gfpgan_v1.4_fp16.onnx.part2',
+    ],
+    remoteUrl: 'https://huggingface.co/cgb/photo-restore-onnx/resolve/main/gfpgan_v1.4_fp16.onnx',
+    approxBytes: 170_298_336,
+    license: 'Apache-2.0',
+  },
+};
+
+export interface ModelLoadProgress {
+  modelId: string;
+  label: string;
+  loadedBytes: number;
+  totalBytes: number;
+  fromCache: boolean;
+}
+
+let ortInitPromise: Promise<void> | null = null;
+let ortMjsBlobUrl: string | null = null;
+let webGpuSupportedCache: boolean | null = null;
+
+// Lazily held sessions (never preload heavy face models simultaneously)
+const sessionCache = new Map<string, { session: ort.InferenceSession; backend: ExecutionBackend }>();
+
+export function configureOrtRuntime(): Promise<void> {
+  if (ortInitPromise) return ortInitPromise;
+
+  ortInitPromise = (async () => {
+    const ORT_VERSION = '1.24.3';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const wasmAbsoluteUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=${ORT_VERSION}`;
+    const mjsFallbackUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.mjs?v=${ORT_VERSION}`;
+
+    // Load the tiny 52KB MJS glue via Vite ?raw -> Blob URL so Vite dev never rejects
+    // dynamic import() of files inside /public/ort/*.mjs.
+    let mjsUrl = mjsFallbackUrl;
+    try {
+      const mod = await import('onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?raw');
+      const rawSource = typeof mod.default === 'string' ? mod.default : '';
+      if (rawSource.length > 100) {
+        const patchedSource = rawSource.replaceAll(
+          'import.meta.url',
+          JSON.stringify(mjsFallbackUrl)
+        );
+        ortMjsBlobUrl = URL.createObjectURL(
+          new Blob([patchedSource], { type: 'text/javascript' })
+        );
+        mjsUrl = ortMjsBlobUrl;
+      }
+    } catch {
+      // Fallback: fetch raw text from /public/ort and wrap as Blob URL
+      try {
+        const res = await fetch(mjsFallbackUrl, { credentials: 'same-origin', cache: 'reload' });
+        if (res.ok) {
+          const text = await res.text();
+          if (text.length > 100 && !text.trimStart().startsWith('<')) {
+            const patchedSource = text.replaceAll(
+              'import.meta.url',
+              JSON.stringify(mjsFallbackUrl)
+            );
+            ortMjsBlobUrl = URL.createObjectURL(
+              new Blob([patchedSource], { type: 'text/javascript' })
+            );
+            mjsUrl = ortMjsBlobUrl;
+          }
+        }
+      } catch {
+        // Leave fallback URL as last resort
+      }
+    }
+
+    ort.env.wasm.wasmPaths = {
+      wasm: wasmAbsoluteUrl,
+      mjs: mjsUrl,
+    };
+    // Enable threads only when cross-origin isolated; otherwise single-threaded SIMD avoids warnings/hangs
+    const canThread = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
+    ort.env.wasm.numThreads = canThread
+      ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
+      : 1;
+    ort.env.wasm.proxy = false;
+    ort.env.logLevel = 'error';
+  })();
+
+  return ortInitPromise;
+}
+
+export async function isWebGpuAvailable(): Promise<boolean> {
+  if (webGpuSupportedCache !== null) return webGpuSupportedCache;
+  try {
+    const nav = navigator as Navigator & {
+      gpu?: { requestAdapter: () => Promise<unknown | null> };
+    };
+    if (!nav?.gpu || typeof nav.gpu.requestAdapter !== 'function') {
+      webGpuSupportedCache = false;
+      return false;
+    }
+    const adapter = await nav.gpu.requestAdapter();
+    webGpuSupportedCache = Boolean(adapter);
+  } catch {
+    webGpuSupportedCache = false;
+  }
+  return webGpuSupportedCache;
+}
+
+async function readFromCache(url: string): Promise<ArrayBuffer | null> {
+  try {
+    if (typeof caches === 'undefined') return null;
+    const cache = await caches.open(CACHE_NAME);
+    const match = await cache.match(url);
+    if (!match || !match.ok) return null;
+    return await match.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+async function writeToCache(url: string, buffer: ArrayBuffer): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const cache = await caches.open(CACHE_NAME);
+    const res = new Response(buffer.slice(0), {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(buffer.byteLength),
+      },
+    });
+    await cache.put(url, res);
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+async function fetchWithProgress(
+  url: string,
+  approxBytes: number,
+  modelId: string,
+  label: string,
+  onProgress?: (p: ModelLoadProgress) => void,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} while downloading ${label}`);
+  }
+
+  const headerLen = Number(response.headers.get('content-length') || 0);
+  const totalBytes = headerLen > 0 ? headerLen : approxBytes;
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const buf = await response.arrayBuffer();
+    onProgress?.({ modelId, label, loadedBytes: buf.byteLength, totalBytes: buf.byteLength, fromCache: false });
+    return buf;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  let lastEmit = 0;
+
+  while (true) {
+    throwIfAborted(signal);
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      const now = performance.now();
+      if (now - lastEmit > 80 || loaded >= totalBytes) {
+        lastEmit = now;
+        onProgress?.({
+          modelId,
+          label,
+          loadedBytes: loaded,
+          totalBytes: Math.max(totalBytes, loaded),
+          fromCache: false,
+        });
+      }
+    }
+  }
+
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined.buffer;
+}
+
+function isHtmlFallbackBuffer(buf: ArrayBuffer): boolean {
+  const head = new TextDecoder().decode(new Uint8Array(buf.slice(0, 64))).trimStart().toLowerCase();
+  return head.startsWith('<!doctype') || head.startsWith('<html');
+}
+
+async function fetchPartsWithProgress(
+  parts: string[],
+  approxBytes: number,
+  modelId: string,
+  label: string,
+  onProgress?: (p: ModelLoadProgress) => void,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
+  const loadedPerPart = parts.map(() => 0);
+  const approxPartBytes = Math.ceil(approxBytes / parts.length);
+  let lastEmit = 0;
+
+  const emitCombined = (force = false) => {
+    const now = performance.now();
+    const totalLoaded = loadedPerPart.reduce((sum, n) => sum + n, 0);
+    if (force || now - lastEmit > 80 || totalLoaded >= approxBytes) {
+      lastEmit = now;
+      onProgress?.({
+        modelId,
+        label,
+        loadedBytes: totalLoaded,
+        totalBytes: Math.max(approxBytes, totalLoaded),
+        fromCache: false,
+      });
+    }
+  };
+
+  const buffers = await Promise.all(
+    parts.map(async (partUrl, idx) => {
+      const partBuf = await fetchWithProgress(
+        partUrl,
+        approxPartBytes,
+        modelId,
+        label,
+        (p) => {
+          loadedPerPart[idx] = p.loadedBytes;
+          emitCombined();
+        },
+        signal
+      );
+      if (partBuf.byteLength < 10_000 || isHtmlFallbackBuffer(partBuf)) {
+        throw new Error(`Bundled model part ${partUrl} is unavailable.`);
+      }
+      loadedPerPart[idx] = partBuf.byteLength;
+      emitCombined(true);
+      return partBuf;
+    })
+  );
+
+  const totalLength = buffers.reduce((sum, b) => sum + b.byteLength, 0);
+  const combined = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const buf of buffers) {
+    combined.set(new Uint8Array(buf), offset);
+    offset += buf.byteLength;
+  }
+  return combined.buffer;
+}
+
+async function fetchModelBytes(
+  spec: ModelSpec,
+  onProgress?: (p: ModelLoadProgress) => void,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
+  throwIfAborted(signal);
+
+  // 1) Check persistent browser Cache API first for instant repeat runs
+  const cachedRemote = await readFromCache(spec.remoteUrl);
+  if (cachedRemote && cachedRemote.byteLength > 10_000) {
+    onProgress?.({
+      modelId: spec.id,
+      label: spec.label,
+      loadedBytes: cachedRemote.byteLength,
+      totalBytes: cachedRemote.byteLength,
+      fromCache: true,
+    });
+    return cachedRemote;
+  }
+
+  // 2) Try bundled local asset first (instant & zero external download)
+  if (spec.localUrl) {
+    try {
+      const buf = await fetchWithProgress(
+        spec.localUrl,
+        spec.approxBytes,
+        spec.id,
+        spec.label,
+        onProgress,
+        signal
+      );
+      if (buf.byteLength > 10_000 && !isHtmlFallbackBuffer(buf)) {
+        void writeToCache(spec.remoteUrl, buf);
+        return buf;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      // Fall through to local parts / remote Hugging Face URL
+    }
+  }
+
+  // 3) Try bundled multi-part local asset (kept < 100 MB per file for Git/hosting limits)
+  if (spec.localParts && spec.localParts.length > 0) {
+    try {
+      const buf = await fetchPartsWithProgress(
+        spec.localParts,
+        spec.approxBytes,
+        spec.id,
+        spec.label,
+        onProgress,
+        signal
+      );
+      if (buf.byteLength > 10_000) {
+        void writeToCache(spec.remoteUrl, buf);
+        return buf;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      // Fall through to remote Hugging Face URL
+    }
+  }
+
+  // 4) Fallback: download from verified Hugging Face URL & store in browser Cache API
+  const buf = await fetchWithProgress(
+    spec.remoteUrl,
+    spec.approxBytes,
+    spec.id,
+    spec.label,
+    onProgress,
+    signal
+  );
+  if (buf.byteLength < 10_000) {
+    throw new Error(`Downloaded model file for ${spec.label} appears incomplete.`);
+  }
+  void writeToCache(spec.remoteUrl, buf);
+  return buf;
+}
+
+export async function loadOnnxSession(
+  key: 'esrgan' | 'yunet' | FaceModelId,
+  options: {
+    preferWebGpu?: boolean;
+    forceWasm?: boolean;
+    onProgress?: (p: ModelLoadProgress) => void;
+    signal?: AbortSignal;
+  } = {}
+): Promise<{ session: ort.InferenceSession; backend: ExecutionBackend; spec: ModelSpec }> {
+  await configureOrtRuntime();
+  const spec = ENHANCER_MODELS[key];
+  const existing = sessionCache.get(spec.id);
+  if (existing && (!options.forceWasm || existing.backend === 'wasm')) {
+    return { session: existing.session, backend: existing.backend, spec };
+  }
+  if (existing && options.forceWasm && existing.backend === 'webgpu') {
+    sessionCache.delete(spec.id);
+    try {
+      await existing.session.release();
+    } catch {
+      // Ignore release errors
+    }
+  }
+
+  const buffer = await fetchModelBytes(spec, options.onProgress, options.signal);
+  throwIfAborted(options.signal);
+
+  const tryWebGpu =
+    !options.forceWasm && (options.preferWebGpu ?? true) && (await isWebGpuAvailable());
+  const bytes = new Uint8Array(buffer);
+
+  if (tryWebGpu) {
+    try {
+      const session = await ort.InferenceSession.create(bytes, {
+        executionProviders: ['webgpu'],
+        graphOptimizationLevel: 'all',
+      });
+      sessionCache.set(spec.id, { session, backend: 'webgpu' });
+      return { session, backend: 'webgpu', spec };
+    } catch (gpuErr) {
+      console.warn(`[AI Enhancer] WebGPU init failed for ${spec.id}, falling back to WASM:`, gpuErr);
+    }
+  }
+
+  throwIfAborted(options.signal);
+
+  const createWasmSession = async () => {
+    const session = await ort.InferenceSession.create(bytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+    });
+    sessionCache.set(spec.id, { session, backend: 'wasm' });
+    return { session, backend: 'wasm' as ExecutionBackend, spec };
+  };
+
+  try {
+    return await createWasmSession();
+  } catch (wasmErr) {
+    const firstMsg = wasmErr instanceof Error ? wasmErr.message : String(wasmErr);
+    // Recover automatically if a browser had a stale cached .wasm binary
+    if (/null function|signature mismatch|magic word|instantiate/i.test(firstMsg)) {
+      try {
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const res = await fetch(
+          `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=1.24.3`,
+          { cache: 'reload', signal: options.signal }
+        );
+        if (res.ok) {
+          ort.env.wasm.wasmBinary = await res.arrayBuffer();
+          return await createWasmSession();
+        }
+      } catch (retryErr) {
+        if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
+        // Fall through to report error clearly
+      }
+    }
+    throw new Error(`Failed to initialize ${spec.label} on WebGPU/WASM: ${firstMsg}`);
+  }
+}
+
+export async function isModelCached(key: 'esrgan' | 'yunet' | FaceModelId): Promise<boolean> {
+  const spec = ENHANCER_MODELS[key];
+  if (sessionCache.has(spec.id)) return true;
+  if (spec.localUrl || (spec.localParts && spec.localParts.length > 0)) return true;
+  try {
+    if (typeof caches === 'undefined') return false;
+    const cache = await caches.open(CACHE_NAME);
+    const match = await cache.match(spec.remoteUrl);
+    return Boolean(match && match.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function releaseFaceModelSessions(keepId?: string): Promise<void> {
+  for (const id of ['restoreformer-pp-int8', 'gfpgan-v1.4-fp16']) {
+    if (id === keepId) continue;
+    const entry = sessionCache.get(id);
+    if (entry) {
+      sessionCache.delete(id);
+      try {
+        await entry.session.release();
+      } catch {
+        // Ignore release errors
+      }
+    }
+  }
+}
+
+export async function clearEnhancerModelCache(): Promise<void> {
+  for (const [, entry] of sessionCache) {
+    try {
+      await entry.session.release();
+    } catch {
+      // Ignore
+    }
+  }
+  sessionCache.clear();
+  try {
+    if (typeof caches !== 'undefined') {
+      await caches.delete(CACHE_NAME);
+    }
+  } catch {
+    // Ignore
+  }
+}
