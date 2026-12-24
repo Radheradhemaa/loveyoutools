@@ -1,5 +1,4 @@
 import type { DetectedFace, FitMode, NoiseReductionLevel, QualityMetrics } from '../types';
-import { throwIfAborted, yieldToMain } from './memoryManager';
 
 /**
  * Standard FFHQ 512×512 5-point landmark template (rightEye, leftEye, nose, rightMouth, leftMouth).
@@ -211,14 +210,13 @@ export function resizeCanvasHighQuality(
 }
 
 /**
- * Fast async edge-preserving bilateral-like denoising with a precomputed Gaussian LUT
- * and periodic main-thread yields so the browser never shows "Page Unresponsive".
+ * Fast edge-preserving bilateral-like denoising (luminance + chroma gentle filter).
+ * Preserves sharp edges, eyes, hair, and clothing boundaries.
  */
-export async function applyEdgePreservingDenoiseAsync(
+export function applyEdgePreservingDenoise(
   canvas: HTMLCanvasElement,
-  level: NoiseReductionLevel,
-  signal?: AbortSignal
-): Promise<void> {
+  level: NoiseReductionLevel
+): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const { width: w, height: h } = canvas;
@@ -230,16 +228,6 @@ export async function applyEdgePreservingDenoiseAsync(
   const blend = level === 'high' ? 0.62 : level === 'medium' ? 0.44 : 0.25;
   const inv2SigmaSq = 1 / (2 * rangeSigma * rangeSigma);
   const offsets = level === 'high' ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
-  const chunkRows = level === 'high' ? 24 : 48;
-
-  // Precompute Gaussian range-weight lookup table (replaces millions of Math.exp calls)
-  const LUT_MAX = 1024;
-  const expLut = new Float32Array(LUT_MAX + 1);
-  const lutStep = (255 * 255) / LUT_MAX;
-  for (let i = 0; i <= LUT_MAX; i++) {
-    expLut[i] = Math.exp(-(i * lutStep) * inv2SigmaSq);
-  }
-  const invLutStep = 1 / lutStep;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -259,8 +247,7 @@ export async function applyEdgePreservingDenoiseAsync(
           const dg = src[nIdx + 1] - cg;
           const db = src[nIdx + 2] - cb;
           const distSq = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-          const lutIdx = Math.min(LUT_MAX, Math.round(distSq * invLutStep));
-          const weight = expLut[lutIdx];
+          const weight = Math.exp(-distSq * inv2SigmaSq);
           wr += src[nIdx] * weight;
           wg += src[nIdx + 1] * weight;
           wb += src[nIdx + 2] * weight;
@@ -276,11 +263,6 @@ export async function applyEdgePreservingDenoiseAsync(
       out[idx + 2] = cb + (nb - cb) * blend;
       out[idx + 3] = src[idx + 3];
     }
-
-    if ((y + 1) % chunkRows === 0) {
-      throwIfAborted(signal);
-      await yieldToMain();
-    }
   }
 
   img.data.set(out);
@@ -288,18 +270,17 @@ export async function applyEdgePreservingDenoiseAsync(
 }
 
 /**
- * Async controlled sharpening + natural micro-contrast detail enhancement + gentle auto-colour balance.
- * Yields periodically across rows so high-resolution exports (2440×2578+) never freeze the UI.
+ * Controlled sharpening + natural micro-contrast detail enhancement + gentle auto-colour balance.
+ * Runs in a single pass with halo-limiting clamp so faces never look plastic or over-sharpened.
  */
-export async function applyPostEnhancementsAsync(
+export function applyPostEnhancements(
   canvas: HTMLCanvasElement,
   options: {
     sharpening: number; // 0-100
     detailEnhancement: number; // 0-100
     colorCorrection: boolean;
-  },
-  signal?: AbortSignal
-): Promise<void> {
+  }
+): void {
   const { sharpening, detailEnhancement, colorCorrection } = options;
   if (sharpening <= 0 && detailEnhancement <= 0 && !colorCorrection) return;
 
@@ -343,18 +324,24 @@ export async function applyPostEnhancementsAsync(
     const [rl, rh] = findBounds(rHist);
     const [gl, gh] = findBounds(gHist);
     const [bl, bh] = findBounds(bHist);
+    // Gentle 45% strength so colours remain authentic
     rLow = rl * 0.45;
     gLow = gl * 0.45;
     bLow = bl * 0.45;
-    rScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (rh - rl) - 1) * 0.42));
-    gScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (gh - gl) - 1) * 0.42));
-    bScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (bh - bl) - 1) * 0.42));
+    rScale = 1 + (255 / (rh - rl) - 1) * 0.42;
+    gScale = 1 + (255 / (gh - gl) - 1) * 0.42;
+    bScale = 1 + (255 / (bh - bl) - 1) * 0.42;
+    // Clamp scales to prevent extreme colour shifts on monochrome or warm portraits
+    rScale = Math.min(1.22, Math.max(0.92, rScale));
+    gScale = Math.min(1.22, Math.max(0.92, gScale));
+    bScale = Math.min(1.22, Math.max(0.92, bScale));
   }
 
   const sharpAmt = (sharpening / 100) * 0.72;
   const detailAmt = (detailEnhancement / 100) * 0.28;
 
   if (sharpAmt > 0 || detailAmt > 0) {
+    // Fast separable 3x3 Gaussian blur copy for halo-controlled unsharp mask
     const copy = new Uint8ClampedArray(src);
     const totalAmt = sharpAmt + detailAmt;
     for (let y = 1; y < h - 1; y++) {
@@ -370,9 +357,11 @@ export async function applyPostEnhancementsAsync(
           const orig = copy[i + c];
           const avg = (copy[up + c] + copy[dn + c] + copy[lt + c] + copy[rt + c]) * 0.25;
           let diff = orig - avg;
+          // Halo limiter: suppress harsh ringing around high-contrast edges
           if (Math.abs(diff) > 26) {
             diff = Math.sign(diff) * (26 + (Math.abs(diff) - 26) * 0.22);
           }
+          // Skip flat sensor noise (< 2.5)
           const gate = Math.abs(diff) < 2.2 ? 0 : 1;
           let val = orig + diff * totalAmt * gate;
           if (colorCorrection) {
@@ -383,13 +372,8 @@ export async function applyPostEnhancementsAsync(
           src[i + c] = val < 0 ? 0 : val > 255 ? 255 : val;
         }
       }
-      if (y % 128 === 0) {
-        throwIfAborted(signal);
-        await yieldToMain();
-      }
     }
   } else if (colorCorrection) {
-    const chunk = 262144 * 4;
     for (let p = 0; p < len; p += 4) {
       const r = (src[p] - rLow) * rScale;
       const g = (src[p + 1] - gLow) * gScale;
@@ -397,10 +381,6 @@ export async function applyPostEnhancementsAsync(
       src[p] = r < 0 ? 0 : r > 255 ? 255 : r;
       src[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
       src[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
-      if (p > 0 && p % chunk === 0) {
-        throwIfAborted(signal);
-        await yieldToMain();
-      }
     }
   }
 

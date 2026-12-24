@@ -9,8 +9,8 @@ import type {
 } from '../types';
 import {
   analyzeImageQuality,
-  applyEdgePreservingDenoiseAsync,
-  applyPostEnhancementsAsync,
+  applyEdgePreservingDenoise,
+  applyPostEnhancements,
   renderExactResolutionCanvas,
   resizeCanvasHighQuality,
 } from '../utils/canvasUtils';
@@ -181,7 +181,7 @@ export async function runPhotoEnhancementPipeline(
       await yieldToMain();
       // For very large photos, denoise at <=1280px before SR to stay super fast
       if (Math.max(workingCanvas.width, workingCanvas.height) <= 1280) {
-        await applyEdgePreservingDenoiseAsync(workingCanvas, settings.noiseReduction, options.signal);
+        applyEdgePreservingDenoise(workingCanvas, settings.noiseReduction);
         setStageStatus('denoising', 'done', `${settings.noiseReduction} noise reduction applied`);
       } else {
         setStageStatus('denoising', 'skipped', 'Skipped on very high-res input for speed');
@@ -345,15 +345,11 @@ export async function runPhotoEnhancementPipeline(
       settings.detailEnhancement > 0 ||
       settings.colorCorrection
     ) {
-      await applyPostEnhancementsAsync(
-        finalCanvas,
-        {
-          sharpening: settings.sharpening,
-          detailEnhancement: settings.detailEnhancement,
-          colorCorrection: settings.colorCorrection,
-        },
-        options.signal
-      );
+      applyPostEnhancements(finalCanvas, {
+        sharpening: settings.sharpening,
+        detailEnhancement: settings.detailEnhancement,
+        colorCorrection: settings.colorCorrection,
+      });
     }
 
     setStageStatus(
@@ -372,7 +368,6 @@ export async function runPhotoEnhancementPipeline(
       detail: 'Creating crisp comparison view...',
     });
 
-    await yieldToMain();
     const originalAlignedCanvas = renderExactResolutionCanvas(
       sourceCanvas,
       settings.outputWidth,

@@ -148,8 +148,6 @@ export async function restoreDetectedFaces(
         tensorData[area * 2 + i] = refData[p + 2] / 127.5 - 1;
       }
 
-      await yieldToMain();
-
       const inputTensor = new ort.Tensor('float32', tensorData, [1, 3, FACE_SIZE, FACE_SIZE]);
       let outTensor: ort.Tensor | undefined;
 
@@ -159,7 +157,6 @@ export async function restoreDetectedFaces(
         if (!outTensor) {
           throw new Error(`${spec.label} returned an empty output tensor.`);
         }
-        await yieldToMain();
 
         const outData = outTensor.data as Float32Array;
         const restoredImg = restoredCtx.createImageData(FACE_SIZE, FACE_SIZE);
@@ -178,7 +175,6 @@ export async function restoreDetectedFaces(
 
         // Preserve original person's skin tone & lighting authentically
         matchFaceColorTone(resData, refData, FACE_SIZE);
-        await yieldToMain();
 
         // Optional subtle high-frequency natural skin texture blend to prevent waxy/AI look
         if (options.preserveSkinTexture) {
@@ -198,9 +194,6 @@ export async function restoreDetectedFaces(
                 const tex = resData[p + c] + refHf * 0.22;
                 resData[p + c] = tex < 0 ? 0 : tex > 255 ? 255 : tex;
               }
-            }
-            if (y % 128 === 0) {
-              await yieldToMain();
             }
           }
         }

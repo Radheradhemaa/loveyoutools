@@ -121,14 +121,12 @@ export function configureOrtRuntime(): Promise<void> {
       wasm: wasmAbsoluteUrl,
       mjs: mjsUrl,
     };
+    // Enable threads only when cross-origin isolated; otherwise single-threaded SIMD avoids warnings/hangs
     const canThread = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
     ort.env.wasm.numThreads = canThread
       ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
       : 1;
-    // When WebGPU is unavailable, run ALL ONNX WASM inference inside a dedicated proxy
-    // Web Worker so the main UI thread never freezes ("Page Unresponsive").
-    const webGpuOk = await isWebGpuAvailable();
-    ort.env.wasm.proxy = !webGpuOk && typeof Worker !== 'undefined';
+    ort.env.wasm.proxy = false;
     ort.env.logLevel = 'error';
   })();
 
@@ -169,7 +167,7 @@ async function writeToCache(url: string, buffer: ArrayBuffer): Promise<void> {
   try {
     if (typeof caches === 'undefined') return;
     const cache = await caches.open(CACHE_NAME);
-    const res = new Response(buffer, {
+    const res = new Response(buffer.slice(0), {
       headers: {
         'Content-Type': 'application/octet-stream',
         'Content-Length': String(buffer.byteLength),
@@ -334,7 +332,7 @@ async function fetchModelBytes(
         signal
       );
       if (buf.byteLength > 10_000 && !isHtmlFallbackBuffer(buf)) {
-        await writeToCache(spec.remoteUrl, buf);
+        void writeToCache(spec.remoteUrl, buf);
         return buf;
       }
     } catch (err) {
@@ -355,7 +353,7 @@ async function fetchModelBytes(
         signal
       );
       if (buf.byteLength > 10_000) {
-        await writeToCache(spec.remoteUrl, buf);
+        void writeToCache(spec.remoteUrl, buf);
         return buf;
       }
     } catch (err) {
@@ -376,7 +374,7 @@ async function fetchModelBytes(
   if (buf.byteLength < 10_000) {
     throw new Error(`Downloaded model file for ${spec.label} appears incomplete.`);
   }
-  await writeToCache(spec.remoteUrl, buf);
+  void writeToCache(spec.remoteUrl, buf);
   return buf;
 }
 
@@ -450,8 +448,8 @@ export async function loadOnnxSession(
 
     throwIfAborted(options.signal);
 
-    const createWasmSession = async (modelBytes: Uint8Array = bytes) => {
-      const session = await ort.InferenceSession.create(modelBytes, {
+    const createWasmSession = async () => {
+      const session = await ort.InferenceSession.create(bytes, {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all',
       });
@@ -463,21 +461,6 @@ export async function loadOnnxSession(
       return await createWasmSession();
     } catch (wasmErr) {
       const firstMsg = wasmErr instanceof Error ? wasmErr.message : String(wasmErr);
-      // Recover if proxy worker fails to spawn in a restricted environment
-      if (ort.env.wasm.proxy && /worker|proxy|script source|blob|import/i.test(firstMsg)) {
-        try {
-          ort.env.wasm.proxy = false;
-          const retryBytes =
-            bytes.byteLength > 0
-              ? bytes
-              : new Uint8Array(
-                  await loadModelBytesDeduplicated(spec, options.onProgress, options.signal)
-                );
-          return await createWasmSession(retryBytes);
-        } catch (noProxyErr) {
-          if (noProxyErr instanceof DOMException && noProxyErr.name === 'AbortError') throw noProxyErr;
-        }
-      }
       // Recover automatically if a browser had a stale cached .wasm binary
       if (/null function|signature mismatch|magic word|instantiate/i.test(firstMsg)) {
         try {
@@ -512,20 +495,24 @@ export async function loadOnnxSession(
 }
 
 /**
- * Quietly caches raw model bytes (YuNet, Real-ESRGAN, and selected face model)
- * in the browser Cache API without compiling heavy ONNX graphs on upload,
- * keeping the UI 100% responsive while ensuring Enhancement starts fast.
+ * Quietly warms the runtime, lightweight detection/SR sessions (YuNet + Real-ESRGAN),
+ * and caches the selected face restoration model in the browser Cache API so clicking
+ * Enhance starts immediately without download delay.
  */
 export async function preloadEnhancerModels(faceModel: FaceModelId): Promise<void> {
   try {
     await configureOrtRuntime();
-    const keys: Array<'yunet' | 'esrgan' | FaceModelId> = ['yunet', 'esrgan', faceModel];
-    for (const key of keys) {
-      const spec = ENHANCER_MODELS[key];
-      if (!spec || sessionCache.has(spec.id)) continue;
-      const cached = await readFromCache(spec.remoteUrl);
+    // Warm lightweight local models directly into ONNX session memory (~5 MB combined)
+    await Promise.allSettled([
+      loadOnnxSession('yunet', { preferWebGpu: true }),
+      loadOnnxSession('esrgan', { preferWebGpu: true }),
+    ]);
+    // Cache selected face model bytes locally without holding both heavy GPU sessions in RAM
+    const faceSpec = ENHANCER_MODELS[faceModel];
+    if (faceSpec) {
+      const cached = await readFromCache(faceSpec.remoteUrl);
       if (!cached) {
-        await loadModelBytesDeduplicated(spec).catch(() => {});
+        await loadModelBytesDeduplicated(faceSpec).catch(() => {});
       }
     }
   } catch {
