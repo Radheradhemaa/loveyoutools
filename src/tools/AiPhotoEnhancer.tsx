@@ -13,7 +13,7 @@ import {
   createInitialProgressState,
   runPhotoEnhancementPipeline,
 } from './ai-enhancer/services/imageProcessor';
-import { clearEnhancerModelCache } from './ai-enhancer/services/modelLoader';
+import { clearEnhancerModelCache, preloadEnhancerModels } from './ai-enhancer/services/modelLoader';
 import {
   exportEnhancedImage,
   triggerDownload,
@@ -48,6 +48,16 @@ export default function AiPhotoEnhancer() {
 
   // Open full fresh window ONLY after the user selects an image (keeps file upload in right pane)
   useToolWindowMode(Boolean(sourceInfo));
+
+  // Warm bundled local AI models right after a photo is loaded (or face model changes)
+  // so clicking Enhance runs quickly with full detail
+  useEffect(() => {
+    if (!sourceInfo || progressState.isProcessing) return;
+    const timer = window.setTimeout(() => {
+      void preloadEnhancerModels(settings.faceModel);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [sourceInfo, settings.faceModel, progressState.isProcessing]);
 
   // Cleanup all canvases and object URLs on unmount
   useEffect(() => {
@@ -273,9 +283,9 @@ export default function AiPhotoEnhancer() {
           error={uploadError}
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_330px] gap-3 items-start flex-1 min-h-0">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-2.5 items-start flex-1 min-h-0">
           {/* LEFT: Pinned Live Before/After Comparison Preview + Top Zoom Bar */}
-          <div className="order-1 lg:order-1 preview-sticky-pane bg-surface border border-border rounded-xl p-2.5 sm:p-3 flex flex-col gap-2 min-h-[320px] lg:h-[calc(100dvh-5.25rem)] shadow-xs">
+          <div className="order-1 lg:order-1 preview-sticky-pane bg-surface border border-border rounded-xl p-2 sm:p-2.5 flex flex-col gap-2 min-h-[320px] lg:h-[calc(100dvh-5.25rem)] shadow-xs">
             {uploadWarning && (
               <div className="rounded-lg border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 shrink-0">
                 {uploadWarning}
@@ -297,8 +307,8 @@ export default function AiPhotoEnhancer() {
             />
           </div>
 
-          {/* RIGHT: Independently Scrollable Controls, Progress & Download Sidebar */}
-          <aside className="order-2 lg:order-2 settings-scroll-pane bg-surface border border-border rounded-xl p-3 space-y-3 shadow-xs lg:h-[calc(100dvh-5.25rem)]">
+          {/* RIGHT: Independently Scrollable Compact Controls, Progress & Download Sidebar */}
+          <aside className="order-2 lg:order-2 settings-scroll-pane bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs lg:h-[calc(100dvh-5.25rem)]">
             <ProcessingProgress
               state={progressState}
               onCancel={handleCancel}
