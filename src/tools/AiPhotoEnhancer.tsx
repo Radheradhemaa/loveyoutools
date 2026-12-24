@@ -43,21 +43,37 @@ export default function AiPhotoEnhancer() {
   const abortRef = useRef<AbortController | null>(null);
   const urlTrackerRef = useRef(new ObjectUrlTracker());
   const replaceInputRef = useRef<HTMLInputElement>(null);
+  const previewPaneRef = useRef<HTMLDivElement>(null);
+  const downloadPaneRef = useRef<HTMLDivElement>(null);
+  const preloadedFaceModelRef = useRef<string | null>(null);
 
   resultRef.current = result;
 
   // Open full fresh window ONLY after the user selects an image (keeps file upload in right pane)
   useToolWindowMode(Boolean(sourceInfo));
 
-  // Warm bundled local AI models right after a photo is loaded (or face model changes)
-  // so clicking Enhance runs quickly with full detail
+  const scrollToPreview = useCallback(() => {
+    requestAnimationFrame(() => {
+      previewPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
+  const scrollToDownload = useCallback(() => {
+    requestAnimationFrame(() => {
+      downloadPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
+  // Warm bundled local AI models once per photo/model choice while idle (never re-trigger right after a result finishes)
   useEffect(() => {
-    if (!sourceInfo || progressState.isProcessing) return;
+    if (!sourceInfo || progressState.isProcessing || result) return;
+    if (preloadedFaceModelRef.current === settings.faceModel) return;
     const timer = window.setTimeout(() => {
+      preloadedFaceModelRef.current = settings.faceModel;
       void preloadEnhancerModels(settings.faceModel);
-    }, 150);
+    }, 350);
     return () => window.clearTimeout(timer);
-  }, [sourceInfo, settings.faceModel, progressState.isProcessing]);
+  }, [sourceInfo, settings.faceModel, progressState.isProcessing, result]);
 
   // Cleanup all canvases and object URLs on unmount
   useEffect(() => {
@@ -105,11 +121,12 @@ export default function AiPhotoEnhancer() {
         setSourceInfo(decoded.info);
         if (decoded.warning) setUploadWarning(decoded.warning);
         setProgressState(createInitialProgressState());
+        scrollToPreview();
       } catch (err) {
         setUploadError(err instanceof Error ? err.message : 'Unable to load image.');
       }
     },
-    [clearResult, sourceInfo?.objectUrl]
+    [clearResult, scrollToPreview, sourceInfo?.objectUrl]
   );
 
   // Global clipboard paste support (Ctrl+V / Cmd+V)
@@ -141,6 +158,7 @@ export default function AiPhotoEnhancer() {
       urlTrackerRef.current.revoke(sourceInfo.objectUrl);
     }
     setSourceInfo(null);
+    preloadedFaceModelRef.current = null;
     setUploadError(null);
     setUploadWarning(null);
     setProgressState(createInitialProgressState());
@@ -163,6 +181,7 @@ export default function AiPhotoEnhancer() {
       stageLabel: 'Starting local AI pipeline...',
       progress: 2,
     });
+    scrollToPreview();
 
     try {
       const enhanced = await runPhotoEnhancementPipeline(srcCanvas, settings, {
@@ -182,6 +201,7 @@ export default function AiPhotoEnhancer() {
         elapsedMs: enhanced.elapsedMs,
         warnings: enhanced.warnings,
       }));
+      scrollToPreview();
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setProgressState({
@@ -204,7 +224,7 @@ export default function AiPhotoEnhancer() {
         abortRef.current = null;
       }
     }
-  }, [clearResult, settings, sourceInfo]);
+  }, [clearResult, scrollToPreview, settings, sourceInfo]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
@@ -283,9 +303,12 @@ export default function AiPhotoEnhancer() {
           error={uploadError}
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-2.5 items-start flex-1 min-h-0">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-2.5 p-2 sm:p-3 items-start flex-1 min-h-0">
           {/* LEFT: Pinned Live Before/After Comparison Preview + Top Zoom Bar */}
-          <div className="order-1 lg:order-1 preview-sticky-pane bg-surface border border-border rounded-xl p-2 sm:p-2.5 flex flex-col gap-2 min-h-[320px] lg:h-[calc(100dvh-5.25rem)] shadow-xs">
+          <div
+            ref={previewPaneRef}
+            className="order-1 lg:order-1 scroll-mt-2 preview-sticky-pane bg-surface border border-border rounded-xl p-2 sm:p-2.5 flex flex-col gap-2 min-h-[300px] lg:h-[calc(100dvh-1.5rem)] lg:top-3 shadow-xs"
+          >
             {uploadWarning && (
               <div className="rounded-lg border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 shrink-0">
                 {uploadWarning}
@@ -306,11 +329,12 @@ export default function AiPhotoEnhancer() {
               }
               onReplace={() => replaceInputRef.current?.click()}
               onRemove={handleRemove}
+              onJumpToDownload={result ? scrollToDownload : undefined}
             />
           </div>
 
-          {/* RIGHT: Independently Scrollable Compact Controls, Progress & Download Sidebar */}
-          <aside className="order-2 lg:order-2 settings-scroll-pane bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs lg:h-[calc(100dvh-5.25rem)]">
+          {/* RIGHT: Natural page scroll on mobile; independently scrollable pinned sidebar on desktop */}
+          <aside className="order-2 lg:order-2 lg:overflow-y-auto lg:overscroll-contain lg:max-h-[calc(100dvh-1.5rem)] lg:sticky lg:top-3 bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs">
             <ProcessingProgress
               state={progressState}
               onCancel={handleCancel}
@@ -318,17 +342,19 @@ export default function AiPhotoEnhancer() {
             />
 
             {result && !progressState.isProcessing && (
-              <DownloadPanel
-                result={result}
-                sourceInfo={sourceInfo}
-                isExporting={isExporting}
-                lastExportLabel={lastExport?.fileName ?? null}
-                lastExportSizeBytes={lastExport?.sizeBytes ?? null}
-                onDownloadJpg={() => void handleExport('jpg')}
-                onDownloadPng={() => void handleExport('png')}
-                onDownloadOriginal={handleDownloadOriginal}
-                onDownloadAgain={handleDownloadAgain}
-              />
+              <div ref={downloadPaneRef} className="scroll-mt-3">
+                <DownloadPanel
+                  result={result}
+                  sourceInfo={sourceInfo}
+                  isExporting={isExporting}
+                  lastExportLabel={lastExport?.fileName ?? null}
+                  lastExportSizeBytes={lastExport?.sizeBytes ?? null}
+                  onDownloadJpg={() => void handleExport('jpg')}
+                  onDownloadPng={() => void handleExport('png')}
+                  onDownloadOriginal={handleDownloadOriginal}
+                  onDownloadAgain={handleDownloadAgain}
+                />
+              </div>
             )}
 
             <EnhancementControls

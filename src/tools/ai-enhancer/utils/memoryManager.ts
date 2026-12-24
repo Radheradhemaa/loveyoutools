@@ -28,15 +28,18 @@ export function getSafeTileConfig(backend: ExecutionBackend): {
   const profile = detectDeviceProfile();
   if (backend === 'webgpu') {
     if (profile.isMobile) {
-      return { tileSize: 96, overlap: 12, maxBaseDim: 960 };
+      return { tileSize: 80, overlap: 10, maxBaseDim: 640 };
     }
     return { tileSize: 160, overlap: 16, maxBaseDim: 1408 };
   }
-  // WASM fallback: keep tiles smaller so each tile runs quickly without browser watchdog kills
+  // WASM fallback: keep tiles compact so each tile runs fast and stays well under mobile RAM limits
+  if (profile.isMobile) {
+    return { tileSize: 64, overlap: 8, maxBaseDim: 640 };
+  }
   if (profile.isLowMemory) {
     return { tileSize: 64, overlap: 8, maxBaseDim: 680 };
   }
-  return { tileSize: 96, overlap: 12, maxBaseDim: 896 };
+  return { tileSize: 80, overlap: 10, maxBaseDim: 896 };
 }
 
 export function releaseCanvas(canvas: HTMLCanvasElement | null | undefined): void {
@@ -83,9 +86,25 @@ export class ObjectUrlTracker {
   }
 }
 
+/**
+ * Yields control back to the browser event loop AND lets the compositor paint
+ * a frame so progress bars stay smooth and "Page Unresponsive" never triggers.
+ */
 export function yieldToMain(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 0);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 16);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        window.clearTimeout(timer);
+        window.setTimeout(finish, 0);
+      });
+    }
   });
 }
 

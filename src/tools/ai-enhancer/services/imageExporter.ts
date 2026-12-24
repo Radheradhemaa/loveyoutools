@@ -17,23 +17,57 @@ function buildFileName(originalName: string, suffix: string, ext: string): strin
   return `${cleanBase}_${suffix}.${ext}`;
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const parts = dataUrl.split(',');
+  const mimeMatch = parts[0]?.match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(parts[1] || '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 export function canvasToBlobAsync(
   canvas: HTMLCanvasElement,
   mimeType: 'image/jpeg' | 'image/png',
   quality: number
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error(`Browser failed to encode ${mimeType}.`));
+    const fallbackEncode = () => {
+      try {
+        const dataUrl =
+          mimeType === 'image/jpeg'
+            ? canvas.toDataURL(mimeType, quality)
+            : canvas.toDataURL(mimeType);
+        const blob = dataUrlToBlob(dataUrl);
+        if (blob.size > 0) {
+          resolve(blob);
           return;
         }
-        resolve(blob);
-      },
-      mimeType,
-      mimeType === 'image/jpeg' ? quality : undefined
-    );
+      } catch {
+        // Fall through to explicit error
+      }
+      reject(new Error(`Browser failed to encode ${mimeType}.`));
+    };
+
+    try {
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size === 0) {
+            fallbackEncode();
+            return;
+          }
+          resolve(blob);
+        },
+        mimeType,
+        mimeType === 'image/jpeg' ? quality : undefined
+      );
+    } catch {
+      fallbackEncode();
+    }
   });
 }
 

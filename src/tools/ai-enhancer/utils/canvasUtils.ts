@@ -1,4 +1,5 @@
 import type { DetectedFace, FitMode, NoiseReductionLevel, QualityMetrics } from '../types';
+import { throwIfAborted, yieldToMain } from './memoryManager';
 
 /**
  * Standard FFHQ 512×512 5-point landmark template (rightEye, leftEye, nose, rightMouth, leftMouth).
@@ -210,13 +211,14 @@ export function resizeCanvasHighQuality(
 }
 
 /**
- * Fast edge-preserving bilateral-like denoising (luminance + chroma gentle filter).
- * Preserves sharp edges, eyes, hair, and clothing boundaries.
+ * Fast async edge-preserving bilateral-like denoising with a precomputed Gaussian LUT
+ * and periodic main-thread yields so mobile and desktop never freeze.
  */
-export function applyEdgePreservingDenoise(
+export async function applyEdgePreservingDenoiseAsync(
   canvas: HTMLCanvasElement,
-  level: NoiseReductionLevel
-): void {
+  level: NoiseReductionLevel,
+  signal?: AbortSignal
+): Promise<void> {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const { width: w, height: h } = canvas;
@@ -228,6 +230,15 @@ export function applyEdgePreservingDenoise(
   const blend = level === 'high' ? 0.62 : level === 'medium' ? 0.44 : 0.25;
   const inv2SigmaSq = 1 / (2 * rangeSigma * rangeSigma);
   const offsets = level === 'high' ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
+  const chunkRows = level === 'high' ? 24 : 48;
+
+  const LUT_MAX = 1024;
+  const expLut = new Float32Array(LUT_MAX + 1);
+  const lutStep = (255 * 255) / LUT_MAX;
+  for (let i = 0; i <= LUT_MAX; i++) {
+    expLut[i] = Math.exp(-(i * lutStep) * inv2SigmaSq);
+  }
+  const invLutStep = 1 / lutStep;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -247,7 +258,8 @@ export function applyEdgePreservingDenoise(
           const dg = src[nIdx + 1] - cg;
           const db = src[nIdx + 2] - cb;
           const distSq = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-          const weight = Math.exp(-distSq * inv2SigmaSq);
+          const lutIdx = Math.min(LUT_MAX, Math.round(distSq * invLutStep));
+          const weight = expLut[lutIdx];
           wr += src[nIdx] * weight;
           wg += src[nIdx + 1] * weight;
           wb += src[nIdx + 2] * weight;
@@ -263,6 +275,11 @@ export function applyEdgePreservingDenoise(
       out[idx + 2] = cb + (nb - cb) * blend;
       out[idx + 3] = src[idx + 3];
     }
+
+    if ((y + 1) % chunkRows === 0) {
+      throwIfAborted(signal);
+      await yieldToMain();
+    }
   }
 
   img.data.set(out);
@@ -270,17 +287,18 @@ export function applyEdgePreservingDenoise(
 }
 
 /**
- * Controlled sharpening + natural micro-contrast detail enhancement + gentle auto-colour balance.
- * Runs in a single pass with halo-limiting clamp so faces never look plastic or over-sharpened.
+ * Async controlled sharpening + natural micro-contrast detail enhancement + gentle auto-colour balance.
+ * Yields periodically across rows so high-resolution exports (2440×2578+) never freeze the UI.
  */
-export function applyPostEnhancements(
+export async function applyPostEnhancementsAsync(
   canvas: HTMLCanvasElement,
   options: {
     sharpening: number; // 0-100
     detailEnhancement: number; // 0-100
     colorCorrection: boolean;
-  }
-): void {
+  },
+  signal?: AbortSignal
+): Promise<void> {
   const { sharpening, detailEnhancement, colorCorrection } = options;
   if (sharpening <= 0 && detailEnhancement <= 0 && !colorCorrection) return;
 
@@ -291,7 +309,6 @@ export function applyPostEnhancements(
   const src = img.data;
   const len = src.length;
 
-  // Optional subtle white-balance & contrast stretch (preserves natural skin tones)
   let rLow = 0, gLow = 0, bLow = 0;
   let rScale = 1, gScale = 1, bScale = 1;
   if (colorCorrection) {
@@ -324,24 +341,18 @@ export function applyPostEnhancements(
     const [rl, rh] = findBounds(rHist);
     const [gl, gh] = findBounds(gHist);
     const [bl, bh] = findBounds(bHist);
-    // Gentle 45% strength so colours remain authentic
     rLow = rl * 0.45;
     gLow = gl * 0.45;
     bLow = bl * 0.45;
-    rScale = 1 + (255 / (rh - rl) - 1) * 0.42;
-    gScale = 1 + (255 / (gh - gl) - 1) * 0.42;
-    bScale = 1 + (255 / (bh - bl) - 1) * 0.42;
-    // Clamp scales to prevent extreme colour shifts on monochrome or warm portraits
-    rScale = Math.min(1.22, Math.max(0.92, rScale));
-    gScale = Math.min(1.22, Math.max(0.92, gScale));
-    bScale = Math.min(1.22, Math.max(0.92, bScale));
+    rScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (rh - rl) - 1) * 0.42));
+    gScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (gh - gl) - 1) * 0.42));
+    bScale = Math.min(1.22, Math.max(0.92, 1 + (255 / (bh - bl) - 1) * 0.42));
   }
 
   const sharpAmt = (sharpening / 100) * 0.72;
   const detailAmt = (detailEnhancement / 100) * 0.28;
 
   if (sharpAmt > 0 || detailAmt > 0) {
-    // Fast separable 3x3 Gaussian blur copy for halo-controlled unsharp mask
     const copy = new Uint8ClampedArray(src);
     const totalAmt = sharpAmt + detailAmt;
     for (let y = 1; y < h - 1; y++) {
@@ -357,11 +368,9 @@ export function applyPostEnhancements(
           const orig = copy[i + c];
           const avg = (copy[up + c] + copy[dn + c] + copy[lt + c] + copy[rt + c]) * 0.25;
           let diff = orig - avg;
-          // Halo limiter: suppress harsh ringing around high-contrast edges
           if (Math.abs(diff) > 26) {
             diff = Math.sign(diff) * (26 + (Math.abs(diff) - 26) * 0.22);
           }
-          // Skip flat sensor noise (< 2.5)
           const gate = Math.abs(diff) < 2.2 ? 0 : 1;
           let val = orig + diff * totalAmt * gate;
           if (colorCorrection) {
@@ -372,8 +381,13 @@ export function applyPostEnhancements(
           src[i + c] = val < 0 ? 0 : val > 255 ? 255 : val;
         }
       }
+      if (y % 128 === 0) {
+        throwIfAborted(signal);
+        await yieldToMain();
+      }
     }
   } else if (colorCorrection) {
+    const chunk = 262144 * 4;
     for (let p = 0; p < len; p += 4) {
       const r = (src[p] - rLow) * rScale;
       const g = (src[p + 1] - gLow) * gScale;
@@ -381,6 +395,10 @@ export function applyPostEnhancements(
       src[p] = r < 0 ? 0 : r > 255 ? 255 : r;
       src[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
       src[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      if (p > 0 && p % chunk === 0) {
+        throwIfAborted(signal);
+        await yieldToMain();
+      }
     }
   }
 
@@ -509,22 +527,34 @@ export function renderExactResolutionCanvas(
   if (!ctx) return out;
 
   if (rect.needsPadding) {
-    // Elegant blurred background fill matching the original image palette
+    // Cross-browser blurred background fill using multi-step downscaling (no ctx.filter
+    // which can render blank/black on iOS Safari and mobile WebViews)
     ctx.save();
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(0, 0, dstW, dstH);
     const tiny = document.createElement('canvas');
-    tiny.width = 64;
-    tiny.height = 64;
+    tiny.width = 16;
+    tiny.height = 16;
     const tCtx = tiny.getContext('2d');
-    if (tCtx) {
-      tCtx.drawImage(source, 0, 0, 64, 64);
-      ctx.filter = 'blur(42px) brightness(0.96)';
-      ctx.drawImage(tiny, -60, -60, dstW + 120, dstH + 120);
-      ctx.filter = 'none';
+    const mid = document.createElement('canvas');
+    mid.width = 48;
+    mid.height = 48;
+    const mCtx = mid.getContext('2d');
+    if (tCtx && mCtx) {
+      tCtx.imageSmoothingEnabled = true;
+      tCtx.drawImage(source, 0, 0, 16, 16);
+      mCtx.imageSmoothingEnabled = true;
+      mCtx.drawImage(tiny, 0, 0, 48, 48);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(mid, -20, -20, dstW + 40, dstH + 40);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(0, 0, dstW, dstH);
     }
     tiny.width = 0;
     tiny.height = 0;
+    mid.width = 0;
+    mid.height = 0;
     ctx.restore();
   }
 
@@ -604,5 +634,43 @@ export function matchFaceColorTone(
       const v = restored[i + c] * 0.28 + transferred * 0.72;
       restored[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
     }
+  }
+}
+
+/**
+ * Samples a canvas across an 8×8 grid to detect silent mobile WebGPU / canvas backing-store
+ * blackouts (all pixels zero/near-black or transparent).
+ */
+export function isCanvasNearlyBlack(canvas: HTMLCanvasElement): boolean {
+  try {
+    if (canvas.width <= 0 || canvas.height <= 0) return true;
+    const probe = document.createElement('canvas');
+    probe.width = 16;
+    probe.height = 16;
+    const ctx = probe.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, 16, 16);
+    const data = ctx.getImageData(0, 0, 16, 16).data;
+    probe.width = 0;
+    probe.height = 0;
+
+    let maxChannel = 0;
+    let totalLum = 0;
+    let opaqueCount = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 0) opaqueCount++;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      if (r > maxChannel) maxChannel = r;
+      if (g > maxChannel) maxChannel = g;
+      if (b > maxChannel) maxChannel = b;
+      totalLum += r + g + b;
+    }
+    if (opaqueCount === 0) return true;
+    const meanLum = totalLum / (256 * 3);
+    return maxChannel <= 2 && meanLum < 0.5;
+  } catch {
+    return false;
   }
 }

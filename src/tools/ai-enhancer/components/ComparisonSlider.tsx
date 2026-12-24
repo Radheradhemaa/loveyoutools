@@ -14,6 +14,7 @@ interface ComparisonSliderProps {
   outputLabel?: string;
   onReplace?: () => void;
   onRemove?: () => void;
+  onJumpToDownload?: () => void;
 }
 
 export default function ComparisonSlider({
@@ -26,7 +27,52 @@ export default function ComparisonSlider({
   outputLabel,
   onReplace,
   onRemove,
+  onJumpToDownload,
 }: ComparisonSliderProps) {
+  const [sliderPos, setSliderPos] = useState(50);
+  const [viewMode, setViewMode] = useState<ViewMode>(enhancedUrl ? 'compare' : 'original');
+  const [zoom, setZoom] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [enhancedLoadError, setEnhancedLoadError] = useState(false);
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    mode: 'idle' | 'pending' | 'slider' | 'scroll';
+  }>({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    mode: 'idle',
+  });
+  const pendingClientXRef = useRef<number | null>(null);
+  const activeContainerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const modalStageRef = useRef<HTMLDivElement>(null);
+
+  // Switch automatically to Compare when an enhanced image arrives and reset decode error
+  useEffect(() => {
+    setEnhancedLoadError(false);
+    if (enhancedUrl) {
+      setViewMode('compare');
+      setZoom(1);
+      setSliderPos(50);
+    } else {
+      setViewMode('original');
+    }
+  }, [enhancedUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
   const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
   const ringRadius = 40;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -34,7 +80,7 @@ export default function ComparisonSlider({
 
   const renderProcessingOverlay = () => (
     <div
-      className="absolute inset-0 z-20 overflow-hidden bg-black/45 backdrop-blur-[2px] flex items-center justify-center pointer-events-none"
+      className="absolute inset-0 z-20 overflow-hidden bg-black/55 flex items-center justify-center pointer-events-none"
       aria-live="polite"
       aria-label={`Enhancing photo ${clampedProgress}%`}
     >
@@ -46,8 +92,8 @@ export default function ComparisonSlider({
         </div>
       </div>
 
-      {/* Round circular progress indicator with live percentage */}
-      <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-black/60 backdrop-blur-md shadow-2xl flex items-center justify-center">
+      {/* Round circular progress indicator with live percentage (no backdrop-blur for mobile WebView safety) */}
+      <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-black/80 shadow-2xl flex items-center justify-center">
         {/* Subtle outer spinning shimmer ring so motion stays alive at every percentage */}
         <div
           className="absolute -inset-1.5 rounded-full border-2 border-transparent border-t-[#ff7a45]/90 border-r-[#ff7a45]/40 animate-spin"
@@ -85,66 +131,107 @@ export default function ComparisonSlider({
       </div>
     </div>
   );
-  const [sliderPos, setSliderPos] = useState(50);
-  const [viewMode, setViewMode] = useState<ViewMode>(enhancedUrl ? 'compare' : 'original');
-  const [zoom, setZoom] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const draggingRef = useRef(false);
-  const stageRef = useRef<HTMLDivElement>(null);
 
-  // Switch automatically to Compare when an enhanced image arrives
-  useEffect(() => {
-    if (enhancedUrl) {
-      setViewMode('compare');
-    } else {
-      setViewMode('original');
-    }
-  }, [enhancedUrl]);
-
-  const updateSliderFromClientX = (clientX: number, el: HTMLDivElement | null) => {
+  const scheduleSliderUpdate = (clientX: number, el: HTMLDivElement | null) => {
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setSliderPos(Math.max(0, Math.min(100, pct)));
+    pendingClientXRef.current = clientX;
+    activeContainerRef.current = el;
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const target = activeContainerRef.current;
+      const cx = pendingClientXRef.current;
+      if (!target || cx === null) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((cx - rect.left) / rect.width) * 100;
+      setSliderPos(Math.max(0, Math.min(100, pct)));
+    });
   };
 
-  const renderViewportContent = (containerRef: React.RefObject<HTMLDivElement | null>, maxHeightClass: string) => {
-    const activeEnhanced = Boolean(enhancedUrl);
+  const resetDragState = () => {
+    dragStateRef.current.active = false;
+    dragStateRef.current.pointerId = null;
+    dragStateRef.current.mode = 'idle';
+  };
+
+  const renderViewportContent = (
+    containerRef: React.RefObject<HTMLDivElement | null>,
+    maxHeightClass: string,
+    isModal = false
+  ) => {
+    const activeEnhanced = Boolean(enhancedUrl) && !enhancedLoadError;
     const effectiveMode: ViewMode = activeEnhanced ? viewMode : 'original';
+    // Avoid nested scroll traps on mobile when not zoomed in
+    const scrollClass = isModal || zoom > 1 ? 'overflow-auto' : 'overflow-visible lg:overflow-auto';
 
     return (
-      <div className="w-full flex-1 min-h-0 overflow-auto bg-[#f1f5f9] dark:bg-bg-secondary/60 rounded-xl border border-border flex items-start justify-center p-2.5 sm:p-3">
+      <div className={`w-full flex-1 min-h-[220px] ${scrollClass} bg-[#f1f5f9] dark:bg-bg-secondary/60 rounded-xl border border-border flex items-start lg:items-center justify-center p-2 sm:p-3`}>
         <div
-          className="transition-transform duration-150 flex justify-center"
-          style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
+          className="transition-transform duration-150 flex justify-center max-w-full"
+          style={zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: 'top center' } : undefined}
         >
-          {effectiveMode === 'compare' && enhancedUrl ? (
+          {effectiveMode === 'compare' && enhancedUrl && !enhancedLoadError ? (
             <div
               ref={containerRef}
               onPointerDown={(e) => {
-                draggingRef.current = true;
-                (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-                updateSliderFromClientX(e.clientX, containerRef.current);
+                const el = containerRef.current;
+                if (!el) return;
+                const rect = el.getBoundingClientRect();
+                const handleX = rect.left + (sliderPos / 100) * rect.width;
+                const nearHandle = Math.abs(e.clientX - handleX) <= 28;
+                dragStateRef.current = {
+                  active: true,
+                  pointerId: e.pointerId,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  mode: nearHandle || isModal ? 'slider' : 'pending',
+                };
+                if (nearHandle || isModal) {
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture failures on older WebViews
+                  }
+                  scheduleSliderUpdate(e.clientX, el);
+                }
               }}
               onPointerMove={(e) => {
-                if (!draggingRef.current) return;
-                updateSliderFromClientX(e.clientX, containerRef.current);
+                const drag = dragStateRef.current;
+                if (!drag.active || drag.pointerId !== e.pointerId) return;
+                if (drag.mode === 'scroll') return;
+
+                if (drag.mode === 'pending') {
+                  const dx = Math.abs(e.clientX - drag.startX);
+                  const dy = Math.abs(e.clientY - drag.startY);
+                  if (dx < 6 && dy < 6) return;
+                  if (dx > dy) {
+                    drag.mode = 'slider';
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore
+                    }
+                  } else {
+                    drag.mode = 'scroll';
+                    return;
+                  }
+                }
+
+                scheduleSliderUpdate(e.clientX, containerRef.current);
               }}
-              onPointerUp={() => {
-                draggingRef.current = false;
-              }}
-              onPointerCancel={() => {
-                draggingRef.current = false;
-              }}
-              className={`relative select-none touch-none rounded-lg overflow-hidden shadow-lg bg-white cursor-ew-resize inline-block ${maxHeightClass}`}
+              onPointerUp={resetDragState}
+              onPointerCancel={resetDragState}
+              className={`relative select-none ${isModal ? 'touch-none' : 'touch-pan-y'} rounded-lg overflow-hidden shadow-lg bg-white cursor-ew-resize inline-block min-w-[140px] min-h-[120px] max-w-full ${maxHeightClass}`}
             >
               {/* Right layer: Enhanced (defines layout size) */}
               <img
                 src={enhancedUrl}
                 alt="Enhanced photo"
                 draggable={false}
-                className={`block w-auto h-auto max-w-full object-contain pointer-events-none ${maxHeightClass}`}
+                decoding="async"
+                onError={() => setEnhancedLoadError(true)}
+                className={`block w-auto h-auto min-w-[140px] min-h-[120px] max-w-full object-contain pointer-events-none ${maxHeightClass}`}
               />
 
               {/* Left layer: Original clipped cleanly from left to sliderPos */}
@@ -156,6 +243,7 @@ export default function ComparisonSlider({
                   src={originalUrl}
                   alt="Original photo"
                   draggable={false}
+                  decoding="async"
                   className="block w-full h-full object-contain pointer-events-none"
                 />
               </div>
@@ -181,15 +269,20 @@ export default function ComparisonSlider({
               {isProcessing && renderProcessingOverlay()}
             </div>
           ) : (
-            <div className="relative rounded-lg overflow-hidden shadow-md bg-white inline-block">
+            <div className="relative rounded-lg overflow-hidden shadow-md bg-white inline-block min-w-[140px] min-h-[120px] max-w-full">
               <img
-                src={effectiveMode === 'enhanced' && enhancedUrl ? enhancedUrl : originalUrl}
-                alt={effectiveMode === 'enhanced' ? 'Enhanced photo' : 'Original photo'}
+                src={effectiveMode === 'enhanced' && enhancedUrl && !enhancedLoadError ? enhancedUrl : originalUrl}
+                alt={effectiveMode === 'enhanced' && !enhancedLoadError ? 'Enhanced photo' : 'Original photo'}
                 draggable={false}
-                className={`block w-auto h-auto max-w-full object-contain ${maxHeightClass}`}
+                onError={() => {
+                  if (effectiveMode === 'enhanced' && enhancedUrl) {
+                    setEnhancedLoadError(true);
+                  }
+                }}
+                className={`block w-auto h-auto min-w-[140px] min-h-[120px] max-w-full object-contain ${maxHeightClass}`}
               />
               <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold">
-                {effectiveMode === 'enhanced' ? 'Enhanced' : 'Original'}
+                {effectiveMode === 'enhanced' && !enhancedLoadError ? 'Enhanced' : 'Original'}
               </span>
               {isProcessing && renderProcessingOverlay()}
             </div>
@@ -205,8 +298,9 @@ export default function ComparisonSlider({
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1 bg-bg-secondary p-0.5 rounded-lg border border-border">
           {(['compare', 'original', 'enhanced'] as const).map((mode) => {
-            const disabled = mode !== 'original' && !enhancedUrl;
-            const active = (enhancedUrl ? viewMode : 'original') === mode;
+            const hasValidEnhanced = Boolean(enhancedUrl) && !enhancedLoadError;
+            const disabled = mode !== 'original' && !hasValidEnhanced;
+            const active = (hasValidEnhanced ? viewMode : 'original') === mode;
             return (
               <button
                 key={mode}
@@ -260,7 +354,42 @@ export default function ComparisonSlider({
       <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
 
       {/* Main Comparison Stage */}
-      {renderViewportContent(stageRef, 'max-h-[62vh]')}
+      {renderViewportContent(stageRef, 'max-h-[60vh] lg:max-h-[68vh]')}
+
+      {enhancedUrl && !isProcessing && !enhancedLoadError && (
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-2.5 py-1.5 text-[11px]">
+          <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+            Result ready — drag slider horizontally to compare
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(true)}
+              className="px-2 py-0.5 rounded-md bg-surface border border-border text-text-primary font-semibold hover:bg-bg-secondary cursor-pointer"
+            >
+              Full View
+            </button>
+            {onJumpToDownload && (
+              <button
+                type="button"
+                onClick={onJumpToDownload}
+                className="lg:hidden px-2 py-0.5 rounded-md bg-accent text-white font-semibold hover:bg-accent-hover cursor-pointer"
+              >
+                Download
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {enhancedLoadError && (
+        <div
+          className="shrink-0 rounded-lg border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200"
+          role="alert"
+        >
+          Enhanced preview could not be decoded on this device. Showing your original photo — you can still use Download below.
+        </div>
+      )}
 
       {/* Processing Message Directly Below Preview Area */}
       {isProcessing && (
@@ -326,7 +455,7 @@ export default function ComparisonSlider({
           <div className="shrink-0 max-w-sm mx-auto w-full">
             <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
           </div>
-          {renderViewportContent(stageRef, 'max-h-[78vh]')}
+          {renderViewportContent(modalStageRef, 'max-h-[78vh]', true)}
         </div>
       )}
     </div>

@@ -1,8 +1,14 @@
 import * as ort from 'onnxruntime-web/webgpu';
 import type { ExecutionBackend, UpscaleFactor } from '../types';
 import { loadOnnxSession, type ModelLoadProgress } from './modelLoader';
-import { resizeCanvasHighQuality } from '../utils/canvasUtils';
-import { getSafeTileConfig, releaseCanvas, throwIfAborted, yieldToMain } from '../utils/memoryManager';
+import { isCanvasNearlyBlack, resizeCanvasHighQuality } from '../utils/canvasUtils';
+import {
+  detectDeviceProfile,
+  getSafeTileConfig,
+  releaseCanvas,
+  throwIfAborted,
+  yieldToMain,
+} from '../utils/memoryManager';
 
 const SR_SCALE = 4;
 
@@ -21,6 +27,10 @@ export async function runRealEsrganUpscale(
   source: HTMLCanvasElement,
   options: UpscaleOptions
 ): Promise<{ canvas: HTMLCanvasElement; backend: ExecutionBackend; modelLabel: string }> {
+  const isMobile = detectDeviceProfile().isMobile;
+  if (isMobile) {
+    return await runRealEsrganUpscaleInternal(source, options, true);
+  }
   try {
     return await runRealEsrganUpscaleInternal(source, options, false);
   } catch (err) {
@@ -28,6 +38,45 @@ export async function runRealEsrganUpscale(
     console.warn('[AI Enhancer] Real-ESRGAN WebGPU run failed, retrying on WASM:', err);
     return await runRealEsrganUpscaleInternal(source, options, true);
   }
+}
+
+function isTileTensorInvalid(
+  outData: Float32Array,
+  tileInput: Float32Array,
+  oArea: number,
+  tArea: number
+): boolean {
+  const step = Math.max(1, Math.floor(oArea / 96));
+  let nonFinite = 0;
+  let outMax = 0;
+  let sampleCount = 0;
+  for (let i = 0; i < oArea; i += step) {
+    const r = outData[i];
+    const g = outData[oArea + i];
+    const b = outData[oArea * 2 + i];
+    sampleCount++;
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+      nonFinite++;
+      continue;
+    }
+    if (r > outMax) outMax = r;
+    if (g > outMax) outMax = g;
+    if (b > outMax) outMax = b;
+  }
+  if (nonFinite > Math.max(2, sampleCount * 0.1)) return true;
+
+  if (outMax < 0.005) {
+    // Confirm input tile wasn't genuinely pitch black
+    const inStep = Math.max(1, Math.floor(tArea / 64));
+    let inMax = 0;
+    for (let i = 0; i < tArea; i += inStep) {
+      if (tileInput[i] > inMax) inMax = tileInput[i];
+      if (tileInput[tArea + i] > inMax) inMax = tileInput[tArea + i];
+      if (tileInput[tArea * 2 + i] > inMax) inMax = tileInput[tArea * 2 + i];
+    }
+    if (inMax > 0.05) return true;
+  }
+  return false;
 }
 
 async function runRealEsrganUpscaleInternal(
@@ -150,42 +199,52 @@ async function runRealEsrganUpscaleInternal(
         const oTileW = effectiveTileW * SR_SCALE;
         const oTileH = effectiveTileH * SR_SCALE;
         const oArea = oTileW * oTileH;
+
+        if (isTileTensorInvalid(outData, tileInput, oArea, tArea)) {
+          throw new Error(`Invalid/black ${backend.toUpperCase()} output tensor on tile ${completedTiles + 1}.`);
+        }
+
         const dstBaseX = tx * SR_SCALE;
         const dstBaseY = ty * SR_SCALE;
 
-        for (let oy = 0; oy < oTileH; oy++) {
-          let wy = 1;
-          if (featherOut > 0) {
-            if (hasTop && oy < featherOut) {
-              wy = Math.min(wy, 0.5 - 0.5 * Math.cos((Math.PI * (oy + 0.5)) / featherOut));
-            }
-            if (hasBottom && oy >= oTileH - featherOut) {
-              const dist = oTileH - 1 - oy;
-              wy = Math.min(wy, 0.5 - 0.5 * Math.cos((Math.PI * (dist + 0.5)) / featherOut));
-            }
+        // Precompute 1D cosine feather weights once per tile (avoids Math.cos per pixel)
+        const wyTable = new Float32Array(oTileH);
+        wyTable.fill(1);
+        const wxTable = new Float32Array(oTileW);
+        wxTable.fill(1);
+        if (featherOut > 0) {
+          for (let oy = 0; oy < featherOut && oy < oTileH; oy++) {
+            const wEdge = 0.5 - 0.5 * Math.cos((Math.PI * (oy + 0.5)) / featherOut);
+            if (hasTop) wyTable[oy] = Math.min(wyTable[oy], wEdge);
+            if (hasBottom) wyTable[oTileH - 1 - oy] = Math.min(wyTable[oTileH - 1 - oy], wEdge);
           }
+          for (let ox = 0; ox < featherOut && ox < oTileW; ox++) {
+            const wEdge = 0.5 - 0.5 * Math.cos((Math.PI * (ox + 0.5)) / featherOut);
+            if (hasLeft) wxTable[ox] = Math.min(wxTable[ox], wEdge);
+            if (hasRight) wxTable[oTileW - 1 - ox] = Math.min(wxTable[oTileW - 1 - ox], wEdge);
+          }
+        }
+
+        for (let oy = 0; oy < oTileH; oy++) {
+          const wy = wyTable[oy];
           const gRow = (dstBaseY + oy) * outW;
           const tRow = oy * oTileW;
 
           for (let ox = 0; ox < oTileW; ox++) {
-            let w = wy;
-            if (featherOut > 0) {
-              if (hasLeft && ox < featherOut) {
-                const wx = 0.5 - 0.5 * Math.cos((Math.PI * (ox + 0.5)) / featherOut);
-                w *= wx;
-              }
-              if (hasRight && ox >= oTileW - featherOut) {
-                const dist = oTileW - 1 - ox;
-                const wx = 0.5 - 0.5 * Math.cos((Math.PI * (dist + 0.5)) / featherOut);
-                w *= wx;
-              }
-            }
+            const w = wy * wxTable[ox];
             const tIdx = tRow + ox;
             const gIdx = gRow + dstBaseX + ox;
-            accumR[gIdx] += Math.min(1, Math.max(0, outData[tIdx])) * w;
-            accumG[gIdx] += Math.min(1, Math.max(0, outData[oArea + tIdx])) * w;
-            accumB[gIdx] += Math.min(1, Math.max(0, outData[oArea * 2 + tIdx])) * w;
+            const rv = outData[tIdx];
+            const gv = outData[oArea + tIdx];
+            const bv = outData[oArea * 2 + tIdx];
+            accumR[gIdx] += (rv < 0 ? 0 : rv > 1 ? 1 : Number.isFinite(rv) ? rv : 0) * w;
+            accumG[gIdx] += (gv < 0 ? 0 : gv > 1 ? 1 : Number.isFinite(gv) ? gv : 0) * w;
+            accumB[gIdx] += (bv < 0 ? 0 : bv > 1 ? 1 : Number.isFinite(bv) ? bv : 0) * w;
             accumW[gIdx] += w;
+          }
+          if ((oy + 1) % 128 === 0 && oy + 1 < oTileH) {
+            throwIfAborted(options.signal);
+            await yieldToMain();
           }
         }
       } finally {
@@ -211,15 +270,28 @@ async function runRealEsrganUpscaleInternal(
   const outImg = outCtx.createImageData(outW, outH);
   const dst = outImg.data;
   const totalPx = outW * outH;
+  const normChunk = 262144;
   for (let i = 0; i < totalPx; i++) {
     const w = accumW[i] > 1e-6 ? 1 / accumW[i] : 1;
     const p = i * 4;
-    dst[p] = Math.min(255, Math.max(0, Math.round(accumR[i] * w * 255)));
-    dst[p + 1] = Math.min(255, Math.max(0, Math.round(accumG[i] * w * 255)));
-    dst[p + 2] = Math.min(255, Math.max(0, Math.round(accumB[i] * w * 255)));
+    const rv = accumR[i] * w * 255;
+    const gv = accumG[i] * w * 255;
+    const bv = accumB[i] * w * 255;
+    dst[p] = rv < 0 ? 0 : rv > 255 ? 255 : Math.round(rv);
+    dst[p + 1] = gv < 0 ? 0 : gv > 255 ? 255 : Math.round(gv);
+    dst[p + 2] = bv < 0 ? 0 : bv > 255 ? 255 : Math.round(bv);
     dst[p + 3] = 255;
+    if (i > 0 && i % normChunk === 0) {
+      throwIfAborted(options.signal);
+      await yieldToMain();
+    }
   }
   outCtx.putImageData(outImg, 0, 0);
+
+  if (isCanvasNearlyBlack(outCanvas) && !isCanvasNearlyBlack(source)) {
+    releaseCanvas(outCanvas);
+    throw new Error(`Real-ESRGAN produced a blank/black canvas on ${backend.toUpperCase()}.`);
+  }
 
   if (options.upscaleFactor === 2) {
     const twoX = resizeCanvasHighQuality(outCanvas, inW * 2, inH * 2);

@@ -9,8 +9,9 @@ import type {
 } from '../types';
 import {
   analyzeImageQuality,
-  applyEdgePreservingDenoise,
-  applyPostEnhancements,
+  applyEdgePreservingDenoiseAsync,
+  applyPostEnhancementsAsync,
+  isCanvasNearlyBlack,
   renderExactResolutionCanvas,
   resizeCanvasHighQuality,
 } from '../utils/canvasUtils';
@@ -181,7 +182,7 @@ export async function runPhotoEnhancementPipeline(
       await yieldToMain();
       // For very large photos, denoise at <=1280px before SR to stay super fast
       if (Math.max(workingCanvas.width, workingCanvas.height) <= 1280) {
-        applyEdgePreservingDenoise(workingCanvas, settings.noiseReduction);
+        await applyEdgePreservingDenoiseAsync(workingCanvas, settings.noiseReduction, options.signal);
         setStageStatus('denoising', 'done', `${settings.noiseReduction} noise reduction applied`);
       } else {
         setStageStatus('denoising', 'skipped', 'Skipped on very high-res input for speed');
@@ -345,11 +346,20 @@ export async function runPhotoEnhancementPipeline(
       settings.detailEnhancement > 0 ||
       settings.colorCorrection
     ) {
-      applyPostEnhancements(finalCanvas, {
-        sharpening: settings.sharpening,
-        detailEnhancement: settings.detailEnhancement,
-        colorCorrection: settings.colorCorrection,
-      });
+      await applyPostEnhancementsAsync(
+        finalCanvas,
+        {
+          sharpening: settings.sharpening,
+          detailEnhancement: settings.detailEnhancement,
+          colorCorrection: settings.colorCorrection,
+        },
+        options.signal
+      );
+    }
+
+    if (isCanvasNearlyBlack(finalCanvas) && !isCanvasNearlyBlack(sourceCanvas)) {
+      releaseCanvas(finalCanvas);
+      throw new Error('Output frame rendered blank on this device. Please try again with a smaller photo or 2× upscale.');
     }
 
     setStageStatus(
@@ -368,28 +378,31 @@ export async function runPhotoEnhancementPipeline(
       detail: 'Creating crisp comparison view...',
     });
 
-    const originalAlignedCanvas = renderExactResolutionCanvas(
+    await yieldToMain();
+    const previewMaxW = 1100;
+    const previewScale = Math.min(1, previewMaxW / finalCanvas.width);
+    const prevW = Math.max(1, Math.round(finalCanvas.width * previewScale));
+    const prevH = Math.max(1, Math.round(finalCanvas.height * previewScale));
+
+    const enhPreviewCanvas = resizeCanvasHighQuality(finalCanvas, prevW, prevH);
+    const enhBlob = await canvasToBlobAsync(
+      isCanvasNearlyBlack(enhPreviewCanvas) && !isCanvasNearlyBlack(sourceCanvas)
+        ? finalCanvas
+        : enhPreviewCanvas,
+      'image/jpeg',
+      0.92
+    );
+    releaseCanvas(enhPreviewCanvas);
+
+    await yieldToMain();
+    const origPreviewCanvas = renderExactResolutionCanvas(
       sourceCanvas,
-      settings.outputWidth,
-      settings.outputHeight,
+      prevW,
+      prevH,
       settings.fitMode,
       faces
     );
-
-    const previewMaxW = 1100;
-    const previewScale = Math.min(1, previewMaxW / finalCanvas.width);
-    const prevW = Math.round(finalCanvas.width * previewScale);
-    const prevH = Math.round(finalCanvas.height * previewScale);
-
-    const enhPreviewCanvas = resizeCanvasHighQuality(finalCanvas, prevW, prevH);
-    const origPreviewCanvas = resizeCanvasHighQuality(originalAlignedCanvas, prevW, prevH);
-    releaseCanvas(originalAlignedCanvas);
-
-    const [enhBlob, origBlob] = await Promise.all([
-      canvasToBlobAsync(enhPreviewCanvas, 'image/jpeg', 0.92),
-      canvasToBlobAsync(origPreviewCanvas, 'image/jpeg', 0.92),
-    ]);
-    releaseCanvas(enhPreviewCanvas);
+    const origBlob = await canvasToBlobAsync(origPreviewCanvas, 'image/jpeg', 0.92);
     releaseCanvas(origPreviewCanvas);
 
     const enhancedPreviewUrl = URL.createObjectURL(enhBlob);

@@ -1,4 +1,5 @@
 import type { SourceImageInfo } from '../types';
+import { detectDeviceProfile } from './memoryManager';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -10,8 +11,9 @@ const ALLOWED_MIME_TYPES = new Set([
 const ALLOWED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 
 export const MAX_FILE_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
-export const MAX_SAFE_DIMENSION = 8192;
-export const WARN_LARGE_PIXELS = 16_000_000; // >16 MP
+export const MAX_SAFE_DIMENSION = 4096;
+export const MAX_MOBILE_DIMENSION = 2048;
+export const WARN_LARGE_PIXELS = 12_000_000; // >12 MP
 
 export interface ImageValidationResult {
   valid: boolean;
@@ -67,60 +69,66 @@ export async function decodeImageFile(file: File): Promise<{
   const objectUrl = URL.createObjectURL(file);
   const canvas = document.createElement('canvas');
 
-  try {
-    if (typeof createImageBitmap === 'function') {
-      const bitmap = await createImageBitmap(file, {
-        imageOrientation: 'from-image',
-      });
-      width = bitmap.width;
-      height = bitmap.height;
+  const safeMaxDim = detectDeviceProfile().isMobile ? MAX_MOBILE_DIMENSION : MAX_SAFE_DIMENSION;
 
-      if (width <= 0 || height <= 0) {
-        bitmap.close();
-        throw new Error('Corrupted image: invalid dimensions.');
-      }
-
-      if (width > MAX_SAFE_DIMENSION || height > MAX_SAFE_DIMENSION) {
-        const scale = MAX_SAFE_DIMENSION / Math.max(width, height);
-        const tw = Math.max(1, Math.round(width * scale));
-        const th = Math.max(1, Math.round(height * scale));
-        canvas.width = tw;
-        canvas.height = th;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          bitmap.close();
-          throw new Error('Could not initialize 2D canvas context.');
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(bitmap, 0, 0, tw, th);
-        bitmap.close();
-        warning = `Very large image (${width}×${height}) was pre-scaled to ${tw}×${th} to prevent browser memory issues.`;
-        width = tw;
-        height = th;
-      } else {
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          bitmap.close();
-          throw new Error('Could not initialize 2D canvas context.');
-        }
-        ctx.drawImage(bitmap, 0, 0);
-        bitmap.close();
-      }
-    } else {
-      const img = await loadHtmlImage(objectUrl);
-      width = img.naturalWidth;
-      height = img.naturalHeight;
-      if (width <= 0 || height <= 0) {
-        throw new Error('Corrupted image: invalid dimensions.');
-      }
-      canvas.width = width;
-      canvas.height = height;
+  const drawSourceToCanvas = (
+    drawable: CanvasImageSource,
+    srcW: number,
+    srcH: number
+  ) => {
+    if (srcW <= 0 || srcH <= 0) {
+      throw new Error('Corrupted image: invalid dimensions.');
+    }
+    if (srcW > safeMaxDim || srcH > safeMaxDim) {
+      const scale = safeMaxDim / Math.max(srcW, srcH);
+      const tw = Math.max(1, Math.round(srcW * scale));
+      const th = Math.max(1, Math.round(srcH * scale));
+      canvas.width = tw;
+      canvas.height = th;
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not initialize 2D canvas context.');
-      ctx.drawImage(img, 0, 0);
+      if (!ctx) {
+        throw new Error('Could not initialize 2D canvas context.');
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(drawable, 0, 0, tw, th);
+      warning = `Large image (${srcW}×${srcH}) was optimized to ${tw}×${th} for reliable browser memory.`;
+      width = tw;
+      height = th;
+    } else {
+      canvas.width = srcW;
+      canvas.height = srcH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Could not initialize 2D canvas context.');
+      }
+      ctx.drawImage(drawable, 0, 0);
+      width = srcW;
+      height = srcH;
+    }
+  };
+
+  try {
+    let decodedWithBitmap = false;
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(file, {
+          imageOrientation: 'from-image',
+        });
+        try {
+          drawSourceToCanvas(bitmap, bitmap.width, bitmap.height);
+          decodedWithBitmap = true;
+        } finally {
+          bitmap.close();
+        }
+      } catch {
+        // Fallback to HTMLImageElement for older mobile WebViews / iOS edge cases
+        decodedWithBitmap = false;
+      }
+    }
+    if (!decodedWithBitmap) {
+      const img = await loadHtmlImage(objectUrl);
+      drawSourceToCanvas(img, img.naturalWidth, img.naturalHeight);
     }
   } catch (err) {
     URL.revokeObjectURL(objectUrl);

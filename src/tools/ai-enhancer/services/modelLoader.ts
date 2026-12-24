@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web/webgpu';
 import type { ExecutionBackend, FaceModelId } from '../types';
-import { throwIfAborted } from '../utils/memoryManager';
+import { detectDeviceProfile, throwIfAborted } from '../utils/memoryManager';
 
 const CACHE_NAME = 'loveyoutools-ai-enhancer-models-v1';
 
@@ -69,6 +69,17 @@ let webGpuSupportedCache: boolean | null = null;
 const sessionCache = new Map<string, { session: ort.InferenceSession; backend: ExecutionBackend }>();
 const inFlightModelBytes = new Map<string, Promise<ArrayBuffer>>();
 const inFlightSessions = new Map<string, Promise<{ session: ort.InferenceSession; backend: ExecutionBackend; spec: ModelSpec }>>();
+// Strictly serialize all InferenceSession.create calls so ORT never hits "multiple calls to 'initWasm()'"
+let sessionCreateQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueSessionCreate<T>(task: () => Promise<T>): Promise<T> {
+  const run = sessionCreateQueue.then(task, task);
+  sessionCreateQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 export function configureOrtRuntime(): Promise<void> {
   if (ortInitPromise) return ortInitPromise;
@@ -121,12 +132,15 @@ export function configureOrtRuntime(): Promise<void> {
       wasm: wasmAbsoluteUrl,
       mjs: mjsUrl,
     };
-    // Enable threads only when cross-origin isolated; otherwise single-threaded SIMD avoids warnings/hangs
     const canThread = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
     ort.env.wasm.numThreads = canThread
       ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
       : 1;
-    ort.env.wasm.proxy = false;
+    // Mobile WebGPU drivers (Adreno/Mali/Safari) frequently output blank/NaN black frames;
+    // use reliable WASM in a background proxy worker on mobile devices.
+    const isMobile = detectDeviceProfile().isMobile;
+    const webGpuOk = !isMobile && (await isWebGpuAvailable());
+    ort.env.wasm.proxy = !webGpuOk && typeof Worker !== 'undefined';
     ort.env.logLevel = 'error';
   })();
 
@@ -167,7 +181,7 @@ async function writeToCache(url: string, buffer: ArrayBuffer): Promise<void> {
   try {
     if (typeof caches === 'undefined') return;
     const cache = await caches.open(CACHE_NAME);
-    const res = new Response(buffer.slice(0), {
+    const res = new Response(buffer, {
       headers: {
         'Content-Type': 'application/octet-stream',
         'Content-Length': String(buffer.byteLength),
@@ -332,7 +346,7 @@ async function fetchModelBytes(
         signal
       );
       if (buf.byteLength > 10_000 && !isHtmlFallbackBuffer(buf)) {
-        void writeToCache(spec.remoteUrl, buf);
+        await writeToCache(spec.remoteUrl, buf);
         return buf;
       }
     } catch (err) {
@@ -353,7 +367,7 @@ async function fetchModelBytes(
         signal
       );
       if (buf.byteLength > 10_000) {
-        void writeToCache(spec.remoteUrl, buf);
+        await writeToCache(spec.remoteUrl, buf);
         return buf;
       }
     } catch (err) {
@@ -374,7 +388,7 @@ async function fetchModelBytes(
   if (buf.byteLength < 10_000) {
     throw new Error(`Downloaded model file for ${spec.label} appears incomplete.`);
   }
-  void writeToCache(spec.remoteUrl, buf);
+  await writeToCache(spec.remoteUrl, buf);
   return buf;
 }
 
@@ -429,57 +443,107 @@ export async function loadOnnxSession(
     const buffer = await loadModelBytesDeduplicated(spec, options.onProgress, options.signal);
     throwIfAborted(options.signal);
 
-    const tryWebGpu =
-      !options.forceWasm && (options.preferWebGpu ?? true) && (await isWebGpuAvailable());
-    const bytes = new Uint8Array(buffer);
+    return enqueueSessionCreate(async () => {
+      throwIfAborted(options.signal);
 
-    if (tryWebGpu) {
-      try {
-        const session = await ort.InferenceSession.create(bytes, {
-          executionProviders: ['webgpu'],
-          graphOptimizationLevel: 'all',
-        });
-        sessionCache.set(spec.id, { session, backend: 'webgpu' });
-        return { session, backend: 'webgpu' as ExecutionBackend, spec };
-      } catch (gpuErr) {
-        console.warn(`[AI Enhancer] WebGPU init failed for ${spec.id}, falling back to WASM:`, gpuErr);
+      // Re-check cache in case a queued call already created this exact session
+      const cachedNow = sessionCache.get(spec.id);
+      if (cachedNow && (!options.forceWasm || cachedNow.backend === 'wasm')) {
+        return { session: cachedNow.session, backend: cachedNow.backend, spec };
       }
-    }
 
-    throwIfAborted(options.signal);
+      const tryWebGpu =
+        !options.forceWasm &&
+        !detectDeviceProfile().isMobile &&
+        !ort.env.wasm.proxy &&
+        (options.preferWebGpu ?? true) &&
+        (await isWebGpuAvailable());
+      const bytes = new Uint8Array(buffer);
 
-    const createWasmSession = async () => {
-      const session = await ort.InferenceSession.create(bytes, {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all',
-      });
-      sessionCache.set(spec.id, { session, backend: 'wasm' });
-      return { session, backend: 'wasm' as ExecutionBackend, spec };
-    };
-
-    try {
-      return await createWasmSession();
-    } catch (wasmErr) {
-      const firstMsg = wasmErr instanceof Error ? wasmErr.message : String(wasmErr);
-      // Recover automatically if a browser had a stale cached .wasm binary
-      if (/null function|signature mismatch|magic word|instantiate/i.test(firstMsg)) {
+      if (tryWebGpu) {
         try {
-          const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          const res = await fetch(
-            `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=1.24.3`,
-            { cache: 'reload', signal: options.signal }
-          );
-          if (res.ok) {
-            ort.env.wasm.wasmBinary = await res.arrayBuffer();
-            return await createWasmSession();
-          }
-        } catch (retryErr) {
-          if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
-          // Fall through to report error clearly
+          const session = await ort.InferenceSession.create(bytes, {
+            executionProviders: ['webgpu'],
+            graphOptimizationLevel: 'all',
+            logSeverityLevel: 3, // Error+ only (suppresses harmless VerifyEachNodeIsAssignedToAnEp warnings)
+          });
+          sessionCache.set(spec.id, { session, backend: 'webgpu' });
+          return { session, backend: 'webgpu' as ExecutionBackend, spec };
+        } catch (gpuErr) {
+          console.warn(`[AI Enhancer] WebGPU init failed for ${spec.id}, falling back to WASM:`, gpuErr);
         }
       }
-      throw new Error(`Failed to initialize ${spec.label} on WebGPU/WASM: ${firstMsg}`);
-    }
+
+      throwIfAborted(options.signal);
+
+      const createWasmSession = async (modelBytes: Uint8Array = bytes) => {
+        const session = await ort.InferenceSession.create(modelBytes, {
+          executionProviders: ['wasm'],
+          graphOptimizationLevel: 'all',
+          logSeverityLevel: 3,
+        });
+        sessionCache.set(spec.id, { session, backend: 'wasm' });
+        return { session, backend: 'wasm' as ExecutionBackend, spec };
+      };
+
+      const getRetryBytes = async (): Promise<Uint8Array> =>
+        bytes.byteLength > 0
+          ? bytes
+          : new Uint8Array(
+              await loadModelBytesDeduplicated(spec, options.onProgress, options.signal)
+            );
+
+      try {
+        return await createWasmSession();
+      } catch (wasmErr) {
+        const firstMsg = wasmErr instanceof Error ? wasmErr.message : String(wasmErr);
+
+        // Recover cleanly if another ORT call finished initWasm() concurrently
+        if (/multiple calls to ['"]?initWasm/i.test(firstMsg)) {
+          await new Promise((r) => setTimeout(r, 250));
+          throwIfAborted(options.signal);
+          try {
+            return await createWasmSession(await getRetryBytes());
+          } catch (retryInitErr) {
+            if (retryInitErr instanceof DOMException && retryInitErr.name === 'AbortError') {
+              throw retryInitErr;
+            }
+          }
+        }
+
+        // Recover if proxy worker fails to spawn in a restricted environment
+        if (ort.env.wasm.proxy && /worker|proxy|script source|blob|import/i.test(firstMsg)) {
+          try {
+            ort.env.wasm.proxy = false;
+            return await createWasmSession(await getRetryBytes());
+          } catch (noProxyErr) {
+            if (noProxyErr instanceof DOMException && noProxyErr.name === 'AbortError') {
+              throw noProxyErr;
+            }
+          }
+        }
+
+        // Recover automatically if a browser had a stale cached .wasm binary
+        if (/null function|signature mismatch|magic word|instantiate/i.test(firstMsg)) {
+          try {
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
+            const res = await fetch(
+              `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=1.24.3`,
+              { cache: 'reload', signal: options.signal }
+            );
+            if (res.ok) {
+              ort.env.wasm.wasmBinary = await res.arrayBuffer();
+              return await createWasmSession(await getRetryBytes());
+            }
+          } catch (retryErr) {
+            if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
+            // Fall through to report error clearly
+          }
+        }
+
+        throw new Error(`Failed to initialize ${spec.label} on WebGPU/WASM: ${firstMsg}`);
+      }
+    });
   })();
 
   if (!options.forceWasm && !options.signal) {
@@ -495,24 +559,26 @@ export async function loadOnnxSession(
 }
 
 /**
- * Quietly warms the runtime, lightweight detection/SR sessions (YuNet + Real-ESRGAN),
- * and caches the selected face restoration model in the browser Cache API so clicking
- * Enhance starts immediately without download delay.
+ * Quietly caches raw model bytes (YuNet, Real-ESRGAN, and selected face model)
+ * sequentially in the browser Cache API without calling initWasm() concurrently
+ * or compiling heavy ONNX graphs on upload.
  */
 export async function preloadEnhancerModels(faceModel: FaceModelId): Promise<void> {
   try {
     await configureOrtRuntime();
-    // Warm lightweight local models directly into ONNX session memory (~5 MB combined)
-    await Promise.allSettled([
-      loadOnnxSession('yunet', { preferWebGpu: true }),
-      loadOnnxSession('esrgan', { preferWebGpu: true }),
-    ]);
-    // Cache selected face model bytes locally without holding both heavy GPU sessions in RAM
-    const faceSpec = ENHANCER_MODELS[faceModel];
-    if (faceSpec) {
-      const cached = await readFromCache(faceSpec.remoteUrl);
+    const keys: Array<'yunet' | 'esrgan' | FaceModelId> = ['yunet', 'esrgan', faceModel];
+    const isMobile = detectDeviceProfile().isMobile;
+    for (const key of keys) {
+      const spec = ENHANCER_MODELS[key];
+      if (!spec || sessionCache.has(spec.id)) continue;
+      // Avoid stalling mobile devices with surprise large remote model downloads while idle;
+      // large remote models download on demand when the user taps Enhance.
+      const hasLocalAsset = Boolean(spec.localUrl || (spec.localParts && spec.localParts.length > 0));
+      if (isMobile && spec.approxBytes > 20 * 1024 * 1024 && !hasLocalAsset) continue;
+      if (isMobile && (key === 'restoreformer-int8' || key === 'gfpgan-fp16')) continue;
+      const cached = await readFromCache(spec.remoteUrl);
       if (!cached) {
-        await loadModelBytesDeduplicated(faceSpec).catch(() => {});
+        await loadModelBytesDeduplicated(spec).catch(() => {});
       }
     }
   } catch {

@@ -7,7 +7,7 @@ import {
   matchFaceColorTone,
 } from '../utils/canvasUtils';
 import { loadOnnxSession, releaseFaceModelSessions, type ModelLoadProgress } from './modelLoader';
-import { releaseCanvas, throwIfAborted, yieldToMain } from '../utils/memoryManager';
+import { detectDeviceProfile, releaseCanvas, throwIfAborted, yieldToMain } from '../utils/memoryManager';
 
 const FACE_SIZE = 512;
 
@@ -71,8 +71,10 @@ export async function restoreDetectedFaces(
   const keepId = options.modelId === 'gfpgan-fp16' ? 'gfpgan-v1.4-fp16' : 'restoreformer-pp-int8';
   await releaseFaceModelSessions(keepId);
 
+  const isMobile = detectDeviceProfile().isMobile;
   const { session, backend, spec } = await loadOnnxSession(options.modelId, {
-    preferWebGpu: true,
+    preferWebGpu: !isMobile,
+    forceWasm: isMobile,
     onProgress: options.onModelProgress,
     signal: options.signal,
   });
@@ -148,6 +150,8 @@ export async function restoreDetectedFaces(
         tensorData[area * 2 + i] = refData[p + 2] / 127.5 - 1;
       }
 
+      await yieldToMain();
+
       const inputTensor = new ort.Tensor('float32', tensorData, [1, 3, FACE_SIZE, FACE_SIZE]);
       let outTensor: ort.Tensor | undefined;
 
@@ -157,16 +161,42 @@ export async function restoreDetectedFaces(
         if (!outTensor) {
           throw new Error(`${spec.label} returned an empty output tensor.`);
         }
+        await yieldToMain();
 
         const outData = outTensor.data as Float32Array;
+        // Sanity check face tensor against NaN / pitch-black GPU glitches
+        let invalidCount = 0;
+        let maxVal = -1;
+        const sampleStep = Math.max(1, Math.floor(area / 96));
+        let sampled = 0;
+        for (let i = 0; i < area; i += sampleStep) {
+          const r = outData[i];
+          const g = outData[area + i];
+          const b = outData[area * 2 + i];
+          sampled++;
+          if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+            invalidCount++;
+            continue;
+          }
+          if (r > maxVal) maxVal = r;
+          if (g > maxVal) maxVal = g;
+          if (b > maxVal) maxVal = b;
+        }
+        if (invalidCount > Math.max(2, sampled * 0.1) || maxVal < -0.96) {
+          throw new Error(`${spec.label} returned a blank/invalid face tensor on ${backend.toUpperCase()}.`);
+        }
+
         const restoredImg = restoredCtx.createImageData(FACE_SIZE, FACE_SIZE);
         const resData = restoredImg.data;
 
         for (let i = 0; i < area; i++) {
           const p = i * 4;
-          const r = (outData[i] + 1) * 127.5;
-          const g = (outData[area + i] + 1) * 127.5;
-          const b = (outData[area * 2 + i] + 1) * 127.5;
+          const rRaw = outData[i];
+          const gRaw = outData[area + i];
+          const bRaw = outData[area * 2 + i];
+          const r = ((Number.isFinite(rRaw) ? rRaw : 0) + 1) * 127.5;
+          const g = ((Number.isFinite(gRaw) ? gRaw : 0) + 1) * 127.5;
+          const b = ((Number.isFinite(bRaw) ? bRaw : 0) + 1) * 127.5;
           resData[p] = r < 0 ? 0 : r > 255 ? 255 : r;
           resData[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
           resData[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
@@ -175,6 +205,7 @@ export async function restoreDetectedFaces(
 
         // Preserve original person's skin tone & lighting authentically
         matchFaceColorTone(resData, refData, FACE_SIZE);
+        await yieldToMain();
 
         // Optional subtle high-frequency natural skin texture blend to prevent waxy/AI look
         if (options.preserveSkinTexture) {
@@ -194,6 +225,9 @@ export async function restoreDetectedFaces(
                 const tex = resData[p + c] + refHf * 0.22;
                 resData[p + c] = tex < 0 ? 0 : tex > 255 ? 255 : tex;
               }
+            }
+            if (y % 128 === 0) {
+              await yieldToMain();
             }
           }
         }

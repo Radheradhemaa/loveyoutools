@@ -416,7 +416,7 @@ export default function ToolPage() {
   }
 
   return (
-    <div className={`${isFocusMode ? 'w-full h-[100dvh] p-0 m-0' : 'max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-3.5'}`} ref={toolRef}>
+    <div className={`${isFocusMode ? 'w-full min-h-[100dvh] lg:h-[100dvh] p-0 m-0' : 'max-w-[1380px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-3.5'}`} ref={toolRef}>
       <SEO 
         title={pageTitle}
         description={pageDesc}
@@ -439,9 +439,9 @@ export default function ToolPage() {
         </nav>
       )}
 
-      <div className={isFocusMode ? 'h-full' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6'}>
+      <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6'}>
         {/* Main Tool Area */}
-        <div className={isFocusMode ? 'h-full' : 'lg:col-span-9 space-y-2.5 sm:space-y-3.5 min-w-0'}>
+        <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'lg:col-span-9 space-y-2.5 sm:space-y-3.5 min-w-0'}>
           {/* Compact Tool Header */}
           {!isFocusMode && (
             <div className="flex items-start gap-2.5 sm:gap-3.5">
@@ -520,7 +520,7 @@ export default function ToolPage() {
           )}
 
           {/* Tool Workspace */}
-          <div className={isFocusMode ? 'h-full' : 'ws'}>
+          <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'ws'}>
             <Suspense fallback={<ToolLoader />}>
               {renderTool()}
             </Suspense>
