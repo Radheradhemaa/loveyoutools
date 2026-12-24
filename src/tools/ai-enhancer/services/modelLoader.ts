@@ -81,6 +81,67 @@ function enqueueSessionCreate<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+function isValidWasmBinary(buf: ArrayBuffer): boolean {
+  if (buf.byteLength < 8) return false;
+  const header = new Uint8Array(buf, 0, 4);
+  return header[0] === 0x00 && header[1] === 0x61 && header[2] === 0x73 && header[3] === 0x6d;
+}
+
+async function resolveOrtMjsUrl(mjsFallbackUrl: string): Promise<string> {
+  // In production builds (Vercel), prefer the real static /ort/*.mjs file when served
+  // with a JavaScript MIME type so no blob: URL is needed under strict browser/CSP policies.
+  if (import.meta.env.PROD) {
+    try {
+      const head = await fetch(mjsFallbackUrl, { method: 'HEAD', credentials: 'same-origin' });
+      const contentType = (head.headers.get('content-type') || '').toLowerCase();
+      if (head.ok && (contentType.includes('javascript') || contentType.includes('ecmascript'))) {
+        return mjsFallbackUrl;
+      }
+    } catch {
+      // Fall through to raw / fetch Blob wrapper
+    }
+  }
+
+  // Load the tiny 48KB MJS glue via Vite ?raw -> Blob URL so Vite dev (and hosts returning
+  // application/octet-stream for .mjs) never reject dynamic import().
+  try {
+    const mod = await import('onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?raw');
+    const rawSource = typeof mod.default === 'string' ? mod.default : '';
+    if (rawSource.length > 100) {
+      const patchedSource = rawSource.replaceAll(
+        'import.meta.url',
+        JSON.stringify(mjsFallbackUrl)
+      );
+      ortMjsBlobUrl = URL.createObjectURL(
+        new Blob([patchedSource], { type: 'text/javascript' })
+      );
+      return ortMjsBlobUrl;
+    }
+  } catch {
+    // Fallback: fetch raw text from /public/ort and wrap as Blob URL
+    try {
+      const res = await fetch(mjsFallbackUrl, { credentials: 'same-origin', cache: 'reload' });
+      if (res.ok) {
+        const text = await res.text();
+        if (text.length > 100 && !text.trimStart().startsWith('<')) {
+          const patchedSource = text.replaceAll(
+            'import.meta.url',
+            JSON.stringify(mjsFallbackUrl)
+          );
+          ortMjsBlobUrl = URL.createObjectURL(
+            new Blob([patchedSource], { type: 'text/javascript' })
+          );
+          return ortMjsBlobUrl;
+        }
+      }
+    } catch {
+      // Leave fallback URL as last resort
+    }
+  }
+
+  return mjsFallbackUrl;
+}
+
 export function configureOrtRuntime(): Promise<void> {
   if (ortInitPromise) return ortInitPromise;
 
@@ -89,44 +150,7 @@ export function configureOrtRuntime(): Promise<void> {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const wasmAbsoluteUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=${ORT_VERSION}`;
     const mjsFallbackUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.mjs?v=${ORT_VERSION}`;
-
-    // Load the tiny 52KB MJS glue via Vite ?raw -> Blob URL so Vite dev never rejects
-    // dynamic import() of files inside /public/ort/*.mjs.
-    let mjsUrl = mjsFallbackUrl;
-    try {
-      const mod = await import('onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?raw');
-      const rawSource = typeof mod.default === 'string' ? mod.default : '';
-      if (rawSource.length > 100) {
-        const patchedSource = rawSource.replaceAll(
-          'import.meta.url',
-          JSON.stringify(mjsFallbackUrl)
-        );
-        ortMjsBlobUrl = URL.createObjectURL(
-          new Blob([patchedSource], { type: 'text/javascript' })
-        );
-        mjsUrl = ortMjsBlobUrl;
-      }
-    } catch {
-      // Fallback: fetch raw text from /public/ort and wrap as Blob URL
-      try {
-        const res = await fetch(mjsFallbackUrl, { credentials: 'same-origin', cache: 'reload' });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.length > 100 && !text.trimStart().startsWith('<')) {
-            const patchedSource = text.replaceAll(
-              'import.meta.url',
-              JSON.stringify(mjsFallbackUrl)
-            );
-            ortMjsBlobUrl = URL.createObjectURL(
-              new Blob([patchedSource], { type: 'text/javascript' })
-            );
-            mjsUrl = ortMjsBlobUrl;
-          }
-        }
-      } catch {
-        // Leave fallback URL as last resort
-      }
-    }
+    const mjsUrl = await resolveOrtMjsUrl(mjsFallbackUrl);
 
     ort.env.wasm.wasmPaths = {
       wasm: wasmAbsoluteUrl,
@@ -136,11 +160,11 @@ export function configureOrtRuntime(): Promise<void> {
     ort.env.wasm.numThreads = canThread
       ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
       : 1;
-    // Mobile WebGPU drivers (Adreno/Mali/Safari) frequently output blank/NaN black frames;
-    // use reliable WASM in a background proxy worker on mobile devices.
-    const isMobile = detectDeviceProfile().isMobile;
-    const webGpuOk = !isMobile && (await isWebGpuAvailable());
-    ort.env.wasm.proxy = !webGpuOk && typeof Worker !== 'undefined';
+    // CRITICAL for Vercel / Vite production builds: keep proxy=false so ORT does NOT try to
+    // spawn the code-split AiPhotoEnhancer chunk as an "ort-wasm-proxy-worker" (which crashes
+    // inside the worker on DOM imports and permanently locks initWasm() as failed).
+    // The pipeline already uses small tiled inference + yieldToMain() to keep the UI responsive.
+    ort.env.wasm.proxy = false;
     ort.env.logLevel = 'error';
   })();
 
@@ -171,7 +195,12 @@ async function readFromCache(url: string): Promise<ArrayBuffer | null> {
     const cache = await caches.open(CACHE_NAME);
     const match = await cache.match(url);
     if (!match || !match.ok) return null;
-    return await match.arrayBuffer();
+    const buf = await match.arrayBuffer();
+    if (buf.byteLength < 10_000 || isHtmlFallbackBuffer(buf)) {
+      await cache.delete(url);
+      return null;
+    }
+    return buf;
   } catch {
     return null;
   }
@@ -523,17 +552,24 @@ export async function loadOnnxSession(
           }
         }
 
-        // Recover automatically if a browser had a stale cached .wasm binary
-        if (/null function|signature mismatch|magic word|instantiate/i.test(firstMsg)) {
+        // Recover automatically if a browser had a stale/corrupt cached .wasm binary or URL resolution failed
+        if (
+          /null function|signature mismatch|magic word|instantiate|wasm|fetch|backend|network|mime/i.test(
+            firstMsg
+          )
+        ) {
           try {
             const origin = typeof window !== 'undefined' ? window.location.origin : '';
             const res = await fetch(
               `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=1.24.3`,
-              { cache: 'reload', signal: options.signal }
+              { credentials: 'same-origin', cache: 'reload', signal: options.signal }
             );
             if (res.ok) {
-              ort.env.wasm.wasmBinary = await res.arrayBuffer();
-              return await createWasmSession(await getRetryBytes());
+              const binary = await res.arrayBuffer();
+              if (isValidWasmBinary(binary)) {
+                ort.env.wasm.wasmBinary = binary;
+                return await createWasmSession(await getRetryBytes());
+              }
             }
           } catch (retryErr) {
             if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
