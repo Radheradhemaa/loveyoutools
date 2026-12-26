@@ -95,6 +95,15 @@ const SPECIFIC_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   'markdown-table-generator': () => import('../tools/DataSpreadsheetTools'),
   'text-diff-checker': () => import('../tools/TextDiffTool'),
   'text-compare-diff': () => import('../tools/TextDiffTool'),
+  'visiting-card-designer': () => import('../tools/VisitingCardDesigner'),
+  'stamp-designer': () => import('../tools/StampDesigner'),
+  'calendar-maker': () => import('../tools/CalendarMaker'),
+  'spin-wheel-random-picker': () => import('../tools/SpinWheelPicker'),
+  'random-picker': () => import('../tools/RandomPicker'),
+  'id-card-maker': () => import('../tools/IdCardMaker'),
+  'school-admit-card-maker': () => import('../tools/SchoolAdmitCardMaker'),
+  'marriage-biodata-maker': () => import('../tools/MarriageBiodataMaker'),
+  'affidavit-draft-maker': () => import('../tools/AffidavitDraftMaker'),
 };
 
 const CATEGORY_PREFETCHERS: Record<string, () => Promise<unknown>> = {

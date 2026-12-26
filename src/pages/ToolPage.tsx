@@ -117,6 +117,15 @@ const DeveloperDataTools = lazyWithRetry(() => import('../tools/DeveloperDataToo
 const DeveloperWebSecurityTools = lazyWithRetry(() => import('../tools/DeveloperWebSecurityTools'));
 const DataSpreadsheetTools = lazyWithRetry(() => import('../tools/DataSpreadsheetTools'));
 const TextDiffTool = lazyWithRetry(() => import('../tools/TextDiffTool'));
+const VisitingCardDesigner = lazyWithRetry(() => import('../tools/VisitingCardDesigner'));
+const StampDesigner = lazyWithRetry(() => import('../tools/StampDesigner'));
+const CalendarMaker = lazyWithRetry(() => import('../tools/CalendarMaker'));
+const SpinWheelPicker = lazyWithRetry(() => import('../tools/SpinWheelPicker'));
+const RandomPicker = lazyWithRetry(() => import('../tools/RandomPicker'));
+const IdCardMaker = lazyWithRetry(() => import('../tools/IdCardMaker'));
+const SchoolAdmitCardMaker = lazyWithRetry(() => import('../tools/SchoolAdmitCardMaker'));
+const MarriageBiodataMaker = lazyWithRetry(() => import('../tools/MarriageBiodataMaker'));
+const AffidavitDraftMaker = lazyWithRetry(() => import('../tools/AffidavitDraftMaker'));
 
 const ToolLoader = () => (
   <div className="space-y-4 py-4 animate-pulse" aria-busy="true" aria-label="Preparing tool workspace">
@@ -265,6 +274,15 @@ export default function ToolPage() {
     if (tool.id === 'text-diff-checker' || tool.id === 'text-compare-diff') {
       return <TextDiffTool key={tool.id} />;
     }
+    if (tool.id === 'visiting-card-designer') return <VisitingCardDesigner />;
+    if (tool.id === 'stamp-designer') return <StampDesigner />;
+    if (tool.id === 'calendar-maker') return <CalendarMaker />;
+    if (tool.id === 'spin-wheel-random-picker') return <SpinWheelPicker />;
+    if (tool.id === 'random-picker') return <RandomPicker />;
+    if (tool.id === 'id-card-maker') return <IdCardMaker />;
+    if (tool.id === 'school-admit-card-maker') return <SchoolAdmitCardMaker />;
+    if (tool.id === 'marriage-biodata-maker') return <MarriageBiodataMaker />;
+    if (tool.id === 'affidavit-draft-maker') return <AffidavitDraftMaker />;
 
     // Category handlers
     if (tool.c === 'text') return <TextTools toolId={tool.id} />;

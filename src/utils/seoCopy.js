@@ -610,6 +610,69 @@ const CUSTOM_META = {
     keywords:
       'favicon generator free, image to favicon ico converter, apple touch icon generator, pwa icon generator',
   },
+  'visiting-card-designer': {
+    title: 'Visiting Card Designer Free | Front & Back Print PDF Maker',
+    description:
+      'Design professional front-and-back business visiting cards free online with 10 templates, QR vCard, custom elements, PNG/JPG, and A4 sheet PDF.',
+    keywords:
+      'visiting card designer online free, business card maker pdf, front and back visiting card, printable visiting card a4 sheet',
+  },
+  'stamp-designer': {
+    title: 'Stamp Designer Online Free | Round, Seal & Transparent PNG',
+    description:
+      'Create vector round, oval, square, and rectangular rubber stamps with curved text, custom ink color, transparent PNG, SVG, and mm-exact print PDF.',
+    keywords:
+      'stamp designer online free, round stamp maker transparent png, company seal maker svg, rubber stamp generator',
+  },
+  'calendar-maker': {
+    title: 'Calendar Maker Free Online | Photo, Monthly & 2026 Yearly PDF',
+    description:
+      'Make custom monthly, photo, business, desk, wall, and full-year 12-page A4 calendars with editable holidays, birthdays, and print PDF export.',
+    keywords:
+      'calendar maker online free, custom photo calendar pdf, printable 2026 calendar maker, editable holiday calendar',
+  },
+  'spin-wheel-random-picker': {
+    title: 'Spin Wheel & Random Picker | Fair Lucky Draw & Giveaway Tool',
+    description:
+      'Spin a customizable prize wheel with equal or weighted odds, Web Crypto randomness, sound effects, confetti, presets, and winner history.',
+    keywords:
+      'spin wheel online free, random picker wheel, lucky draw wheel generator, classroom name wheel',
+  },
+  'id-card-maker': {
+    title: 'ID Card Maker Online Free | Bulk CSV, QR, Barcode & A4 PDF',
+    description:
+      'Design employee, student, school, college, and event ID cards with front/back layouts, QR/barcode, CSV bulk import, ZIP download, and A4 sheet PDF.',
+    keywords:
+      'id card maker online free, employee id card generator, student id card maker bulk csv, printable id card pdf',
+  },
+  'marriage-biodata-maker': {
+    title: 'Marriage Biodata Maker Free | English, Hindi & Marathi PDF',
+    description:
+      'Create clean traditional or modern Indian marriage biodata in English, Hindi, or Marathi with optional fields, photo crop, and instant A4 PDF export.',
+    keywords:
+      'marriage biodata maker free, marathi marriage biodata pdf, hindi shaadi biodata format, matrimonial biodata maker',
+  },
+  'affidavit-draft-maker': {
+    title: 'Affidavit Draft Maker | Editable Sample Draft in PDF & DOCX',
+    description:
+      'Prepare editable sample affidavit drafts in English or Hindi for name correction, DOB, address, gap certificate, or lost document. Export DOCX & PDF.',
+    keywords:
+      'affidavit draft maker online, name correction affidavit format, gap certificate draft docx, self declaration draft pdf',
+  },
+  'school-admit-card-maker': {
+    title: 'School Admit Card Maker | Exam Timetable, Bulk CSV & PDF',
+    description:
+      'Generate printable school, college, and coaching exam admit cards with timetables, signatures, QR codes, CSV bulk import, ZIP, and multi-page A4 PDF.',
+    keywords:
+      'school admit card maker free, hall ticket generator csv pdf, exam admit card template printable',
+  },
+  'random-picker': {
+    title: 'Random Picker Online Free | Names, Teams, Numbers & Dates',
+    description:
+      'Pick random names, winners, numbers, dates, balanced teams, or groups fairly using Web Crypto randomness with CSV/TXT import and export.',
+    keywords:
+      'random picker online free, random name picker, random team generator, random number and date picker',
+  },
 };
 
 export function getToolSeoProfile(tool, categoryName = 'Online') {

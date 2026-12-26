@@ -39,6 +39,10 @@ export const tools = [
   { id: 'sticker-sheet-maker', c: 'image', n: 'Sticker Sheet Maker', d: 'Create printable die-cut vinyl sticker sheets with auto-pack & freeform drag, BG removal, kiss-cut borders, Cricut marks, and 300 DPI PDF/PNG/JPG/SVG cut-line export.', i: '🏷️', b: '#fff0eb', popular: true },
   { id: 'image-to-ascii-art', c: 'image', n: 'Image to ASCII Art', d: 'Convert any photo into monochrome, matrix green, or full-color ASCII art (.TXT, .HTML, .PNG).', i: '⌨️', b: '#fff0eb' },
   { id: 'image-watermark-remover', c: 'image', n: 'Image Watermark Remover', d: 'Remove text watermarks, logos, and blemishes with edge-aware inpainting, texture cloning, and clone stamp.', i: '🪄', b: '#fff0eb', popular: true },
+  { id: 'visiting-card-designer', c: 'image', n: 'Visiting Card Designer', d: 'Design two-sided business visiting cards with 10 templates, QR vCard, custom elements, safe margin guides, and A4 sheet PDF export.', i: '💼', b: '#fff0eb', popular: true },
+  { id: 'stamp-designer', c: 'image', n: 'Stamp Designer', d: 'Create crisp vector round, oval, square, and rectangular rubber stamps with curved text, ink texture, transparent PNG, SVG, and mm-exact PDF.', i: '🔖', b: '#fff0eb', popular: true },
+  { id: 'calendar-maker', c: 'image', n: 'Calendar Maker', d: 'Build printable monthly and full-year photo/business calendars with editable holidays, birthdays, themes, and 12-page A4 PDF export.', i: '📅', b: '#fff0eb', popular: true },
+  { id: 'id-card-maker', c: 'image', n: 'ID Card Maker', d: 'Create employee, student, and event ID cards with front/back layouts, QR & barcode, CSV bulk import, ZIP export, and A4 cut-mark sheets.', i: '🪪', b: '#fff0eb', popular: true },
 
   // PDF CONVERSION TOOLS (bg: #fef3c7)
   { id: 'pdf-to-jpg', c: 'pdf', n: 'PDF to JPG', d: 'Convert PDF pages to JPG images.', i: '🖼️', b: '#fef3c7' },
@@ -92,6 +96,9 @@ export const tools = [
   { id: 'pdf-to-long-image', c: 'pdf', n: 'PDF to Long Image', d: 'Stitch PDF pages vertically or horizontally into a single long PNG, JPG, or WebP scroll image with auto-chunking.', i: '📜', b: '#fef3c7' },
   { id: 'pdf-page-size-converter', c: 'pdf', n: 'PDF Page Size Converter', d: 'Convert PDF pages to standardized A4, US Letter, Legal, A3, A5, or custom millimeter sizes with fit/fill scaling.', i: '📐', b: '#fef3c7' },
   { id: 'pdf-invoice-generator', c: 'pdf', n: 'PDF Invoice Generator', d: 'Create professional GST and tax invoices with custom logos, templates, multi-currency totals, and vector PDF export.', i: '🧾', b: '#fef3c7', popular: true },
+  { id: 'marriage-biodata-maker', c: 'pdf', n: 'Marriage Biodata Maker', d: 'Create traditional or modern Indian marriage biodata in English, Hindi, or Marathi with optional fields, photo crop, and A4 PDF/PNG export.', i: '💍', b: '#fef3c7', popular: true },
+  { id: 'affidavit-draft-maker', c: 'pdf', n: 'Affidavit Draft Maker', d: 'Prepare editable sample affidavit drafts in English or Hindi for 11 common purposes with DOCX, A4 PDF, and print support.', i: '📜', b: '#fef3c7', popular: true },
+  { id: 'school-admit-card-maker', c: 'pdf', n: 'School Admit Card Maker', d: 'Generate printable exam admit cards with timetables, signatures, QR codes, CSV bulk import, multi-page PDF, and ZIP download.', i: '🎓', b: '#fef3c7', popular: true },
 
   // SEO TOOLS (bg: #d1fae5)
   { id: 'google-index-request', c: 'seo', n: 'Google Index Request Tool', d: 'Alternative way to ping Google/Bing to index your URLs when Search Console fails.', i: '🚀', b: '#d1fae5', popular: true },
@@ -157,6 +164,8 @@ export const tools = [
   { id: 'random-name-picker', c: 'generator', n: 'Random Name Picker', d: 'Pick a random name from list.', i: '🎯', b: '#ecfdf5' },
   { id: 'color-palette-generator', c: 'generator', n: 'Color Palette Generator', d: 'Generate color palettes.', i: '🌈', b: '#ecfdf5' },
   { id: 'fake-address-generator', c: 'generator', n: 'Fake Address Generator', d: 'Generate random addresses.', i: '📍', b: '#ecfdf5' },
+  { id: 'spin-wheel-random-picker', c: 'generator', n: 'Spin Wheel & Random Picker', d: 'Interactive prize wheel with equal or weighted odds, Web Crypto fairness, sound effects, confetti, presets, and winner history.', i: '🎡', b: '#ecfdf5', popular: true },
+  { id: 'random-picker', c: 'generator', n: 'Random Picker', d: 'Pick random names, winners, numbers, dates, balanced teams, or groups using Web Crypto randomness with CSV/TXT import and export.', i: '🎲', b: '#ecfdf5', popular: true },
 
   // SOCIAL MEDIA TOOLS (bg: #ffedd5)
   { id: 'youtube-tag-generator', c: 'social', n: 'YouTube Tag Generator', d: 'Generate high-ranking tags for your YouTube videos.', i: '▶️', b: '#ffedd5', popular: true },
