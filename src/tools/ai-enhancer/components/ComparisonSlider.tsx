@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, X, MoveHorizontal } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Maximize2, X, MoveHorizontal } from 'lucide-react';
 import PreviewZoomBar from '../../../components/tool-system/PreviewZoomBar';
 
 type ViewMode = 'compare' | 'original' | 'enhanced';
@@ -7,6 +7,8 @@ type ViewMode = 'compare' | 'original' | 'enhanced';
 interface ComparisonSliderProps {
   originalUrl: string;
   enhancedUrl: string | null;
+  aspectWidth?: number;
+  aspectHeight?: number;
   isProcessing?: boolean;
   progress?: number;
   progressLabel?: string;
@@ -17,9 +19,27 @@ interface ComparisonSliderProps {
   onJumpToDownload?: () => void;
 }
 
+function fitSizeInBox(
+  imgW: number,
+  imgH: number,
+  boxW: number,
+  boxH: number
+): { width: number; height: number } {
+  if (imgW <= 0 || imgH <= 0 || boxW <= 0 || boxH <= 0) {
+    return { width: 0, height: 0 };
+  }
+  const scale = Math.min(boxW / imgW, boxH / imgH);
+  return {
+    width: Math.max(1, Math.floor(imgW * scale)),
+    height: Math.max(1, Math.floor(imgH * scale)),
+  };
+}
+
 export default function ComparisonSlider({
   originalUrl,
   enhancedUrl,
+  aspectWidth,
+  aspectHeight,
   isProcessing,
   progress = 0,
   progressLabel,
@@ -34,6 +54,11 @@ export default function ComparisonSlider({
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [enhancedLoadError, setEnhancedLoadError] = useState(false);
+  const [enhancedLoaded, setEnhancedLoaded] = useState(false);
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [modalBox, setModalBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
   const dragStateRef = useRef<{
     active: boolean;
     pointerId: number | null;
@@ -50,12 +75,68 @@ export default function ComparisonSlider({
   const pendingClientXRef = useRef<number | null>(null);
   const activeContainerRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const stageViewportRef = useRef<HTMLDivElement>(null);
+  const modalViewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const modalStageRef = useRef<HTMLDivElement>(null);
+  const pushedHistoryRef = useRef(false);
 
-  // Switch automatically to Compare when an enhanced image arrives and reset decode error
+  const openFullscreen = () => {
+    setIsFullscreen(true);
+    try {
+      if (!pushedHistoryRef.current) {
+        const nextState = {
+          ...(window.history.state && typeof window.history.state === 'object'
+            ? window.history.state
+            : {}),
+          aiEnhancerFullscreen: true,
+        };
+        window.history.pushState(nextState, '');
+        pushedHistoryRef.current = true;
+      }
+    } catch {
+      // Ignore restricted history environments
+    }
+  };
+
+  const closeFullscreen = () => {
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      try {
+        window.history.back();
+      } catch {
+        // Ignore restricted history environments
+      }
+    }
+    setIsFullscreen(false);
+  };
+
+  // Step back from Full View on phone/browser Back button or Escape without exiting the tool
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const onPopState = () => {
+      pushedHistoryRef.current = false;
+      setIsFullscreen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeFullscreen();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen]);
+
+  // Switch automatically to Compare when an enhanced image arrives and reset decode flags
   useEffect(() => {
     setEnhancedLoadError(false);
+    setEnhancedLoaded(false);
     if (enhancedUrl) {
       setViewMode('compare');
       setZoom(1);
@@ -65,6 +146,40 @@ export default function ComparisonSlider({
     }
   }, [enhancedUrl]);
 
+  // Observe both inline preview viewport and fullscreen modal viewport
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const observers: ResizeObserver[] = [];
+
+    const bind = (
+      el: HTMLDivElement | null,
+      setter: React.Dispatch<React.SetStateAction<{ w: number; h: number }>>
+    ) => {
+      if (!el) return;
+      const update = () => {
+        const rect = el.getBoundingClientRect();
+        const padX = window.innerWidth >= 640 ? 24 : 16;
+        const padY = window.innerWidth >= 640 ? 20 : 16;
+        const w = Math.max(0, Math.floor(rect.width - padX));
+        const h = Math.max(0, Math.floor(rect.height - padY));
+        setter((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      };
+      update();
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      observers.push(ro);
+    };
+
+    bind(stageViewportRef.current, setStageBox);
+    if (isFullscreen) {
+      bind(modalViewportRef.current, setModalBox);
+    }
+
+    return () => {
+      for (const ro of observers) ro.disconnect();
+    };
+  }, [isFullscreen, enhancedUrl, viewMode, isProcessing]);
+
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) {
@@ -72,6 +187,19 @@ export default function ComparisonSlider({
       }
     };
   }, []);
+
+  const effectiveImgW = aspectWidth && aspectWidth > 0 ? aspectWidth : naturalSize.w;
+  const effectiveImgH = aspectHeight && aspectHeight > 0 ? aspectHeight : naturalSize.h;
+
+  const stageFit = useMemo(
+    () => fitSizeInBox(effectiveImgW, effectiveImgH, stageBox.w, stageBox.h),
+    [effectiveImgW, effectiveImgH, stageBox.w, stageBox.h]
+  );
+
+  const modalFit = useMemo(
+    () => fitSizeInBox(effectiveImgW, effectiveImgH, modalBox.w, modalBox.h),
+    [effectiveImgW, effectiveImgH, modalBox.w, modalBox.h]
+  );
 
   const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
   const ringRadius = 40;
@@ -84,7 +212,6 @@ export default function ComparisonSlider({
       aria-live="polite"
       aria-label={`Enhancing photo ${clampedProgress}%`}
     >
-      {/* Subtle GPU-composited AI scan sweep behind the circular meter */}
       <div className="ai-scanner-grid absolute inset-0 opacity-25" />
       <div className="ai-scanner-sweep">
         <div className="ai-scanner-band">
@@ -92,9 +219,7 @@ export default function ComparisonSlider({
         </div>
       </div>
 
-      {/* Round circular progress indicator with live percentage (no backdrop-blur for mobile WebView safety) */}
       <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-black/80 shadow-2xl flex items-center justify-center">
-        {/* Subtle outer spinning shimmer ring so motion stays alive at every percentage */}
         <div
           className="absolute -inset-1.5 rounded-full border-2 border-transparent border-t-[#ff7a45]/90 border-r-[#ff7a45]/40 animate-spin"
           style={{ animationDuration: '2.2s' }}
@@ -155,39 +280,73 @@ export default function ComparisonSlider({
     dragStateRef.current.mode = 'idle';
   };
 
+  const handleImageNaturalLoad = (e: React.SyntheticEvent<HTMLImageElement>, isEnhanced: boolean) => {
+    const img = e.currentTarget;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setNaturalSize((prev) =>
+        prev.w === img.naturalWidth && prev.h === img.naturalHeight
+          ? prev
+          : { w: img.naturalWidth, h: img.naturalHeight }
+      );
+    }
+    if (isEnhanced) {
+      setEnhancedLoaded(true);
+    }
+  };
+
   const renderViewportContent = (
+    viewportRef: React.RefObject<HTMLDivElement | null>,
     containerRef: React.RefObject<HTMLDivElement | null>,
-    maxHeightClass: string,
+    fit: { width: number; height: number },
     isModal = false
   ) => {
     const activeEnhanced = Boolean(enhancedUrl) && !enhancedLoadError;
     const effectiveMode: ViewMode = activeEnhanced ? viewMode : 'original';
-    // Avoid nested scroll traps on mobile when not zoomed in
-    const scrollClass = isModal || zoom > 1 ? 'overflow-auto' : 'overflow-visible lg:overflow-auto';
+
+    const scaledW = fit.width > 0 ? Math.max(1, Math.round(fit.width * zoom)) : 0;
+    const scaledH = fit.height > 0 ? Math.max(1, Math.round(fit.height * zoom)) : 0;
+    const hasMeasuredSize = scaledW > 0 && scaledH > 0;
+
+    // Using m-auto inside a flex container centers cleanly when the photo fits AND
+    // starts strictly at the top edge (head always reachable/visible!) when zoomed in.
+    const viewportClass = isModal
+      ? 'w-full flex-1 min-h-0 overflow-auto bg-black/40 rounded-xl border border-white/15 flex p-2 sm:p-3'
+      : `w-full h-[54dvh] min-h-[260px] max-h-[580px] lg:h-auto lg:max-h-none lg:flex-1 lg:min-h-[220px] ${
+          zoom > 1 ? 'overflow-auto' : 'overflow-hidden'
+        } bg-[#f1f5f9] dark:bg-bg-secondary/60 rounded-xl border border-border flex p-2 sm:p-3`;
+
+    const frameStyle: React.CSSProperties | undefined = hasMeasuredSize
+      ? { width: `${scaledW}px`, height: `${scaledH}px` }
+      : undefined;
+
+    const fallbackImgClass = isModal
+      ? 'block w-auto h-auto max-w-full max-h-full object-contain'
+      : 'block w-auto h-auto max-w-full max-h-[50dvh] lg:max-h-full object-contain';
 
     return (
-      <div className={`w-full flex-1 min-h-[220px] ${scrollClass} bg-[#f1f5f9] dark:bg-bg-secondary/60 rounded-xl border border-border flex items-start lg:items-center justify-center p-2 sm:p-3`}>
-        <div
-          className="transition-transform duration-150 flex justify-center max-w-full"
-          style={zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: 'top center' } : undefined}
-        >
+      <div ref={viewportRef} className={viewportClass}>
+        <div className="m-auto shrink-0 flex items-center justify-center">
           {effectiveMode === 'compare' && enhancedUrl && !enhancedLoadError ? (
             <div
               ref={containerRef}
+              style={frameStyle}
               onPointerDown={(e) => {
                 const el = containerRef.current;
                 if (!el) return;
+                const isTouch = e.pointerType === 'touch';
                 const rect = el.getBoundingClientRect();
                 const handleX = rect.left + (sliderPos / 100) * rect.width;
                 const nearHandle = Math.abs(e.clientX - handleX) <= 28;
+                const startSliderImmediately = isModal || (!isTouch && nearHandle);
+
                 dragStateRef.current = {
                   active: true,
                   pointerId: e.pointerId,
                   startX: e.clientX,
                   startY: e.clientY,
-                  mode: nearHandle || isModal ? 'slider' : 'pending',
+                  mode: startSliderImmediately ? 'slider' : 'pending',
                 };
-                if (nearHandle || isModal) {
+                if (startSliderImmediately) {
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);
                   } catch {
@@ -204,16 +363,18 @@ export default function ComparisonSlider({
                 if (drag.mode === 'pending') {
                   const dx = Math.abs(e.clientX - drag.startX);
                   const dy = Math.abs(e.clientY - drag.startY);
-                  if (dx < 6 && dy < 6) return;
-                  if (dx > dy) {
+                  if (dx < 8 && dy < 8) return;
+                  if (dx > dy * 1.15) {
                     drag.mode = 'slider';
                     try {
                       e.currentTarget.setPointerCapture(e.pointerId);
                     } catch {
                       // Ignore
                     }
-                  } else {
+                  } else if (dy > 8) {
                     drag.mode = 'scroll';
+                    return;
+                  } else {
                     return;
                   }
                 }
@@ -222,29 +383,50 @@ export default function ComparisonSlider({
               }}
               onPointerUp={resetDragState}
               onPointerCancel={resetDragState}
-              className={`relative select-none ${isModal ? 'touch-none' : 'touch-pan-y'} rounded-lg overflow-hidden shadow-lg bg-white cursor-ew-resize inline-block min-w-[140px] min-h-[120px] max-w-full ${maxHeightClass}`}
+              className={`relative select-none ${isModal ? 'touch-none' : 'touch-pan-y'} rounded-lg overflow-hidden shadow-lg bg-white cursor-ew-resize shrink-0`}
             >
-              {/* Right layer: Enhanced (defines layout size) */}
+              {/* Underlying Original fallback prevents blank flash until Enhanced finishes painting */}
+              {!enhancedLoaded && (
+                <img
+                  src={originalUrl}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  decoding="sync"
+                  className="absolute inset-0 block w-full h-full object-contain pointer-events-none"
+                />
+              )}
+
+              {/* Right layer: Enhanced (exact pixel box — full head-to-bottom guaranteed) */}
               <img
                 src={enhancedUrl}
                 alt="Enhanced photo"
                 draggable={false}
-                decoding="async"
+                decoding="sync"
+                onLoad={(e) => handleImageNaturalLoad(e, true)}
                 onError={() => setEnhancedLoadError(true)}
-                className={`block w-auto h-auto min-w-[140px] min-h-[120px] max-w-full object-contain pointer-events-none ${maxHeightClass}`}
+                className={`${hasMeasuredSize ? 'block w-full h-full object-contain' : fallbackImgClass} pointer-events-none ${
+                  enhancedLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
               />
 
-              {/* Left layer: Original clipped cleanly from left to sliderPos */}
+              {/* Left layer: Original clipped via width (avoids mobile GPU clip-path blackouts & keeps exact alignment) */}
               <div
-                className="absolute inset-0 overflow-hidden pointer-events-none"
-                style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+                className="absolute top-0 bottom-0 left-0 overflow-hidden pointer-events-none"
+                style={{ width: `${sliderPos}%` }}
               >
                 <img
                   src={originalUrl}
                   alt="Original photo"
                   draggable={false}
-                  decoding="async"
-                  className="block w-full h-full object-contain pointer-events-none"
+                  decoding="sync"
+                  onLoad={(e) => handleImageNaturalLoad(e, false)}
+                  className="block h-full max-w-none object-contain pointer-events-none"
+                  style={
+                    hasMeasuredSize
+                      ? { width: `${scaledW}px`, height: `${scaledH}px` }
+                      : { width: '100%', height: '100%' }
+                  }
                 />
               </div>
 
@@ -269,19 +451,26 @@ export default function ComparisonSlider({
               {isProcessing && renderProcessingOverlay()}
             </div>
           ) : (
-            <div className="relative rounded-lg overflow-hidden shadow-md bg-white inline-block min-w-[140px] min-h-[120px] max-w-full">
+            <div
+              style={frameStyle}
+              className="relative rounded-lg overflow-hidden shadow-md bg-white shrink-0"
+            >
               <img
                 src={effectiveMode === 'enhanced' && enhancedUrl && !enhancedLoadError ? enhancedUrl : originalUrl}
                 alt={effectiveMode === 'enhanced' && !enhancedLoadError ? 'Enhanced photo' : 'Original photo'}
                 draggable={false}
+                decoding="sync"
+                onLoad={(e) =>
+                  handleImageNaturalLoad(e, effectiveMode === 'enhanced' && Boolean(enhancedUrl) && !enhancedLoadError)
+                }
                 onError={() => {
                   if (effectiveMode === 'enhanced' && enhancedUrl) {
                     setEnhancedLoadError(true);
                   }
                 }}
-                className={`block w-auto h-auto min-w-[140px] min-h-[120px] max-w-full object-contain ${maxHeightClass}`}
+                className={hasMeasuredSize ? 'block w-full h-full object-contain' : fallbackImgClass}
               />
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold">
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold pointer-events-none">
                 {effectiveMode === 'enhanced' && !enhancedLoadError ? 'Enhanced' : 'Original'}
               </span>
               {isProcessing && renderProcessingOverlay()}
@@ -293,9 +482,9 @@ export default function ComparisonSlider({
   };
 
   return (
-    <div className="flex flex-col gap-2 h-full min-h-0">
+    <div className="flex flex-col gap-1.5 lg:flex-1 lg:min-h-0 lg:h-full">
       {/* Top Preview Action Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1 bg-bg-secondary p-0.5 rounded-lg border border-border">
           {(['compare', 'original', 'enhanced'] as const).map((mode) => {
             const hasValidEnhanced = Boolean(enhancedUrl) && !enhancedLoadError;
@@ -340,7 +529,7 @@ export default function ComparisonSlider({
           )}
           <button
             type="button"
-            onClick={() => setIsFullscreen(true)}
+            onClick={openFullscreen}
             className="p-1.5 rounded-lg border border-border bg-surface hover:bg-bg-secondary text-text-secondary hover:text-text-primary cursor-pointer"
             title="Full-screen preview"
             aria-label="Full-screen preview"
@@ -351,20 +540,22 @@ export default function ComparisonSlider({
       </div>
 
       {/* Compact Zoom Bar RIGHT above photo preview */}
-      <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+      <div className="shrink-0">
+        <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+      </div>
 
-      {/* Main Comparison Stage */}
-      {renderViewportContent(stageRef, 'max-h-[60vh] lg:max-h-[68vh]')}
+      {/* Main Comparison Stage — guaranteed full head-to-bottom framing */}
+      {renderViewportContent(stageViewportRef, stageRef, stageFit, false)}
 
       {enhancedUrl && !isProcessing && !enhancedLoadError && (
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-2.5 py-1.5 text-[11px]">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-2.5 py-1 text-[11px]">
           <span className="font-semibold text-emerald-800 dark:text-emerald-300">
             Result ready — drag slider horizontally to compare
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setIsFullscreen(true)}
+              onClick={openFullscreen}
               className="px-2 py-0.5 rounded-md bg-surface border border-border text-text-primary font-semibold hover:bg-bg-secondary cursor-pointer"
             >
               Full View
@@ -394,7 +585,7 @@ export default function ComparisonSlider({
       {/* Processing Message Directly Below Preview Area */}
       {isProcessing && (
         <div
-          className="shrink-0 rounded-xl border border-accent/30 bg-accent/8 px-3 py-2 text-center"
+          className="shrink-0 rounded-xl border border-accent/30 bg-accent/8 px-3 py-1.5 text-center"
           role="status"
           aria-live="polite"
         >
@@ -418,14 +609,25 @@ export default function ComparisonSlider({
       {/* Fullscreen Modal */}
       {isFullscreen && (
         <div
-          className="fixed inset-0 z-[120] bg-black/85 flex flex-col p-3 sm:p-5 gap-3"
+          className="fixed inset-0 z-[120] bg-black/90 flex flex-col p-3 sm:p-5 gap-2.5 sm:gap-3"
           role="dialog"
           aria-modal="true"
           aria-label="Full-screen photo comparison"
         >
-          <div className="flex items-center justify-between text-white shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold">Full-Screen Preview</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-white shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={closeFullscreen}
+                className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                aria-label="Back to photo preview"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
+              </button>
+              <span className="text-xs sm:text-sm font-bold truncate">Full View</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
               {enhancedUrl && (
                 <div className="flex items-center gap-1 bg-white/10 p-0.5 rounded-lg">
                   {(['compare', 'original', 'enhanced'] as const).map((mode) => (
@@ -433,7 +635,7 @@ export default function ComparisonSlider({
                       key={mode}
                       type="button"
                       onClick={() => setViewMode(mode)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize cursor-pointer ${
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold capitalize cursor-pointer ${
                         viewMode === mode ? 'bg-accent text-white' : 'text-white/80 hover:text-white'
                       }`}
                     >
@@ -442,20 +644,31 @@ export default function ComparisonSlider({
                   ))}
                 </div>
               )}
+              <button
+                type="button"
+                onClick={closeFullscreen}
+                className="p-1.5 sm:p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                aria-label="Close full-screen preview"
+                title="Close full view"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsFullscreen(false)}
-              className="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-              aria-label="Close full-screen preview"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
           <div className="shrink-0 max-w-sm mx-auto w-full">
             <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
           </div>
-          {renderViewportContent(modalStageRef, 'max-h-[78vh]', true)}
+          {renderViewportContent(modalViewportRef, modalStageRef, modalFit, true)}
+          <div className="sm:hidden shrink-0 flex justify-center pt-0.5">
+            <button
+              type="button"
+              onClick={closeFullscreen}
+              className="w-full max-w-xs py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Preview
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -994,7 +994,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
           </div>
 
           {/* Right Preview */}
-          <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3.5 sm:gap-6 order-1 lg:order-2 shadow-sm min-h-[240px] sm:min-h-[400px]">
+          <div className="bg-surface border border-border rounded-xl p-2 sm:p-3 flex flex-col gap-2 sm:gap-3 order-1 lg:order-2 shadow-sm min-h-0">
             {error && (
               <div className="bg-red-500/10 text-red-500 p-3 sm:p-4 rounded-lg text-xs sm:text-sm">
                 {error}
@@ -1039,8 +1039,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             </div>
             
             {toolId === 'pdf-reader-online' && files.length > 0 && (
-              <div className="mt-6 flex-1 min-h-[60vh] lg:min-h-[600px]">
-                <iframe src={URL.createObjectURL(files[0])} className="w-full h-full rounded-lg border border-border" />
+              <div className="mt-2 p-3 rounded-lg border border-border bg-bg-secondary/40 text-xs text-text-secondary">
+                PDF Reader Online opens documents directly in the canvas-based viewer.
               </div>
             )}
 

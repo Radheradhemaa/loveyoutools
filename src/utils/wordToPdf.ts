@@ -289,7 +289,7 @@ export async function convertWordToPdf(
 
     const pdfDoc = await PDFDocument.create();
     pdfDoc.setTitle(file.name.replace(/\.docx?$/i, ''));
-    pdfDoc.setCreator('LoveYouTools Word to PDF');
+    pdfDoc.setCreator('SonuPix Word to PDF');
 
     const pagePreviews: WordToPdfPagePreview[] = [];
     const orientations = new Set<'Portrait' | 'Landscape'>();

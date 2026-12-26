@@ -16,29 +16,27 @@ import type { CropRect, SheetPhoto } from './types';
 
 interface ImageEditModalProps {
   photo: SheetPhoto;
-  defaultAspect?: number;
   onSave: (updated: SheetPhoto) => void;
   onClose: () => void;
 }
 
 const ASPECT_OPTIONS: Array<{ id: string; label: string; value: number | undefined }> = [
   { id: 'free', label: 'Free', value: undefined },
-  { id: 'passport', label: '35:45 Passport', value: 35 / 45 },
-  { id: 'square', label: '1:1 Square', value: 1 },
+  { id: 'passport', label: '35:45', value: 35 / 45 },
+  { id: 'square', label: '1:1', value: 1 },
   { id: 'portrait-34', label: '3:4', value: 3 / 4 },
   { id: 'landscape-43', label: '4:3', value: 4 / 3 },
   { id: 'landscape-169', label: '16:9', value: 16 / 9 },
 ];
 
-export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }: ImageEditModalProps) {
+export default function ImageEditModal({ photo, onSave, onClose }: ImageEditModalProps) {
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(photo.rotation);
   const [flipX, setFlipX] = useState(photo.flipX);
   const [flipY, setFlipY] = useState(photo.flipY);
   const [zoom, setZoom] = useState(photo.zoom);
   const [offsetX, setOffsetX] = useState(photo.offsetX);
   const [offsetY, setOffsetY] = useState(photo.offsetY);
-  const [copies, setCopies] = useState(photo.copies);
-  const [aspect, setAspect] = useState<number | undefined>(defaultAspect);
+  const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [crop, setCrop] = useState<Crop | undefined>(() =>
     photo.crop
       ? {
@@ -56,7 +54,6 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
     h: photo.naturalHeight,
   });
 
-  // Render rotated+flipped preview image so ReactCrop maps 1:1 to buildTransformedSourceCanvas
   useEffect(() => {
     let active = true;
     let createdUrl: string | null = null;
@@ -170,7 +167,6 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
       offsetX,
       offsetY,
       crop: cropRect,
-      copies: Math.max(1, Math.min(50, Math.floor(copies || 1))),
     });
   };
 
@@ -186,18 +182,18 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
         className="w-full max-w-4xl max-h-[94dvh] bg-surface border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2 truncate">
+            <h2 className="text-sm sm:text-base font-bold text-text-primary flex items-center gap-2 truncate">
               <CropIcon className="w-4 h-4 text-accent shrink-0" />
-              <span className="truncate">Crop, Rotate & Resize</span>
+              <span className="truncate">Crop, Rotate & Inner Zoom</span>
             </h2>
-            <p className="text-xs text-text-muted truncate">{photo.name}</p>
+            <p className="text-[11px] text-text-muted truncate">{photo.name}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-bg-secondary hover:bg-border flex items-center justify-center text-text-secondary transition-colors shrink-0"
+            className="w-8 h-8 rounded-lg bg-bg-secondary hover:bg-border flex items-center justify-center text-text-secondary cursor-pointer shrink-0"
             aria-label="Close editor"
           >
             <X className="w-4 h-4" />
@@ -205,7 +201,7 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
-          <div className="lg:col-span-8 bg-bg-secondary/70 p-3 sm:p-5 flex items-center justify-center min-h-[260px] max-h-[55dvh] lg:max-h-none overflow-auto">
+          <div className="lg:col-span-8 bg-bg-secondary/70 p-3 sm:p-5 flex items-center justify-center min-h-[240px] max-h-[50dvh] lg:max-h-none overflow-auto">
             <ReactCrop
               crop={crop}
               onChange={(_, percentCrop) => setCrop(percentCrop)}
@@ -215,69 +211,65 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
               <img
                 src={rotatedPreviewUrl}
                 alt={photo.name}
-                className="max-h-[48dvh] lg:max-h-[60dvh] w-auto object-contain rounded-lg shadow-sm"
+                className="max-h-[44dvh] lg:max-h-[58dvh] w-auto object-contain rounded-lg shadow-sm"
                 draggable={false}
               />
             </ReactCrop>
           </div>
 
-          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-border p-4 sm:p-5 space-y-5 bg-surface">
-            <div className="space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-text-muted">Rotate & Flip</div>
-              <div className="grid grid-cols-4 gap-2">
+          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-border p-3.5 sm:p-4 space-y-4 bg-surface">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Rotate & Flip</div>
+              <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleRotate(-90)}
-                  className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl bg-bg-secondary hover:bg-border text-text-primary text-[11px] font-semibold transition-colors"
-                  title="Rotate 90° left"
+                  className="flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg bg-bg-secondary hover:bg-border text-text-primary text-[10px] font-semibold cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  <RotateCcw className="w-3.5 h-3.5" />
                   -90°
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRotate(90)}
-                  className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl bg-bg-secondary hover:bg-border text-text-primary text-[11px] font-semibold transition-colors"
-                  title="Rotate 90° right"
+                  className="flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg bg-bg-secondary hover:bg-border text-text-primary text-[10px] font-semibold cursor-pointer"
                 >
-                  <RotateCw className="w-4 h-4" />
+                  <RotateCw className="w-3.5 h-3.5" />
                   +90°
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlipX((v) => !v)}
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg text-[10px] font-semibold cursor-pointer ${
                     flipX ? 'bg-accent text-white' : 'bg-bg-secondary hover:bg-border text-text-primary'
                   }`}
-                  title="Flip horizontal"
                 >
-                  <FlipHorizontal2 className="w-4 h-4" />
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
                   Flip H
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlipY((v) => !v)}
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg text-[10px] font-semibold cursor-pointer ${
                     flipY ? 'bg-accent text-white' : 'bg-bg-secondary hover:bg-border text-text-primary'
                   }`}
-                  title="Flip vertical"
                 >
-                  <FlipVertical2 className="w-4 h-4" />
+                  <FlipVertical2 className="w-3.5 h-3.5" />
                   Flip V
                 </button>
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Crop Ratio</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Optional Crop</span>
                 {crop && (
                   <button
                     type="button"
                     onClick={() => setCrop(undefined)}
-                    className="text-[11px] font-semibold text-accent hover:underline"
+                    className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
                   >
-                    Clear crop
+                    Clear
                   </button>
                 )}
               </div>
@@ -287,7 +279,7 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
                     key={opt.id}
                     type="button"
                     onClick={() => handleSelectAspect(opt.value)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
                       activeAspectId === opt.id
                         ? 'bg-accent text-white border-accent'
                         : 'bg-bg-secondary text-text-secondary border-border hover:border-accent/50'
@@ -299,29 +291,29 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
               </div>
             </div>
 
-            <div className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-                <ZoomIn className="w-3.5 h-3.5" /> Resize & Position in Slot
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-1">
+                <ZoomIn className="w-3.5 h-3.5" /> Inner Zoom & Pan
               </div>
               <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-text-secondary font-medium">Zoom / Scale</span>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-text-secondary font-medium">Zoom inside frame</span>
                   <span className="font-mono font-bold text-text-primary">{Math.round(zoom * 100)}%</span>
                 </div>
                 <input
                   type="range"
-                  min={0.5}
-                  max={2.5}
+                  min={1}
+                  max={3}
                   step={0.05}
                   value={zoom}
                   onChange={(e) => setZoom(Number(e.target.value))}
                   className="w-full accent-[var(--color-accent)]"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-text-secondary">Shift X</span>
+                    <span className="text-text-secondary">Pan X</span>
                     <span className="font-mono">{Math.round(offsetX * 100)}%</span>
                   </div>
                   <input
@@ -336,7 +328,7 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
                 </div>
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-text-secondary">Shift Y</span>
+                    <span className="text-text-secondary">Pan Y</span>
                     <span className="font-mono">{Math.round(offsetY * 100)}%</span>
                   </div>
                   <input
@@ -352,56 +344,22 @@ export default function ImageEditModal({ photo, defaultAspect, onSave, onClose }
               </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="edit-photo-copies" className="text-xs font-bold uppercase tracking-wider text-text-muted">
-                  Copies on Sheet
-                </label>
-                <span className="text-xs font-mono text-text-secondary">1–50</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCopies((c) => Math.max(1, c - 1))}
-                  className="w-9 h-9 rounded-lg bg-bg-secondary hover:bg-border font-bold text-text-primary"
-                >
-                  −
-                </button>
-                <input
-                  id="edit-photo-copies"
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={copies}
-                  onChange={(e) => setCopies(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-                  className="fi flex-1 text-center font-mono py-1.5"
-                />
-                <button
-                  type="button"
-                  onClick={() => setCopies((c) => Math.min(50, c + 1))}
-                  className="w-9 h-9 rounded-lg bg-bg-secondary hover:bg-border font-bold text-text-primary"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
             <button
               type="button"
               onClick={handleReset}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
+              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-border text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-secondary cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> Reset All Edits
+              <RefreshCw className="w-3.5 h-3.5" /> Reset Edits
             </button>
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 py-3 border-t border-border flex items-center justify-end gap-2.5 shrink-0 bg-surface">
-          <button type="button" onClick={onClose} className="btn bs text-sm py-2 px-4">
+        <div className="px-4 py-2.5 border-t border-border flex items-center justify-end gap-2 shrink-0 bg-surface">
+          <button type="button" onClick={onClose} className="btn bs text-xs py-1.5 px-3.5">
             Cancel
           </button>
-          <button type="button" onClick={handleSave} className="btn bp text-sm py-2 px-5 gap-1.5">
-            <Check className="w-4 h-4" /> Apply Changes
+          <button type="button" onClick={handleSave} className="btn bp text-xs py-1.5 px-4 gap-1.5">
+            <Check className="w-3.5 h-3.5" /> Apply Changes
           </button>
         </div>
       </div>

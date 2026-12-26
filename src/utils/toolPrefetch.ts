@@ -40,6 +40,7 @@ const SPECIFIC_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   'pdf-signature-studio': () => import('../tools/PdfFormSignCompareTools'),
   'pdf-compare-tool': () => import('../tools/PdfFormSignCompareTools'),
   'pdf-invoice-generator': () => import('../tools/PdfInvoiceGenerator'),
+  'pdf-reader-online': () => import('../tools/pdfReader/PdfReaderStudio'),
   'photo-collage-maker': () => import('../tools/PhotoCollageMaker'),
   'image-border-frame-maker': () => import('../tools/ImageBorderFrameMaker'),
   'photo-mosaic-maker': () => import('../tools/PhotoMosaicMaker'),

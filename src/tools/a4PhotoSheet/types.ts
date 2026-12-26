@@ -1,16 +1,6 @@
 export type PageOrientation = 'portrait' | 'landscape';
 
-export type LayoutPresetId =
-  | 'auto'
-  | '2'
-  | '4'
-  | '6'
-  | '8'
-  | '10'
-  | 'passport-in'
-  | 'passport-us';
-
-export type FitMode = 'cover' | 'contain';
+export type ArrangeMode = 'smart-auto' | 'grid-fit';
 
 export type ExportFormat = 'pdf' | 'jpg' | 'png';
 
@@ -29,93 +19,63 @@ export interface SheetPhoto {
   src: string;
   naturalWidth: number;
   naturalHeight: number;
+  // Base orientation/crop edits (non-destructive)
   rotation: 0 | 90 | 180 | 270;
   flipX: boolean;
   flipY: boolean;
-  zoom: number; // 0.5..2.5
+  crop: CropRect | null;
+  // Inside-frame zoom & pan (1 = full photo visible, zero cutting)
+  zoom: number; // 1..3
   offsetX: number; // -1..1
   offsetY: number; // -1..1
-  crop: CropRect | null;
-  copies: number; // 1..50
-}
-
-export interface SheetSettings {
-  orientation: PageOrientation;
-  layoutPreset: LayoutPresetId;
-  marginMm: number; // outer page margin (0..30mm)
-  spacingMm: number; // gap between images (0..20mm)
-  borderEnabled: boolean;
-  borderWidthPx: number; // 1..6 (visual px, scaled accurately at 300 DPI)
-  borderColor: string;
-  cutMarks: boolean;
-  fitMode: FitMode;
-  backgroundColor: string;
-  dpi: PrintDpi;
-  jpgQuality: number; // 0.7..1.0
-  autoCenterGrid: boolean;
-  showPageNumber: boolean;
-}
-
-export interface SlotRectMm {
-  index: number;
-  row: number;
-  col: number;
+  // Free placement on the single A4 sheet (millimeters)
   xMm: number;
   yMm: number;
   wMm: number;
   hMm: number;
+  // Free tilt angle in degrees (-180..180, layered on top of 90° steps)
+  tiltDeg: number;
+  // Visual stacking order
+  zIndex: number;
+  // Fit mode inside photo frame ('contain' guarantees zero cutting)
+  fitMode: 'contain' | 'cover';
 }
 
-export interface ComputedSheetLayout {
-  pageWidthMm: number;
-  pageHeightMm: number;
-  cols: number;
-  rows: number;
-  capacity: number;
-  slotWidthMm: number;
-  slotHeightMm: number;
-  isFixedPhysicalSize: boolean;
-  label: string;
-  slots: SlotRectMm[];
+export interface SheetSettings {
+  orientation: PageOrientation;
+  arrangeMode: ArrangeMode;
+  marginMm: number; // outer page margin (0..25mm)
+  spacingMm: number; // gap between photos (0..18mm)
+  borderEnabled: boolean;
+  borderWidthPx: number; // 1..8 (visual px, scaled proportionally to DPI)
+  borderColor: string;
+  cutMarks: boolean;
+  backgroundColor: string;
+  dpi: PrintDpi;
+  jpgQuality: number; // 0.7..1.0
+  snapToGuides: boolean;
 }
 
-export interface ExpandedSlotEntry {
-  photo: SheetPhoto;
-  copyIndex: number;
-  globalIndex: number;
+export interface SnapGuides {
+  verticalCenter: boolean;
+  horizontalCenter: boolean;
+  marginLeft: boolean;
+  marginRight: boolean;
+  marginTop: boolean;
+  marginBottom: boolean;
 }
-
-export interface LayoutPresetOption {
-  id: LayoutPresetId;
-  label: string;
-  shortLabel: string;
-  badge?: string;
-}
-
-export const LAYOUT_PRESETS: LayoutPresetOption[] = [
-  { id: 'auto', label: 'Auto Arrange', shortLabel: 'Auto', badge: 'Smart' },
-  { id: '2', label: '2 Photos', shortLabel: '2' },
-  { id: '4', label: '4 Photos', shortLabel: '4' },
-  { id: '6', label: '6 Photos', shortLabel: '6' },
-  { id: '8', label: '8 Photos', shortLabel: '8' },
-  { id: '10', label: '10 Photos', shortLabel: '10' },
-  { id: 'passport-in', label: 'Passport 35×45 mm', shortLabel: 'Passport', badge: '35×45' },
-  { id: 'passport-us', label: 'US Passport 2×2 in', shortLabel: '2×2"', badge: '51×51' },
-];
 
 export const DEFAULT_SHEET_SETTINGS: SheetSettings = {
   orientation: 'portrait',
-  layoutPreset: '4',
+  arrangeMode: 'smart-auto',
   marginMm: 8,
   spacingMm: 4,
   borderEnabled: true,
-  borderWidthPx: 2,
-  borderColor: '#000000',
-  cutMarks: true,
-  fitMode: 'cover',
+  borderWidthPx: 1,
+  borderColor: '#cbd5e1',
+  cutMarks: false,
   backgroundColor: '#ffffff',
   dpi: 300,
   jpgQuality: 0.94,
-  autoCenterGrid: true,
-  showPageNumber: false,
+  snapToGuides: true,
 };

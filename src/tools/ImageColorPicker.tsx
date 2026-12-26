@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, Droplet, Copy, CheckCircle2, Trash2, Image as ImageIcon, Plus, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Upload, Droplet, Copy, CheckCircle2 } from 'lucide-react';
 import ToolLayout from '../components/tool-system/ToolLayout';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 
 interface ProcessedImage {
   file: File;
@@ -13,22 +14,23 @@ export default function ImageColorPicker() {
   const [color, setColor] = useState<string | null>(null);
   const [rgb, setRgb] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
 
   const handleFiles = (files: File[]) => {
     if (files.length > 0) {
-      const newImages = files.map((file: File) => ({
-        file,
-        preview: URL.createObjectURL(file)
-      }));
+      const file = files[0];
       setImages(prev => {
-        const isFirst = prev.length === 0;
-        if (isFirst) {
-          setCurrentIndex(0);
-        }
-        return [...prev, ...newImages];
+        prev.forEach(img => {
+          if (img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview);
+        });
+        return [{
+          file,
+          preview: URL.createObjectURL(file)
+        }];
       });
+      setCurrentIndex(0);
       setColor(null);
       setRgb(null);
     }
@@ -90,16 +92,7 @@ export default function ImageColorPicker() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const removeImage = (index: number) => {
-    setImages(prev => prev.filter((_, i) => i !== index));
-    if (currentIndex >= index && currentIndex > 0) {
-      setCurrentIndex(currentIndex - 1);
-    }
-    setColor(null);
-    setRgb(null);
-  };
-
-  const currentImage = images[currentIndex];
+  const currentImage = images[0];
 
   const faqs = [
     {
@@ -107,8 +100,8 @@ export default function ImageColorPicker() {
       a: "Upload your image, then simply hover your mouse (or drag your finger on mobile) over the image. The color under your cursor will be displayed in the panel. Click the image to copy the HEX code."
     },
     {
-      q: "Can I pick colors from multiple images?",
-      a: "Yes, you can upload multiple images at once. Use the thumbnail strip below the main image to switch between them."
+      q: "Is my image private?",
+      a: "Yes. Color extraction runs locally inside your browser and your image is never uploaded to a server."
     },
     {
       q: "What color formats are supported?",
@@ -122,7 +115,7 @@ export default function ImageColorPicker() {
       description="Extract precise colors from any image. Hover to pick, click to copy HEX and RGB codes instantly."
       toolId="image-color-picker"
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       faq={faqs}
     >
       {({ file, state, onComplete, onReset }) => {
@@ -145,20 +138,20 @@ export default function ImageColorPicker() {
         if (images.length === 0) return null;
 
         return (
-          <div className="max-w-[1200px] mx-auto w-full p-4 lg:p-6 flex flex-col gap-5 h-full">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 flex-1 min-h-0">
-              {/* Left Controls (Sidebar) */}
-              <aside className="bg-surface border border-border rounded-2xl flex flex-col shadow-sm order-2 lg:order-1 overflow-hidden h-auto lg:h-full">
-                <div className="p-5 space-y-6 overflow-y-auto scrollbar-hide flex-1">
+          <div className="max-w-[1200px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 h-full">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 h-full overflow-hidden">
+              {/* Right Settings Panel (Scrollable) */}
+              <aside className="lg:col-span-4 xl:col-span-3 bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 overflow-hidden min-h-0 h-auto lg:h-full">
+                <div className="p-3 space-y-3 overflow-y-auto overscroll-contain flex-1 min-h-0">
                   <div className="space-y-4">
-                    <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
-                      <Droplet className="w-5 h-5 text-accent" /> Picked Color
+                    <h3 className="font-bold text-sm flex items-center gap-1.5 text-text-primary">
+                      <Droplet className="w-4 h-4 text-accent" /> Picked Color
                     </h3>
 
                     {color ? (
-                      <div className="space-y-6">
+                      <div className="space-y-3">
                         <div 
-                          className="w-32 h-32 mx-auto rounded-full shadow-lg border-4 border-white"
+                          className="w-20 h-20 mx-auto rounded-full shadow-md border-4 border-white"
                           style={{ backgroundColor: color }}
                         ></div>
                         
@@ -182,7 +175,7 @@ export default function ImageColorPicker() {
                         <p className="text-sm text-text-muted mt-4 text-center">Hover over the image to pick a color, click the image to copy HEX.</p>
                       </div>
                     ) : (
-                      <div className="py-12 text-text-muted text-center border-2 border-dashed border-border rounded-xl">
+                      <div className="py-6 text-text-muted text-center border-2 border-dashed border-border rounded-xl">
                         Hover over the image to pick a color
                       </div>
                     )}
@@ -196,66 +189,33 @@ export default function ImageColorPicker() {
               </aside>
 
               {/* Right Preview */}
-              <main className="bg-surface border border-border rounded-2xl flex flex-col shadow-sm order-1 lg:order-2 overflow-hidden min-h-[400px] lg:min-h-0 h-auto lg:h-full relative p-4 gap-4">
-                {/* Thumbnail Strip */}
-                <div className="flex items-center gap-2 bg-bg-secondary/50 p-2 rounded-xl border border-border shadow-sm overflow-hidden shrink-0">
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
-                    {images.map((img, idx) => (
-                      <div 
-                        key={idx} 
-                        onClick={() => {
-                          setCurrentIndex(idx);
-                          setColor(null);
-                          setRgb(null);
-                        }}
-                        className={`relative flex-shrink-0 w-12 h-12 rounded-lg overflow-hidden cursor-pointer border-2 transition-all ${currentIndex === idx ? 'border-accent scale-105 shadow-md' : 'border-transparent hover:border-border scale-100'}`}
-                      >
-                        <img src={img.preview} alt={`Thumb ${idx}`} className="w-full h-full object-cover" />
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); removeImage(idx); }}
-                          className="absolute bottom-0.5 right-0.5 bg-red-500/80 backdrop-blur-sm text-white p-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                    <label className="flex-shrink-0 w-12 h-12 rounded-lg border-2 border-dashed border-border flex flex-col items-center justify-center gap-0 text-text-muted hover:border-accent hover:text-accent transition-all cursor-pointer bg-surface/30">
-                      <Plus className="w-4 h-4" />
-                      <span className="text-[8px] font-bold uppercase mt-0.5">Add</span>
-                      <input 
-                        type="file" 
-                        accept="image/*" 
-                        multiple
+              {/* Left Preview Area */}
+              <main className="lg:col-span-8 xl:col-span-9 bg-surface border border-border rounded-xl flex flex-col shadow-sm order-1 lg:order-1 overflow-hidden min-h-[240px] lg:min-h-0 h-auto lg:h-full relative p-2 gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-bg-secondary/50 px-2 py-1 rounded-lg border border-border shrink-0">
+                  <span className="text-xs font-semibold text-text-secondary truncate max-w-[200px]" title={currentImage?.file.name}>
+                    {currentImage?.file.name}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+                    <label className="px-2 py-1 rounded-md border border-border bg-surface hover:bg-bg-secondary text-[11px] font-semibold text-text-primary inline-flex items-center gap-1 cursor-pointer">
+                      <Upload className="w-3 h-3 text-accent" /> Change
+                      <input
+                        type="file"
+                        accept="image/*"
                         onChange={(e) => {
                           if (e.target.files) handleFiles(Array.from(e.target.files));
-                        }} 
-                        className="hidden" 
+                          e.target.value = '';
+                        }}
+                        className="hidden"
                       />
                     </label>
-                  </div>
-                  
-                  <div className="flex items-center gap-1 pr-1">
-                    <button 
-                      onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
-                      disabled={currentIndex === 0}
-                      className="p-2 rounded-lg bg-surface border border-border hover:bg-bg-secondary disabled:opacity-30 transition-colors"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button 
-                      onClick={() => setCurrentIndex(prev => Math.min(images.length - 1, prev + 1))}
-                      disabled={currentIndex === images.length - 1}
-                      className="p-2 rounded-lg bg-surface border border-border hover:bg-bg-secondary disabled:opacity-30 transition-colors"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
 
                 {/* Main Working Area */}
-                <div className="flex-1 relative bg-bg-secondary/30 rounded-xl overflow-hidden border border-border flex flex-col items-center justify-center p-4 shadow-inner">
+                <div className="flex-1 min-h-0 relative bg-bg-secondary/30 rounded-lg overflow-auto border border-border flex items-start justify-center p-2">
                   {currentImage && (
-                    <div className="w-full h-full max-h-[60vh] lg:max-h-none flex items-center justify-center overflow-auto scrollbar-hide cursor-crosshair touch-none">
+                    <div className="w-full flex items-start justify-center cursor-crosshair touch-none">
                       <img 
                         ref={imgRef}
                         src={currentImage.preview} 
@@ -265,7 +225,11 @@ export default function ImageColorPicker() {
                         onTouchMove={handleTouchMove}
                         onTouchStart={handleTouchMove}
                         onClick={() => color && copyToClipboard(color)}
-                        className="max-w-full max-h-full object-contain shadow-sm rounded-lg" 
+                        style={{
+                          transform: `scale(${previewZoom})`,
+                          transformOrigin: 'top center',
+                        }}
+                        className="max-w-full max-h-[65vh] object-contain shadow-sm rounded-lg transition-transform duration-150" 
                       />
                       <canvas ref={canvasRef} className="hidden" />
                     </div>

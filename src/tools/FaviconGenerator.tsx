@@ -1,10 +1,12 @@
 import React, { useState, useRef } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
 import { Upload, Download, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const SIZES = [16, 32, 48, 64, 128, 256];
 
 export default function FaviconGenerator() {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  useToolWindowMode(Boolean(imageSrc));
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -187,8 +189,8 @@ export default function FaviconGenerator() {
           <p className="mt-2.5 text-[11px] font-medium text-text-muted">Supports: PNG, JPG, SVG up to 10MB</p>
         </div>
       ) : (
-        <div className="space-y-8">
-          <div className="flex flex-col md:flex-row gap-8 items-center justify-center bg-gray-50 p-8 rounded-xl border border-gray-100">
+        <div className="space-y-4">
+          <div className="flex flex-col md:flex-row gap-4 items-center justify-center bg-gray-50 p-4 sm:p-5 rounded-xl border border-gray-100">
             <div className="text-center">
               <p className="text-sm font-medium text-gray-500 mb-4">Original Image</p>
               <div className="w-48 h-48 bg-white rounded-lg shadow-sm border border-gray-200 flex items-center justify-center p-4 overflow-hidden">

@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import {
   ArrowLeftRight,
   Download,
@@ -133,6 +135,7 @@ function loadImageFile(file: File): Promise<CollagePhoto> {
 
 export default function PhotoCollageMaker() {
   const [photos, setPhotos] = useState<CollagePhoto[]>([]);
+  useToolWindowMode(photos.length > 0);
   const [templateId, setTemplateId] = useState<string>('4-grid');
   const [aspectId, setAspectId] = useState<string>('1:1');
   const [padding, setPadding] = useState(28);
@@ -154,6 +157,7 @@ export default function PhotoCollageMaker() {
   const [swapSourceCell, setSwapSourceCell] = useState<number | null>(null);
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg' | 'webp'>('png');
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
 
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const cellBoxesRef = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
@@ -468,7 +472,7 @@ export default function PhotoCollageMaker() {
   const activePhoto = photos[selectedCell];
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       {photos.length === 0 ? (
         <div
           onDragOver={(e) => {
@@ -514,9 +518,9 @@ export default function PhotoCollageMaker() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-          {/* Controls Sidebar */}
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm order-2 lg:order-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+          {/* Right Controls Sidebar (Scrollable) */}
+          <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-xl p-3 sm:p-4 space-y-3 shadow-sm order-2 lg:order-2 settings-scroll-pane">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold text-base flex items-center gap-2">
                 <Grid className="w-4 h-4 text-accent" /> Layout & Style
@@ -774,8 +778,8 @@ export default function PhotoCollageMaker() {
             </div>
           </div>
 
-          {/* Interactive Canvas + Selected Cell Controls */}
-          <div className="lg:col-span-7 bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 shadow-sm order-1 lg:order-2">
+          {/* Left Interactive Canvas + Selected Cell Controls (Pinned) */}
+          <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-xl p-3 flex flex-col gap-2.5 shadow-sm order-1 lg:order-1 preview-sticky-pane">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
@@ -793,15 +797,22 @@ export default function PhotoCollageMaker() {
               </button>
             </div>
 
-            <div className="flex-1 flex items-center justify-center bg-bg-secondary/60 rounded-xl p-3 sm:p-4 min-h-[320px]">
-              <canvas
-                ref={previewCanvasRef}
-                onPointerDown={handleCanvasPointerDown}
-                onPointerMove={handleCanvasPointerMove}
-                onPointerUp={handleCanvasPointerUp}
-                onPointerCancel={handleCanvasPointerUp}
-                className="max-w-full max-h-[540px] w-auto h-auto rounded-lg shadow-lg cursor-grab active:cursor-grabbing touch-none"
-              />
+            <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
+            <div className="flex-1 flex items-start justify-center bg-bg-secondary/60 rounded-xl p-3 min-h-[300px] overflow-auto">
+              <div
+                className="flex justify-center transition-transform duration-150"
+                style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
+              >
+                <canvas
+                  ref={previewCanvasRef}
+                  onPointerDown={handleCanvasPointerDown}
+                  onPointerMove={handleCanvasPointerMove}
+                  onPointerUp={handleCanvasPointerUp}
+                  onPointerCancel={handleCanvasPointerUp}
+                  className="max-w-full max-h-[55vh] w-auto h-auto rounded-lg shadow-lg cursor-grab active:cursor-grabbing touch-none"
+                />
+              </div>
             </div>
 
             {/* Selected Slot Controls */}

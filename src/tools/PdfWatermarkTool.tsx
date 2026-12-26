@@ -739,7 +739,7 @@ export default function PdfWatermarkTool() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
           {/* Left Settings Panel */}
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm lg:max-h-[700px] lg:overflow-y-auto order-2 lg:order-1">
+          <div className="lg:col-span-5 bg-surface border border-border rounded-xl p-2.5 sm:p-3 space-y-2.5 shadow-sm lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto order-2 lg:order-1 settings-scroll-pane">
             {/* Mode Switch */}
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -1281,7 +1281,7 @@ export default function PdfWatermarkTool() {
                   onPointerMove={handlePreviewPointerMove}
                   onPointerUp={handlePreviewPointerUp}
                   onPointerCancel={handlePreviewPointerUp}
-                  className={`max-w-full max-h-[510px] w-auto h-auto rounded-lg shadow-xl border border-border/60 bg-white touch-none ${
+                  className={`max-w-full max-h-[calc(100dvh-11rem)] w-auto h-auto rounded-lg shadow-lg border border-border/60 bg-white touch-none ${
                     layoutMode === 'single' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
                   }`}
                   style={previewZoom > 1 ? { maxHeight: 'none', width: '100%' } : undefined}

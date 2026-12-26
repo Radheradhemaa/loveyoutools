@@ -426,7 +426,7 @@ export default function PhotoFilters() {
             />
 
             {/* --- LEFT / TOP PREVIEW WORKSPACE --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden order-1 lg:order-2">
+            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden order-1 lg:order-1">
               {/* Top Floating Responsive Controls */}
               <div className="w-full px-2 sm:px-4 pt-2 pb-1 flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
                 <div className="max-w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:gap-x-3 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl sm:rounded-full shadow-md border border-gray-200">
@@ -501,7 +501,7 @@ export default function PhotoFilters() {
               <div
                 ref={scrollContainerRef}
                 onWheel={handlePreviewWheel}
-                className="flex-1 w-full overflow-auto p-4 sm:p-6 min-h-0 flex items-center justify-center relative"
+                className="flex-1 w-full overflow-auto p-2 sm:p-3 min-h-0 flex items-center justify-center relative"
               >
                 <div className="min-h-full flex flex-col items-center justify-center m-auto w-max min-w-full">
                   <div
@@ -535,7 +535,7 @@ export default function PhotoFilters() {
 
                 {isExporting && (
                   <div className="absolute inset-0 bg-black/45 backdrop-blur-xs z-40 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl p-6 shadow-2xl border border-gray-200 max-w-xs w-full text-center space-y-3">
+                    <div className="bg-white rounded-xl p-4 shadow-xl border border-gray-200 max-w-xs w-full text-center space-y-2.5">
                       <Loader2 className="w-8 h-8 animate-spin text-[#e8501a] mx-auto" />
                       <div className="text-sm font-extrabold text-gray-900">
                         Rendering Ultra HD Photo...
@@ -556,7 +556,7 @@ export default function PhotoFilters() {
             </main>
 
             {/* --- RIGHT / BOTTOM STUDIO CONTROLS SIDEBAR --- */}
-            <aside className="w-full lg:w-[350px] bg-white border-t lg:border-t-0 lg:border-r border-gray-200 flex flex-col h-[46dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-1 shrink-0">
+            <aside className="w-full lg:w-[320px] xl:w-[340px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[46dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-2 shrink-0 min-h-0">
               {/* Studio Tabs */}
               <div className="p-2.5 border-b border-gray-200 bg-gray-50/70 shrink-0">
                 <div className="grid grid-cols-3 gap-1.5 bg-gray-200/70 p-1 rounded-xl">

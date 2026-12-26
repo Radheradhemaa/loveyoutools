@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import {
   Bold,
-  CheckCircle2,
   Copy,
   Download,
-  FileArchive,
   FlipHorizontal,
   FlipVertical,
   Grid,
@@ -14,13 +14,11 @@ import {
   Layers,
   Move,
   Plus,
-  RefreshCw,
   RotateCw,
   Trash2,
   Type,
   Upload,
 } from 'lucide-react';
-import JSZip from 'jszip';
 
 type WatermarkKind = 'text' | 'image';
 type BlendMode = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'soft-light';
@@ -244,8 +242,8 @@ export default function WatermarkAdder() {
   // Export settings
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg' | 'webp'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
-  const [exporting, setExporting] = useState(false);
   const [isDraggingBase, setIsDraggingBase] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
 
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const layerBoxesRef = useRef<Record<string, { cx: number; cy: number; w: number; h: number }>>({});
@@ -305,7 +303,11 @@ export default function WatermarkAdder() {
       }
     }
     if (loaded.length > 0) {
-      setBaseImages((prev) => [...prev, ...loaded]);
+      setBaseImages((prev) => {
+        prev.forEach((b) => URL.revokeObjectURL(b.url));
+        return [loaded[0]];
+      });
+      setActiveImageIdx(0);
     }
   };
 
@@ -422,6 +424,7 @@ export default function WatermarkAdder() {
   };
 
   const activeBase = baseImages[activeImageIdx] || baseImages[0] || null;
+  useToolWindowMode(Boolean(activeBase));
   const activeLayer = layers.find((l) => l.id === selectedLayerId) || layers[0] || null;
 
   useEffect(() => {
@@ -542,54 +545,8 @@ export default function WatermarkAdder() {
     document.body.removeChild(a);
   };
 
-  const exportAllZip = async () => {
-    if (baseImages.length === 0) return;
-    if (baseImages.length === 1) {
-      await exportSingle(baseImages[0]);
-      return;
-    }
-    setExporting(true);
-    try {
-      const zip = new JSZip();
-      const mime =
-        exportFormat === 'jpeg'
-          ? 'image/jpeg'
-          : exportFormat === 'webp'
-          ? 'image/webp'
-          : 'image/png';
-      const ext = exportFormat === 'jpeg' ? 'jpg' : exportFormat;
-
-      for (let i = 0; i < baseImages.length; i++) {
-        const item = baseImages[i];
-        const outCanvas = document.createElement('canvas');
-        renderCompositeToCanvas(outCanvas, item, null, false);
-        const dataUrl = outCanvas.toDataURL(mime, jpegQuality / 100);
-        const base64 = dataUrl.split(',')[1];
-        if (base64) {
-          zip.file(
-            `${item.file.name.replace(/\.[^.]+$/, '')}-watermarked.${ext}`,
-            base64,
-            { base64: true }
-          );
-        }
-      }
-
-      const blob = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `watermarked-images-${Date.now()}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       {!activeBase ? (
         <div
           onDragOver={(e) => {
@@ -611,33 +568,32 @@ export default function WatermarkAdder() {
           <input
             type="file"
             accept="image/*"
-            multiple
             onChange={(e) => {
               if (e.target.files) void addBaseFiles(e.target.files);
               e.target.value = '';
             }}
-            aria-label="Upload photos to watermark"
+            aria-label="Upload photo to watermark"
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
           <div className="flex flex-col items-center">
             <div className="w-11 h-11 bg-accent/10 text-accent rounded-xl mb-3 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Layers className="w-5 h-5" />
             </div>
-            <p className="font-bold text-base text-text-primary mb-1">
-              Select or Drop Photo(s) to Watermark
+            <p className="font-bold text-sm sm:text-base text-text-primary mb-1">
+              Select or Drop Photo to Watermark
             </p>
             <p className="text-text-muted text-xs mb-3.5">
-              Add custom text watermarks, PNG/SVG logos, signatures, tiled patterns & batch export as ZIP
+              Add custom text watermarks, PNG/SVG logos, signatures, and tiled patterns
             </p>
             <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent group-hover:bg-accent-hover text-white text-sm font-semibold shadow-sm transition-colors">
-              <Upload className="w-4 h-4" /> Select Image(s)
+              <Upload className="w-4 h-4" /> Select Image
             </span>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-          {/* Left Studio Controls */}
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm order-2 lg:order-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+          {/* Right Studio Controls (Scrollable) */}
+          <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-xl p-3 sm:p-4 space-y-3 shadow-sm order-2 lg:order-2 settings-scroll-pane">
             {/* Add Watermark Layer Buttons */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -1145,29 +1101,14 @@ export default function WatermarkAdder() {
                   className="btn bp flex-1 gap-1.5 text-xs sm:text-sm"
                 >
                   <Download className="w-4 h-4" />
-                  Download Current
+                  Download Image
                 </button>
-                {baseImages.length > 1 && (
-                  <button
-                    type="button"
-                    disabled={exporting}
-                    onClick={() => void exportAllZip()}
-                    className="btn bs flex-1 gap-1.5 text-xs sm:text-sm"
-                  >
-                    {exporting ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <FileArchive className="w-4 h-4" />
-                    )}
-                    Download All ({baseImages.length}) ZIP
-                  </button>
-                )}
               </div>
             </div>
           </div>
 
-          {/* Right Live Interactive Canvas */}
-          <div className="lg:col-span-7 bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm order-1 lg:order-2">
+          {/* Left Live Interactive Canvas (Pinned) */}
+          <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-xl p-2 flex flex-col gap-2 shadow-sm order-1 lg:order-1 preview-sticky-pane">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
                 <Move className="w-3.5 h-3.5 text-accent" />
@@ -1175,13 +1116,12 @@ export default function WatermarkAdder() {
                 {activeBase.img.naturalHeight} px
               </span>
 
-              <div className="flex items-center gap-2">
-                <label className="btn bs px-3 py-1.5 text-xs gap-1 cursor-pointer">
-                  <ImagePlus className="w-3.5 h-3.5" /> + Add Photo
+              <div className="flex items-center gap-1.5">
+                <label className="btn bs px-2.5 py-1 text-xs gap-1 cursor-pointer">
+                  <ImagePlus className="w-3.5 h-3.5" /> Change Photo
                   <input
                     type="file"
                     accept="image/*"
-                    multiple
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files) void addBaseFiles(e.target.files);
@@ -1195,16 +1135,19 @@ export default function WatermarkAdder() {
                     baseImages.forEach((b) => URL.revokeObjectURL(b.url));
                     setBaseImages([]);
                     setActiveImageIdx(0);
+                    setPreviewZoom(1);
                   }}
-                  className="btn bs px-3 py-1.5 text-xs text-red-500 gap-1"
+                  className="btn bs px-2.5 py-1 text-xs text-red-500 gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Clear
                 </button>
               </div>
             </div>
 
+            <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
             <div
-              className="flex-1 flex items-center justify-center rounded-xl p-3 sm:p-4 min-h-[340px] border border-border overflow-hidden"
+              className="flex-1 overflow-auto flex items-start justify-center rounded-xl p-2.5 min-h-[260px] max-h-[calc(100dvh-13rem)] border border-border"
               style={{
                 backgroundImage:
                   'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
@@ -1218,35 +1161,13 @@ export default function WatermarkAdder() {
                 onPointerMove={handleCanvasPointerMove}
                 onPointerUp={handleCanvasPointerUp}
                 onPointerCancel={handleCanvasPointerUp}
-                className="max-w-full max-h-[540px] w-auto h-auto rounded shadow-xl cursor-move touch-none"
+                style={{
+                  transform: `scale(${previewZoom})`,
+                  transformOrigin: 'top center',
+                }}
+                className="max-w-full max-h-[420px] w-auto h-auto rounded shadow-xl cursor-move touch-none transition-transform duration-150"
               />
             </div>
-
-            {baseImages.length > 1 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {baseImages.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveImageIdx(idx)}
-                    className={`relative shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
-                      activeImageIdx === idx
-                        ? 'border-accent ring-2 ring-accent/30'
-                        : 'border-border opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={item.url}
-                      alt={item.file.name}
-                      className="w-full h-full object-cover"
-                    />
-                    {activeImageIdx === idx && (
-                      <CheckCircle2 className="w-4 h-4 text-accent bg-white rounded-full absolute bottom-1 right-1" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}

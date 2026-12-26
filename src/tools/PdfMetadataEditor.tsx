@@ -453,7 +453,7 @@ export default function PdfMetadataEditor() {
                     className="fi"
                     value={producer}
                     onChange={(e) => setProducer(e.target.value)}
-                    placeholder="e.g., LoveYouTools PDF Engine"
+                    placeholder="e.g., SonuPix PDF Engine"
                   />
                 </div>
                 <div className="fg">

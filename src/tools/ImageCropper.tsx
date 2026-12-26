@@ -1,10 +1,9 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import ReactCrop, { Crop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
-import { Download, Settings, RefreshCw, Crop as CropIcon, Trash2, CheckCircle2, AlertCircle, Plus, ChevronLeft, ChevronRight, X, Layers } from 'lucide-react';
-import JSZip from 'jszip';
+import { Download, Settings, RefreshCw, Crop as CropIcon, CheckCircle2, AlertCircle, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import ToolLayout from '../components/tool-system/ToolLayout';
-import RelatedTools from '../components/tool-system/RelatedTools';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 
 interface ProcessedImage {
   file: File;
@@ -31,15 +30,18 @@ export default function ImageCropper() {
 
   const handleFiles = (files: File[]) => {
     if (files.length > 0) {
-      const newImages = files.map((file: File) => ({
-        file,
-        preview: URL.createObjectURL(file),
-        output: null
-      }));
+      const file = files[0];
       setImages(prev => {
-        setTimeout(() => setCurrentIndex(prev.length), 0);
-        return [...prev, ...newImages];
+        prev.forEach(img => {
+          if (img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview);
+        });
+        return [{
+          file,
+          preview: URL.createObjectURL(file),
+          output: null
+        }];
       });
+      setCurrentIndex(0);
     }
   };
 
@@ -120,82 +122,54 @@ export default function ImageCropper() {
 
   const downloadAll = async () => {
     const finalImages = [...images];
-    
-    // Auto-crop current image if it hasn't been cropped and we have a valid crop box
-    if (finalImages.length > 0 && !finalImages[currentIndex].output && completedCrop && imgRef.current) {
+    if (finalImages.length === 0) return;
+
+    const target = finalImages[0];
+    if (!target.output && completedCrop && imgRef.current) {
       const dataUrl = generateCropDataUrl(imgRef.current, completedCrop);
       if (dataUrl) {
-        finalImages[currentIndex].output = dataUrl;
+        target.output = dataUrl;
         setImages(finalImages);
       }
     }
 
-    const processedImages = finalImages.filter(img => img.output);
-    if (processedImages.length === 0) return;
-
-    if (processedImages.length === 1) {
-      const blob = dataURLtoBlob(processedImages[0].output!);
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `cropped_${processedImages[0].file.name}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      return;
-    }
-
-    const zip = new JSZip();
-    
-    for (const img of processedImages) {
-      const blob = dataURLtoBlob(img.output!);
-      zip.file(`cropped_${img.file.name}`, blob);
-    }
-
-    const content = await zip.generateAsync({ type: 'blob' });
-    const url = URL.createObjectURL(content);
+    if (!target.output) return;
+    const blob = dataURLtoBlob(target.output);
+    const blobUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = 'cropped_images.zip';
+    a.href = blobUrl;
+    a.download = `cropped_${target.file.name}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   };
 
-  const removeImage = (index: number) => {
-    setImages(prev => prev.filter((_, i) => i !== index));
-    if (currentIndex >= index && currentIndex > 0) {
-      setCurrentIndex(currentIndex - 1);
-    }
-  };
-
-  const currentImage = images[currentIndex];
-  const processedCount = images.filter(img => img.output).length;
+  const currentImage = images[0];
+  const processedCount = currentImage?.output ? 1 : 0;
 
   const faqs = [
     {
-      q: "How do I crop multiple images at once?",
-      a: "Simply upload all your images together. You can then navigate through them using the thumbnail strip, apply crops individually, and finally download all cropped images as a single ZIP file."
+      q: "How do I crop an image?",
+      a: "Upload your image, drag the corners of the crop box to select the desired area, choose an aspect ratio if needed, and download your cropped image."
     },
     {
       q: "What aspect ratios are supported?",
       a: "We support common aspect ratios like 1:1 (Square), 16:9 (Landscape), 4:3, and 9:16 (Portrait). You can also use 'Freeform' to crop to any custom dimension."
     },
     {
-      q: "Is there a limit to the number of images?",
-      a: "While there's no hard limit, we recommend processing up to 20-30 images at a time for the best performance, as all processing happens in your browser's memory."
+      q: "Is my image private?",
+      a: "Yes. All cropping happens locally inside your browser and your image is never uploaded to any server."
     }
   ];
 
   return (
     <ToolLayout
       title="Image Cropper"
-      description="Crop one or multiple images instantly with precision. Support for standard aspect ratios."
+      description="Crop images instantly with precision and standard aspect ratios."
       toolId="image-cropper"
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       faq={faqs}
       onDownload={downloadAll}
     >
@@ -221,71 +195,36 @@ export default function ImageCropper() {
 
         return (
           <div className="w-full min-h-full lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
-            {/* Left Preview Section - 2/3 width on desktop */}
-            <main className="flex-1 lg:flex-[3] bg-[#f5f5f5] flex flex-col overflow-hidden relative min-h-[40vh] lg:min-h-0">
-              {/* Thumbnail Strip */}
-              <div className="p-4 bg-surface border-b border-border flex items-center gap-4 shrink-0 overflow-hidden text-text-primary">
-                <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide flex-1 items-center">
-                  {images.map((img, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => setCurrentIndex(idx)}
-                      className={`relative flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden cursor-pointer border-2 transition-all duration-300 ${currentIndex === idx ? 'border-accent scale-105 shadow-xl' : 'border-transparent opacity-60 hover:opacity-100 hover:border-border scale-100'}`}
-                    >
-                      <img src={img.output || img.preview} alt={`Thumb ${idx}`} className="w-full h-full object-cover" />
-                      {img.output && (
-                        <div className="absolute top-1 right-1 bg-success text-white rounded-full p-0.5 shadow-sm">
-                          <CheckCircle2 className="w-3 h-3" />
-                        </div>
-                      )}
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); removeImage(idx); }}
-                        className="absolute bottom-1 right-1 bg-red-500/80 backdrop-blur-sm text-white p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                  <label className="flex-shrink-0 w-16 h-16 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-1 text-text-muted hover:border-accent hover:text-accent transition-all cursor-pointer bg-surface/30 hover:bg-accent/5">
-                    <Plus className="w-5 h-5" />
-                    <span className="text-[8px] font-black uppercase">Add</span>
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      multiple
+            {/* Left Preview Section */}
+            <main className="flex-1 bg-[#f5f5f5] flex flex-col overflow-hidden relative min-h-[260px] lg:min-h-0">
+              <div className="px-2 py-1 bg-surface border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-semibold text-text-secondary truncate max-w-[200px]" title={currentImage?.file.name}>
+                  {currentImage?.file.name}
+                </span>
+                <div className="flex items-center gap-2">
+                  <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+                  <label className="px-2 py-1 rounded-md border border-border bg-bg-secondary hover:bg-border text-[11px] font-semibold text-text-primary inline-flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3 text-accent" /> Change
+                    <input
+                      type="file"
+                      accept="image/*"
                       onChange={(e) => {
                         if (e.target.files) handleFiles(Array.from(e.target.files));
-                      }} 
-                      className="hidden" 
+                        e.target.value = '';
+                      }}
+                      className="hidden"
                     />
                   </label>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  <button 
-                    onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
-                    disabled={currentIndex === 0}
-                    className="p-3 rounded-xl bg-surface border border-border hover:bg-bg-secondary disabled:opacity-30 transition-all shadow-sm"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button 
-                    onClick={() => setCurrentIndex(prev => Math.min(images.length - 1, prev + 1))}
-                    disabled={currentIndex === images.length - 1}
-                    className="p-3 rounded-xl bg-surface border border-border hover:bg-bg-secondary disabled:opacity-30 transition-all shadow-sm"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
                 </div>
               </div>
 
               {/* Main Working Area */}
-              <div className="flex-1 relative overflow-auto flex flex-col items-center justify-center p-4 lg:p-8">
+              <div className="flex-1 min-h-0 relative overflow-auto flex items-start justify-center p-2">
                 {currentImage && (
-                  <div className="w-full h-full flex items-center justify-center min-h-0">
+                  <div className="w-full flex items-start justify-center min-h-0">
                     {currentImage.output ? (
                       <div 
-                        className="relative animate-in zoom-in-95 duration-500 flex items-center justify-center w-full h-full transition-transform duration-300 origin-center"
+                        className="relative flex items-start justify-center w-full transition-transform duration-200 origin-top"
                         style={{ transform: `scale(${zoom})` }}
                       >
                         <img 
@@ -311,9 +250,9 @@ export default function ImageCropper() {
                         </button>
                       </div>
                     ) : (
-                      <div className="w-full h-full max-h-[70vh] lg:max-h-none flex items-center justify-center p-4">
+                      <div className="w-full flex items-start justify-center p-1">
                         <div 
-                          className="transition-transform duration-300 origin-center flex items-center justify-center"
+                          className="transition-transform duration-200 origin-top flex items-start justify-center"
                           style={{ transform: `scale(${zoom})` }}
                         >
                           <ReactCrop
@@ -321,7 +260,7 @@ export default function ImageCropper() {
                             onChange={(c) => setCrop(c)}
                             onComplete={(c) => setCompletedCrop(c)}
                             aspect={aspect}
-                            className="shadow-2xl rounded-sm max-h-full"
+                            className="shadow-lg rounded-sm"
                           >
                             <img 
                               ref={imgRef} 
@@ -329,7 +268,7 @@ export default function ImageCropper() {
                               onLoad={onLoad} 
                               alt="Crop target" 
                               style={{ 
-                                maxHeight: '70vh', 
+                                maxHeight: '62vh', 
                                 maxWidth: '100%'
                               }}
                               className="block w-auto h-auto" 
@@ -343,8 +282,8 @@ export default function ImageCropper() {
                 
                 {/* Navigation Hint */}
                 {!currentImage?.output && (
-                  <div className="absolute bottom-8 text-[10px] font-black uppercase tracking-widest text-text-muted flex items-center gap-3 bg-surface/90 backdrop-blur-md px-6 py-3 rounded-full border border-border shadow-2xl pointer-events-none animate-bounce">
-                    <AlertCircle className="w-4 h-4 text-accent" /> Drag corners to adjust crop
+                  <div className="mt-2 text-[11px] font-medium text-text-muted flex items-center gap-1.5 bg-surface/90 px-3 py-1 rounded-full border border-border pointer-events-none">
+                    <AlertCircle className="w-3.5 h-3.5 text-accent" /> Drag corners to adjust crop
                   </div>
                 )}
               </div>
@@ -352,7 +291,7 @@ export default function ImageCropper() {
 
             {/* Right Settings Panel */}
             <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-l border-border flex flex-col shadow-sm overflow-hidden h-auto lg:h-full">
-              <div className="p-6 space-y-6 overflow-y-auto scrollbar-hide flex-1">
+              <div className="p-3 space-y-3 overflow-y-auto overscroll-contain flex-1">
                 <div className="space-y-4">
                   <h3 className="font-black text-[10px] uppercase tracking-widest flex items-center gap-2 text-text-muted">
                     <Settings className="w-4 h-4 text-accent" /> Crop Settings
@@ -405,38 +344,14 @@ export default function ImageCropper() {
                   />
                 </div>
 
-                <div className="space-y-4 pt-6 border-t border-border/50">
-                  <h3 className="font-black text-[10px] uppercase tracking-widest flex items-center gap-2 text-text-muted">
-                    <Layers className="w-4 h-4 text-accent" /> Batch Info
-                  </h3>
-                  <div className="p-4 rounded-xl bg-bg-secondary/50 border border-border/50 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-bold uppercase text-text-muted">Total</span>
-                      <span className="text-xs font-black text-text-primary">{images.length}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-bold uppercase text-text-muted">Done</span>
-                      <span className="text-xs font-black text-success">{processedCount}</span>
-                    </div>
-                    <div className="w-full bg-border/30 h-1.5 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-success transition-all duration-500" 
-                        style={{ width: `${(processedCount / images.length) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <RelatedTools currentToolId="image-cropper" />
-
-                <div className="pt-6 border-t border-border/50 flex flex-col gap-3">
+                <div className="pt-3 border-t border-border/50 flex flex-col gap-2">
                   <button
                     onClick={processCrop}
                     disabled={loading || !completedCrop?.width || !!currentImage?.output}
-                    className="btn bp w-full py-4 rounded-2xl gap-2 shadow-lg shadow-accent/20 text-xs font-black uppercase tracking-widest"
+                    className="btn bp w-full py-2 rounded-lg gap-1.5 text-xs font-semibold"
                   >
                     {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CropIcon className="w-4 h-4" />}
-                    {currentImage?.output ? 'Cropped' : 'Crop Current'}
+                    {currentImage?.output ? 'Cropped' : 'Crop Image'}
                   </button>
                   {processedCount > 0 && (
                     <button 
@@ -444,10 +359,10 @@ export default function ImageCropper() {
                         await downloadAll(); 
                         onComplete(); 
                       }} 
-                      className="btn bp w-full py-4 rounded-2xl gap-2 shadow-md text-xs font-black uppercase tracking-widest"
+                      className="btn bp w-full py-2 rounded-lg gap-1.5 text-xs font-semibold"
                     >
                       <Download className="w-4 h-4" />
-                      Download {processedCount > 1 ? `All (${processedCount})` : 'Cropped'}
+                      Download Cropped
                     </button>
                   )}
                 </div>

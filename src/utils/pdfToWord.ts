@@ -2855,7 +2855,7 @@ export async function buildWordDocxFromEditable(
   }
 
   const doc = new Document({
-    creator: 'LoveYouTools PDF to Word',
+    creator: 'SonuPix PDF to Word',
     description: 'Word (.docx) converted with exact PDF visual preservation',
     styles: {
       default: {

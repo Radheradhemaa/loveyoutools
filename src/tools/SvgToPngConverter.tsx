@@ -1,7 +1,6 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Download, Image as ImageIcon, X, Settings, Plus, Undo, Redo, ZoomIn, ZoomOut, Type, Droplet, Square, Box, Layers, RotateCcw } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Download, Image as ImageIcon, Settings, Undo, Redo, ZoomIn, ZoomOut, Type, Droplet, Square, Box, RotateCcw, Upload } from 'lucide-react';
 import ToolLayout from '../components/tool-system/ToolLayout';
-import RelatedTools from '../components/tool-system/RelatedTools';
 
 interface SvgFile {
   id: string;
@@ -176,13 +175,10 @@ export default function SvgToPngConverter() {
       }
     }
 
-    setFiles(prev => {
-      const updated = [...prev, ...newSvgFiles];
-      if (!selectedFileId && updated.length > 0) {
-        setSelectedFileId(updated[0].id);
-      }
-      return updated;
-    });
+    if (newSvgFiles.length > 0) {
+      setFiles([newSvgFiles[0]]);
+      setSelectedFileId(newSvgFiles[0].id);
+    }
   };
 
   const _handleDrop = (e: React.DragEvent) => {
@@ -491,7 +487,7 @@ export default function SvgToPngConverter() {
       description="Convert, edit, and customize SVG files. Add watermarks, shadows, borders, and export to PNG, JPG, or WebP in high resolution."
       toolId="svg-to-png"
       acceptedFileTypes={['.svg', 'image/svg+xml']}
-      multiple={true}
+      multiple={false}
       onDownload={handleConvertAll}
     >
       {({ file: uploadedFiles, state:  onReset }) => {
@@ -519,59 +515,37 @@ export default function SvgToPngConverter() {
             {/* Sidebar: Files & Settings */}
             <aside className="tool-sidebar">
               <div className="sidebar-content">
-                {/* File List Section */}
-                <div className="space-y-4 mb-6">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-text-muted uppercase tracking-wider flex items-center gap-2">
-                      <Layers className="w-3 h-3" /> Files ({files.length})
-                    </h3>
-                    <button 
+                {/* Current File Bar */}
+                {selectedFile && (
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl border border-border bg-bg-secondary mb-4">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-bg-surface border border-border flex items-center justify-center shrink-0 checkerboard-bg overflow-hidden">
+                        <img src={selectedFile.previewUrl} alt="" className="max-w-full max-h-full object-contain p-0.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{selectedFile.name}</p>
+                        <p className="text-[10px] text-text-muted">{selectedFile.width}×{selectedFile.height}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="p-1.5 bg-accent/10 text-accent rounded-lg hover:bg-accent/20 transition-colors"
-                      title="Add more files"
+                      className="px-2 py-1 bg-accent/10 text-accent text-[11px] font-semibold rounded-lg hover:bg-accent/20 transition-colors shrink-0 flex items-center gap-1"
+                      title="Change SVG file"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Upload className="w-3 h-3" /> Change
                     </button>
                     <input
                       type="file"
                       ref={fileInputRef}
                       onChange={handleFileChange}
                       accept=".svg,image/svg+xml"
-                      multiple
                       className="hidden"
                     />
                   </div>
-                  
-                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-2 custom-scrollbar">
-                    {files.map(file => (
-                      <div 
-                        key={file.id}
-                        onClick={() => setSelectedFileId(file.id)}
-                        className={`p-2 rounded-xl border cursor-pointer flex items-center gap-3 transition-all group ${
-                          selectedFileId === file.id 
-                            ? 'border-accent bg-accent/5 ring-1 ring-accent/20' 
-                            : 'border-border hover:border-accent/30 hover:bg-bg-secondary'
-                        }`}
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-bg-surface border border-border flex items-center justify-center shrink-0 checkerboard-bg overflow-hidden">
-                          <img src={file.previewUrl} alt="" className="max-w-full max-h-full object-contain p-1" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold truncate">{file.name}</p>
-                          <p className="text-[10px] text-text-muted">{file.width}x{file.height}</p>
-                        </div>
-                        <button 
-                          onClick={(e) => removeFile(file.id, e)}
-                          className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                )}
 
-                <hr className="border-border mb-6" />
+                <hr className="border-border mb-4" />
 
                 {/* Customization Section */}
                 <div className="space-y-6">
@@ -788,31 +762,23 @@ export default function SvgToPngConverter() {
                     )}
                   </div>
                 </div>
-                
-                <RelatedTools currentToolId="svg-to-png" />
+
               </div>
 
               <div className="sidebar-actions">
                 <button 
                   onClick={() => selectedFile && handleConvertSingle(selectedFile.id)}
                   disabled={!selectedFile || isConverting}
-                  className="w-full btn bp py-3 text-sm flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4" /> Export Current
-                </button>
-                <button 
-                  onClick={handleConvertAll}
-                  disabled={isConverting || files.length === 0}
-                  className="w-full btn bs py-3 text-sm flex items-center justify-center gap-2"
+                  className="w-full btn bp py-2.5 text-sm flex items-center justify-center gap-2"
                 >
                   {isConverting ? (
                     <span className="flex items-center gap-2">
-                      <div className="w-4 h-4 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       Exporting...
                     </span>
                   ) : (
                     <>
-                      <Download className="w-4 h-4" /> Export All ({files.length})
+                      <Download className="w-4 h-4" /> Export Image
                     </>
                   )}
                 </button>
@@ -822,7 +788,7 @@ export default function SvgToPngConverter() {
             {/* Main Preview Area */}
             <main className="tool-main-preview">
               {/* Toolbar */}
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-bg-surface/90 backdrop-blur-md border border-border p-1.5 rounded-2xl shadow-xl">
+              <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-bg-surface/90 backdrop-blur-md border border-border p-1 rounded-xl shadow-lg">
                 <div className="flex items-center gap-1 border-r border-border pr-1 mr-1">
                   <button 
                     onClick={undo} 

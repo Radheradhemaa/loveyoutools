@@ -10,13 +10,11 @@ import {
   Copy,
   Download,
   Edit3,
-  EyeOff,
   Indent,
   ListPlus,
   Outdent,
   Plus,
   RefreshCw,
-  Search,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -32,541 +30,22 @@ import {
   pdfjsLib,
 } from './pdfShared';
 import { getDecryptedPdfBytes } from '../utils/pdfDecryption';
+import PdfRedactionStudio from './pdfRedactionStudio/PdfRedactionStudio';
 
 export default function PdfSecurityAndContentTools({ toolId }: { toolId: string }) {
   switch (toolId) {
     case 'pdf-redaction-tool':
-      return <PdfRedactionTool />;
+      return <PdfRedactionStudio />;
     case 'pdf-bookmark-generator':
       return <PdfBookmarkGenerator />;
     case 'pdf-to-editable-html':
       return <PdfToEditableHtml />;
     default:
-      return <PdfRedactionTool />;
+      return <PdfRedactionStudio />;
   }
 }
 
-/* ============================================================================
- * 1. PDF REDACTION TOOL (True Destructive Rasterized Redaction + Auto-Find)
- * ============================================================================ */
-interface RedactionBox {
-  id: string;
-  pageNum: number;
-  // Normalized 0..1 coordinates from top-left
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label?: string;
-}
-
-function PdfRedactionTool() {
-  const [file, setFile] = useState<File | null>(null);
-  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
-  const [totalPages, setTotalPages] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [boxes, setBoxes] = useState<RedactionBox[]>([]);
-  const [boxColor, setBoxColor] = useState('#000000');
-  const [stampLabel, setStampLabel] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [stripMeta, setStripMeta] = useState(true);
-  const [scanningText, setScanningText] = useState(false);
-  const [processing, setProcessing] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const [pendingEnc, setPendingEnc] = useState<{ file: File; buf: ArrayBuffer } | null>(null);
-  const [unlockErr, setUnlockErr] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
-
-  const proxyRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
-  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
-  const draftRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      void proxyRef.current?.destroy();
-    };
-  }, []);
-
-  const openReadyPdf = async (f: File, bytes: Uint8Array) => {
-    setError(null);
-    const proxy = await openPdfProxy(bytes);
-    await proxyRef.current?.destroy();
-    proxyRef.current = proxy;
-    setFile(f);
-    setPdfBytes(bytes);
-    setTotalPages(proxy.numPages);
-    setCurrentPage(1);
-    setBoxes([]);
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    const render = async () => {
-      const proxy = proxyRef.current;
-      if (!proxy || currentPage < 1 || currentPage > totalPages) return;
-      const { canvas } = await renderProxyPageToCanvas(proxy, currentPage, 1.5);
-      if (cancelled) return;
-      baseCanvasRef.current = canvas;
-      drawCanvas();
-    };
-    void render();
-    return () => {
-      cancelled = true;
-    };
-  }, [currentPage, totalPages, file]);
-
-  const drawCanvas = () => {
-    const base = baseCanvasRef.current;
-    const out = previewCanvasRef.current;
-    if (!base || !out) return;
-    if (out.width !== base.width || out.height !== base.height) {
-      out.width = base.width;
-      out.height = base.height;
-    }
-    const ctx = out.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, out.width, out.height);
-    ctx.drawImage(base, 0, 0);
-
-    const pageBoxes = boxes.filter((b) => b.pageNum === currentPage);
-    for (const b of pageBoxes) {
-      const rx = b.x * out.width;
-      const ry = b.y * out.height;
-      const rw = b.w * out.width;
-      const rh = b.h * out.height;
-      ctx.save();
-      ctx.fillStyle = boxColor;
-      ctx.fillRect(rx, ry, rw, rh);
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(rx, ry, rw, rh);
-      if (stampLabel.trim()) {
-        ctx.fillStyle = boxColor === '#ffffff' ? '#000000' : '#ffffff';
-        const fs = Math.max(9, Math.min(18, rh * 0.55));
-        ctx.font = `700 ${fs}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(stampLabel.trim(), rx + rw / 2, ry + rh / 2, Math.max(10, rw - 6));
-      }
-      ctx.restore();
-    }
-
-    if (draftRectRef.current) {
-      const r = draftRectRef.current;
-      ctx.save();
-      ctx.fillStyle = 'rgba(220, 38, 38, 0.35)';
-      ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = 2;
-      ctx.fillRect(r.x * out.width, r.y * out.height, r.w * out.width, r.h * out.height);
-      ctx.strokeRect(r.x * out.width, r.y * out.height, r.w * out.width, r.h * out.height);
-      ctx.restore();
-    }
-  };
-
-  useEffect(() => {
-    drawCanvas();
-  });
-
-  const getNormPt = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-    };
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const pt = getNormPt(e);
-    dragStartRef.current = pt;
-    draftRectRef.current = { x: pt.x, y: pt.y, w: 0, h: 0 };
-    drawCanvas();
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dragStartRef.current) return;
-    const pt = getNormPt(e);
-    const s = dragStartRef.current;
-    draftRectRef.current = {
-      x: Math.min(s.x, pt.x),
-      y: Math.min(s.y, pt.y),
-      w: Math.abs(pt.x - s.x),
-      h: Math.abs(pt.y - s.y),
-    };
-    drawCanvas();
-  };
-
-  const handlePointerUp = () => {
-    const dr = draftRectRef.current;
-    if (dr && dr.w > 0.01 && dr.h > 0.008) {
-      setBoxes((prev) => [
-        ...prev,
-        {
-          id: `red_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          pageNum: currentPage,
-          x: dr.x,
-          y: dr.y,
-          w: dr.w,
-          h: dr.h,
-        },
-      ]);
-    }
-    dragStartRef.current = null;
-    draftRectRef.current = null;
-    drawCanvas();
-  };
-
-  const autoFindAndRedact = async (kind: 'custom' | 'email' | 'phone' | 'digits') => {
-    const proxy = proxyRef.current;
-    if (!proxy) return;
-    if (kind === 'custom' && !searchTerm.trim()) return;
-
-    setScanningText(true);
-    setError(null);
-    try {
-      const added: RedactionBox[] = [];
-      const regex =
-        kind === 'email'
-          ? /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
-          : kind === 'phone'
-            ? /(?:\+?\d{1,3}[\s-]?)?\(?\d{3,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}/
-            : kind === 'digits'
-              ? /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}(?:[\s-]?\d{4})?\b|\b[A-Z]{5}\d{4}[A-Z]\b/
-              : new RegExp(searchTerm.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-
-      for (let p = 1; p <= proxy.numPages; p++) {
-        const page = await proxy.getPage(p);
-        const vp = page.getViewport({ scale: 1 });
-        const tc = await page.getTextContent();
-        for (const item of tc.items) {
-          if (!('str' in item) || !item.str.trim()) continue;
-          if (regex.test(item.str)) {
-            const tx = item.transform;
-            const xPt = tx[4];
-            const yBaselinePt = tx[5];
-            const hPt = Math.max(10, Math.abs(tx[3]) || item.height || 12);
-            const wPt = Math.max(18, item.width || item.str.length * hPt * 0.55);
-
-            // Convert PDF bottom-up coordinates to normalized top-down
-            const topY = vp.height - (yBaselinePt + hPt * 0.95);
-            added.push({
-              id: `auto_${p}_${Math.random().toString(36).slice(2, 7)}`,
-              pageNum: p,
-              x: Math.max(0, (xPt - 2) / vp.width),
-              y: Math.max(0, topY / vp.height),
-              w: Math.min(1, (wPt + 4) / vp.width),
-              h: Math.min(1, (hPt * 1.25) / vp.height),
-              label: item.str.slice(0, 24),
-            });
-          }
-        }
-      }
-
-      if (added.length === 0) {
-        setError('No matching text found in PDF text layer (note: scanned images require drawing boxes manually).');
-      } else {
-        setBoxes((prev) => [...prev, ...added]);
-      }
-    } finally {
-      setScanningText(false);
-    }
-  };
-
-  const handlePermanentExport = async () => {
-    if (!pdfBytes || !file || !proxyRef.current || boxes.length === 0) return;
-    setProcessing(true);
-    setError(null);
-    try {
-      const srcDoc = await PDFDocument.load(pdfBytes);
-      const outDoc = await PDFDocument.create();
-      const proxy = proxyRef.current;
-
-      if (!stripMeta) {
-        const t = srcDoc.getTitle();
-        const a = srcDoc.getAuthor();
-        if (t) outDoc.setTitle(t);
-        if (a) outDoc.setAuthor(a);
-      }
-
-      for (let i = 0; i < proxy.numPages; i++) {
-        const pNum = i + 1;
-        const pageBoxes = boxes.filter((b) => b.pageNum === pNum);
-        if (pageBoxes.length === 0) {
-          const [copied] = await outDoc.copyPages(srcDoc, [i]);
-          outDoc.addPage(copied);
-          continue;
-        }
-
-        // True destructive redaction: rasterize redacted page cleanly so underlying text/vectors are permanently destroyed
-        setStatusMsg(`Permanently flattening redacted page ${pNum}...`);
-        const { canvas, widthPt, heightPt } = await renderProxyPageToCanvas(proxy, pNum, 2.5);
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          for (const b of pageBoxes) {
-            const rx = b.x * canvas.width;
-            const ry = b.y * canvas.height;
-            const rw = b.w * canvas.width;
-            const rh = b.h * canvas.height;
-            ctx.fillStyle = boxColor;
-            ctx.fillRect(rx, ry, rw, rh);
-            if (stampLabel.trim()) {
-              ctx.fillStyle = boxColor === '#ffffff' ? '#000000' : '#ffffff';
-              const fs = Math.max(12, Math.min(28, rh * 0.55));
-              ctx.font = `700 ${fs}px sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(stampLabel.trim(), rx + rw / 2, ry + rh / 2, Math.max(10, rw - 8));
-            }
-          }
-        }
-
-        const pngBytes = await fetch(canvas.toDataURL('image/png')).then((r) => r.arrayBuffer());
-        const embImg = await outDoc.embedPng(pngBytes);
-        const outPage = outDoc.addPage([widthPt, heightPt]);
-        outPage.drawImage(embImg, { x: 0, y: 0, width: widthPt, height: heightPt });
-      }
-
-      const outBytes = await outDoc.save();
-      downloadBytesAsFile(outBytes, `${file.name.replace(/\.pdf$/i, '')}-redacted.pdf`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to permanently redact PDF.');
-    } finally {
-      setProcessing(false);
-      setStatusMsg('');
-    }
-  };
-
-  const pageBoxCount = boxes.filter((b) => b.pageNum === currentPage).length;
-
-  return (
-    <div className="space-y-4">
-      <PdfUnlockModal
-        open={Boolean(pendingEnc)}
-        onClose={() => setPendingEnc(null)}
-        error={unlockErr}
-        unlocking={unlocking}
-        onUnlock={async (pwd) => {
-          if (!pendingEnc) return;
-          setUnlocking(true);
-          setUnlockErr(null);
-          try {
-            const { bytes } = await getDecryptedPdfBytes(pendingEnc.buf, pwd);
-            setPendingEnc(null);
-            await openReadyPdf(pendingEnc.file, bytes);
-          } catch (err) {
-            setUnlockErr(err instanceof Error ? err.message : 'Incorrect password.');
-          } finally {
-            setUnlocking(false);
-          }
-        }}
-      />
-
-      {!file ? (
-        <PdfDropZone
-          title="Select or Drop a PDF to Permanently Redact Sensitive Info"
-          subtitle="Draw black/white redaction boxes or auto-detect emails, phone numbers, IDs, and keywords — permanently flattened so hidden text cannot be copied"
-          onFileSelected={(f) =>
-            void preparePdfBufferWithPrompt(
-              f,
-              (pf, pb) => setPendingEnc({ file: pf, buf: pb }),
-              (rf, _rb, bytes) => void openReadyPdf(rf, bytes),
-              setError
-            )
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm order-2 lg:order-1">
-            <h3 className="font-bold text-base flex items-center gap-2">
-              <EyeOff className="w-4 h-4 text-accent" /> Permanent Redaction Controls
-            </h3>
-
-            <div className="rounded-xl border border-border bg-bg-secondary/35 p-3 space-y-2.5">
-              <div className="text-xs font-bold flex items-center gap-1.5">
-                <Search className="w-3.5 h-3.5 text-accent" /> Auto-Find & Redact Across All Pages
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Type name, account #, or keyword..."
-                  className="fi flex-1 text-xs"
-                />
-                <button
-                  type="button"
-                  disabled={scanningText || !searchTerm.trim()}
-                  onClick={() => void autoFindAndRedact('custom')}
-                  className="btn bp px-3 py-1.5 text-xs shrink-0"
-                >
-                  Redact Match
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => void autoFindAndRedact('email')} className="btn bs px-2.5 py-1 text-[11px]">
-                  + All Emails
-                </button>
-                <button type="button" onClick={() => void autoFindAndRedact('phone')} className="btn bs px-2.5 py-1 text-[11px]">
-                  + Phone #s
-                </button>
-                <button type="button" onClick={() => void autoFindAndRedact('digits')} className="btn bs px-2.5 py-1 text-[11px]">
-                  + Card / ID #s
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="fl text-xs mb-1">Redaction Fill Color</label>
-                <div className="flex items-center gap-2">
-                  {[
-                    { c: '#000000', label: 'Black' },
-                    { c: '#ffffff', label: 'White' },
-                    { c: '#1e293b', label: 'Slate' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.c}
-                      type="button"
-                      onClick={() => setBoxColor(opt.c)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${
-                        boxColor === opt.c ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-bg-secondary'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="fl text-xs mb-1">Optional Stamp Text</label>
-                <input
-                  type="text"
-                  value={stampLabel}
-                  onChange={(e) => setStampLabel(e.target.value)}
-                  placeholder="e.g. REDACTED"
-                  className="fi w-full text-xs"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center justify-between text-xs font-semibold p-2.5 rounded-xl border border-border bg-bg-secondary/40 cursor-pointer">
-              <span>Strip Document Author & Metadata</span>
-              <input
-                type="checkbox"
-                checked={stripMeta}
-                onChange={(e) => setStripMeta(e.target.checked)}
-                className="accent-accent w-4 h-4"
-              />
-            </label>
-
-            <div className="flex items-center justify-between text-xs font-semibold pt-1">
-              <span>Total Redaction Marks: {boxes.length} ({pageBoxCount} on this page)</span>
-              {boxes.length > 0 && (
-                <button type="button" onClick={() => setBoxes([])} className="text-red-500 hover:underline font-bold">
-                  Clear All
-                </button>
-              )}
-            </div>
-
-            {pageBoxCount > 0 && (
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                {boxes
-                  .filter((b) => b.pageNum === currentPage)
-                  .map((b, idx) => (
-                    <span
-                      key={b.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-bg-secondary border border-border text-[11px] font-medium"
-                    >
-                      {b.label ? `"${b.label}"` : `Box #${idx + 1}`}
-                      <button
-                        type="button"
-                        onClick={() => setBoxes((prev) => prev.filter((it) => it.id !== b.id))}
-                        className="text-red-500 hover:text-red-600"
-                        aria-label="Delete redaction box"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-              </div>
-            )}
-
-            {error && (
-              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-600 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={processing || boxes.length === 0}
-              onClick={() => void handlePermanentExport()}
-              className="btn bp w-full gap-2 py-2.5"
-            >
-              {processing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              {processing ? statusMsg || 'Flattening Redactions...' : 'Apply Permanent Redaction & Download'}
-            </button>
-          </div>
-
-          <div className="lg:col-span-7 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm order-1 lg:order-2">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-lg border border-border bg-bg-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="text-xs font-bold px-2">
-                  Page {currentPage} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1.5 rounded-lg border border-border bg-bg-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFile(null);
-                  setPdfBytes(null);
-                  setBoxes([]);
-                }}
-                className="btn bs px-3 py-1.5 text-xs gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" /> New PDF
-              </button>
-            </div>
-
-            <p className="text-[11px] text-text-muted">Drag rectangles directly over sensitive text or images to redact them permanently.</p>
-
-            <div className="overflow-auto bg-bg-secondary/70 rounded-xl p-4 h-[460px] sm:h-[520px] flex items-center justify-center">
-              <canvas
-                ref={previewCanvasRef}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className="max-w-full max-h-[480px] w-auto h-auto rounded shadow-xl bg-white cursor-crosshair touch-none"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+/* 1. PDF REDACTION TOOL is imported from ./pdfRedactionStudio/PdfRedactionStudio */
 
 /* ============================================================================
  * 2. PDF BOOKMARK GENERATOR (Real PDF /Outlines Tree + Auto-Detect + TOC Page)
@@ -1034,8 +513,8 @@ function PdfBookmarkGenerator() {
                 <RefreshCw className="w-3.5 h-3.5" /> New PDF
               </button>
             </div>
-            <div className="overflow-auto bg-bg-secondary/70 rounded-xl p-4 h-[460px] flex items-center justify-center">
-              {thumbUrl && <img src={thumbUrl} alt={`Page ${currentPage}`} className="max-w-full max-h-[430px] rounded shadow-xl bg-white" />}
+            <div className="overflow-auto bg-bg-secondary/70 rounded-lg p-2 max-h-[calc(100dvh-10rem)] flex items-center justify-center">
+              {thumbUrl && <img src={thumbUrl} alt={`Page ${currentPage}`} className="max-w-full max-h-[calc(100dvh-11rem)] rounded shadow-lg bg-white" />}
             </div>
           </div>
         </div>
@@ -1329,7 +808,7 @@ ${htmlBody}
             </div>
           ) : viewTab === 'visual' ? (
             <div
-              className={`rounded-2xl border border-border p-5 sm:p-8 shadow-sm min-h-[460px] max-h-[600px] overflow-y-auto ${
+              className={`rounded-xl border border-border p-3 sm:p-5 shadow-sm min-h-[260px] max-h-[calc(100dvh-10.5rem)] overflow-y-auto ${
                 docTheme === 'dark'
                   ? 'bg-slate-900 text-slate-100'
                   : docTheme === 'sepia'
@@ -1350,7 +829,7 @@ ${htmlBody}
             <textarea
               value={htmlBody}
               onChange={(e) => setHtmlBody(e.target.value)}
-              className="fi w-full font-mono text-xs min-h-[500px] p-4 leading-relaxed"
+              className="fi w-full font-mono text-xs min-h-[280px] h-[calc(100dvh-10.5rem)] p-3 leading-relaxed"
               spellCheck={false}
             />
           )}

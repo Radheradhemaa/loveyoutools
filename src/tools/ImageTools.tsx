@@ -8,8 +8,203 @@ interface ProcessedImage {
   file: File;
   preview: string;
   output: string | null;
+  outputBlob?: Blob | null;
+  outputMime?: string;
+  outputBytes?: number;
+  outputWidth?: number;
+  outputHeight?: number;
+  outputSignature?: string;
   metadata?: any;
 }
+
+const formatFileKB = (bytes: number): string => {
+  const kb = bytes / 1024;
+  if (kb < 10) return `${kb.toFixed(2)} KB`;
+  if (kb < 100) return `${kb.toFixed(1)} KB`;
+  return `${Math.round(kb * 10) / 10} KB`;
+};
+
+const mimeToExt = (mime: string): string => {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  if (mime === 'image/gif') return 'gif';
+  return 'jpg';
+};
+
+const canvasToBlobAsync = (
+  canvas: HTMLCanvasElement,
+  mime: string,
+  quality?: number
+): Promise<Blob | null> =>
+  new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), mime, quality);
+  });
+
+const padJpegToExactBytes = async (blob: Blob, targetBytes: number): Promise<Blob> => {
+  if (blob.size >= targetBytes) return blob;
+
+  const arrayBuffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+
+  let eoiPos = -1;
+  for (let i = bytes.length - 2; i >= 0; i--) {
+    if (bytes[i] === 0xff && bytes[i + 1] === 0xd9) {
+      eoiPos = i;
+      break;
+    }
+  }
+
+  if (eoiPos === -1) return blob;
+
+  const newBytes = new Uint8Array(targetBytes);
+  newBytes.set(bytes.slice(0, eoiPos));
+
+  let currentPos = eoiPos;
+  let remainingPadding = targetBytes - eoiPos - 2; // reserve 2 bytes for final EOI
+
+  // Insert valid JPEG COM (0xFF 0xFE) segments, each capped under 65535 bytes
+  while (remainingPadding >= 4) {
+    const segmentLen = Math.min(remainingPadding, 65535);
+    const payloadLen = segmentLen - 4;
+    const lenField = segmentLen - 2;
+
+    newBytes[currentPos++] = 0xff;
+    newBytes[currentPos++] = 0xfe;
+    newBytes[currentPos++] = (lenField >> 8) & 0xff;
+    newBytes[currentPos++] = lenField & 0xff;
+
+    for (let i = 0; i < payloadLen; i++) {
+      newBytes[currentPos++] = 0x00;
+    }
+    remainingPadding -= segmentLen;
+  }
+
+  while (currentPos < targetBytes - 2) {
+    newBytes[currentPos++] = 0x00;
+  }
+
+  newBytes[currentPos++] = 0xff;
+  newBytes[currentPos++] = 0xd9;
+
+  return new Blob([newBytes], { type: 'image/jpeg' });
+};
+
+const encodeResizedCanvas = async (
+  sourceCanvas: HTMLCanvasElement,
+  targetKB: number,
+  defaultMime: string,
+  searchIterations = 14
+): Promise<{ blob: Blob | null; mime: string; width: number; height: number }> => {
+  if (!(targetKB > 0)) {
+    const blob = await canvasToBlobAsync(sourceCanvas, defaultMime, 0.92);
+    return {
+      blob,
+      mime: blob?.type || defaultMime,
+      width: sourceCanvas.width,
+      height: sourceCanvas.height,
+    };
+  }
+
+  const targetBytes = Math.max(1024, Math.floor(targetKB * 1024));
+
+  const binarySearchJpeg = async (canvas: HTMLCanvasElement) => {
+    let bestBlob: Blob | null = null;
+    let smallestBlob: Blob | null = null;
+    let low = 0.01;
+    let high = 0.99;
+
+    for (let i = 0; i < searchIterations; i++) {
+      const mid = (low + high) / 2;
+      const probe = await canvasToBlobAsync(canvas, 'image/jpeg', mid);
+      if (!probe) break;
+      if (!smallestBlob || probe.size < smallestBlob.size) {
+        smallestBlob = probe;
+      }
+      if (probe.size <= targetBytes) {
+        bestBlob = probe;
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+
+    if (!bestBlob) {
+      const minProbe = await canvasToBlobAsync(canvas, 'image/jpeg', 0.01);
+      if (minProbe && minProbe.size <= targetBytes) {
+        bestBlob = minProbe;
+      } else if (minProbe && (!smallestBlob || minProbe.size < smallestBlob.size)) {
+        smallestBlob = minProbe;
+      }
+    }
+
+    return { bestBlob, smallestBlob };
+  };
+
+  let workCanvas = sourceCanvas;
+  let { bestBlob, smallestBlob } = await binarySearchJpeg(workCanvas);
+
+  // If minimum JPEG quality still exceeds targetKB, progressively downscale while keeping aspect ratio
+  let attempts = 0;
+  while (!bestBlob && smallestBlob && smallestBlob.size > targetBytes && attempts < 6) {
+    attempts++;
+    const scale = Math.max(0.15, Math.min(0.92, Math.sqrt(targetBytes / smallestBlob.size) * 0.9));
+    const nextW = Math.max(16, Math.round(workCanvas.width * scale));
+    const nextH = Math.max(16, Math.round(workCanvas.height * scale));
+    if (nextW === workCanvas.width && nextH === workCanvas.height) break;
+
+    const scaled = document.createElement('canvas');
+    scaled.width = nextW;
+    scaled.height = nextH;
+    const sCtx = scaled.getContext('2d');
+    if (!sCtx) break;
+    sCtx.fillStyle = '#ffffff';
+    sCtx.fillRect(0, 0, nextW, nextH);
+    sCtx.imageSmoothingEnabled = true;
+    sCtx.imageSmoothingQuality = 'high';
+    sCtx.drawImage(workCanvas, 0, 0, nextW, nextH);
+
+    workCanvas = scaled;
+    const res = await binarySearchJpeg(workCanvas);
+    bestBlob = res.bestBlob;
+    smallestBlob = res.smallestBlob;
+  }
+
+  let finalBlob = bestBlob || smallestBlob;
+  if (finalBlob && finalBlob.size < targetBytes) {
+    finalBlob = await padJpegToExactBytes(finalBlob, targetBytes);
+  }
+
+  return {
+    blob: finalBlob,
+    mime: 'image/jpeg',
+    width: workCanvas.width,
+    height: workCanvas.height,
+  };
+};
+
+const drawImageToCanvas = (
+  img: HTMLImageElement,
+  targetW: number,
+  targetH: number,
+  fillWhiteBg: boolean
+): HTMLCanvasElement => {
+  const safeW = Math.max(1, Math.round(targetW));
+  const safeH = Math.max(1, Math.round(targetH));
+  const out = document.createElement('canvas');
+  out.width = safeW;
+  out.height = safeH;
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    if (fillWhiteBg) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, safeW, safeH);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, safeW, safeH);
+  }
+  return out;
+};
 
 function PanZoomImage({ src, alt, className, style }: { src: string; alt: string; className?: string; style?: React.CSSProperties }) {
   const [scale, setScale] = useState(1);
@@ -91,17 +286,30 @@ function PanZoomImage({ src, alt, className, style }: { src: string; alt: string
   const handleMouseUp = () => setIsDragging(false);
 
   return (
-    <div className="relative w-full h-full overflow-hidden flex flex-col group bg-transparent" ref={containerRef}>
+    <div className="relative w-full h-full overflow-hidden flex flex-col bg-transparent" ref={containerRef}>
+      <div className="flex items-center justify-center gap-1.5 px-2.5 py-1 bg-surface border-b border-border shrink-0 z-20">
+        <button type="button" onClick={() => changeScale(s => Math.max(0.5, Number((s - 0.25).toFixed(2))))} disabled={scale <= 0.5} className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer" title="Zoom Out"><ZoomOut className="w-3 h-3"/></button>
+        <div className="flex items-center gap-1.5 px-1">
+          <span className="text-[11px] font-mono font-bold text-text-primary w-9 text-center tabular-nums">{Math.round(scale * 100)}%</span>
+          <div className="hidden sm:block w-14 h-1 rounded-full bg-bg-secondary overflow-hidden border border-border/60">
+            <div className="h-full bg-accent transition-all duration-150" style={{ width: `${Math.min(100, Math.max(0, ((scale - 0.5) / 2.5) * 100))}%` }} />
+          </div>
+        </div>
+        <button type="button" onClick={() => changeScale(s => Math.min(3, Number((s + 0.25).toFixed(2))))} disabled={scale >= 3} className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer" title="Zoom In"><ZoomIn className="w-3 h-3"/></button>
+        <button type="button" onClick={() => { changeScale(() => 1); if(scrollRef.current) {scrollRef.current.scrollTop = 0; scrollRef.current.scrollLeft = 0;} }} disabled={scale === 1} className="ml-0.5 px-2 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-[10px] font-semibold text-text-secondary disabled:opacity-40 transition-colors cursor-pointer" title="Reset Zoom">
+          Reset
+        </button>
+      </div>
       <div 
         ref={scrollRef}
-        className={`w-full h-full overflow-auto ${scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
+        className={`w-full flex-1 min-h-0 overflow-auto ${scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
       >
         <div 
-           className="flex items-center justify-center p-4 min-w-max min-h-max" 
+           className="flex items-start justify-center p-3 min-w-max min-h-max" 
            style={{ 
              width: scale > 1 ? `${scale * 100}%` : '100%', 
              height: scale > 1 ? `${scale * 100}%` : '100%'
@@ -122,14 +330,6 @@ function PanZoomImage({ src, alt, className, style }: { src: string; alt: string
             draggable={false}
           />
         </div>
-      </div>
-      
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/60 rounded-full px-3 py-1.5 flex items-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity z-20 backdrop-blur-sm shadow-xl pointer-events-auto">
-        <button onClick={() => changeScale(s => Math.max(0.25, s - 0.5))} className="text-white hover:text-blue-400 p-1 bg-white/10 rounded-full transition-colors" title="Zoom Out"><ZoomOut className="w-4 h-4"/></button>
-        <button onClick={() => { changeScale(() => 1); if(scrollRef.current) {scrollRef.current.scrollTop = 0; scrollRef.current.scrollLeft = 0;} }} className="text-white hover:text-blue-400 font-bold text-xs min-w-[3ch] text-center" title="Reset Zoom">
-           {Math.round(scale * 100)}%
-        </button>
-        <button onClick={() => changeScale(s => Math.min(8, s + 0.5))} className="text-white hover:text-blue-400 p-1 bg-white/10 rounded-full transition-colors" title="Zoom In"><ZoomIn className="w-4 h-4"/></button>
       </div>
     </div>
   );
@@ -168,13 +368,85 @@ export default function ImageTools({ toolId }: { toolId: string }) {
   const [invert, setInvert] = useState(0);
   const [grayscale, setGrayscale] = useState(0);
   const [watermarkText, setWatermarkText] = useState('Watermark');
+  const [liveSizeBytes, setLiveSizeBytes] = useState<number | null>(null);
+  const [liveDims, setLiveDims] = useState<{ width: number; height: number } | null>(null);
+  const [liveMime, setLiveMime] = useState<string>('image/jpeg');
+  const [isCalculatingLive, setIsCalculatingLive] = useState(false);
 
   const computedFilter = filterMode === 'preset' ? filter : `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%) sepia(${sepia}%) blur(${blur}px) hue-rotate(${hueRotate}deg) invert(${invert}%) grayscale(${grayscale}%)`;
+  const resizerSignature = `${unit}|${dpi}|${width}|${height}|${targetKB}`;
+
+  const computeTargetPixels = (imgW: number, imgH: number) => {
+    const convertToPx = (val: number, from: 'px' | 'in' | 'cm') => {
+      if (from === 'px') return val;
+      if (from === 'in') return val * dpi;
+      if (from === 'cm') return (val / 2.54) * dpi;
+      return val;
+    };
+    const w = Math.max(1, Math.round(convertToPx(width, unit) || imgW));
+    const h = Math.max(1, Math.round(convertToPx(height, unit) || imgH));
+    return { w, h };
+  };
 
   useEffect(() => {
     // Reset state when tool changes
-    setImages([]);
+    setImages(prev => {
+      prev.forEach(img => {
+        if (img.output && img.output.startsWith('blob:')) URL.revokeObjectURL(img.output);
+        if (img.preview && img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview);
+      });
+      return [];
+    });
+    setLiveSizeBytes(null);
+    setLiveDims(null);
   }, [toolId]);
+
+  // Live KB calculation for Image Resizer (displayed right above the photo preview)
+  useEffect(() => {
+    if (toolId !== 'image-resizer' || images.length === 0) {
+      setLiveSizeBytes(null);
+      setLiveDims(null);
+      setIsCalculatingLive(false);
+      return;
+    }
+
+    let cancelled = false;
+    const activeImg = images[0];
+    setIsCalculatingLive(true);
+
+    const timer = setTimeout(() => {
+      const img = new Image();
+      img.onload = async () => {
+        if (cancelled) return;
+        try {
+          const { w, h } = computeTargetPixels(img.width, img.height);
+          const defaultMime = activeImg.file.type || 'image/jpeg';
+          const useJpeg = targetKB > 0 || defaultMime === 'image/jpeg';
+          const workCanvas = drawImageToCanvas(img, w, h, useJpeg);
+          const result = await encodeResizedCanvas(workCanvas, targetKB, defaultMime, 10);
+          if (cancelled) return;
+          if (result.blob) {
+            setLiveSizeBytes(result.blob.size);
+            setLiveDims({ width: result.width, height: result.height });
+            setLiveMime(result.mime);
+          }
+        } catch (err) {
+          console.error('Live KB calculation failed:', err);
+        } finally {
+          if (!cancelled) setIsCalculatingLive(false);
+        }
+      };
+      img.onerror = () => {
+        if (!cancelled) setIsCalculatingLive(false);
+      };
+      img.src = activeImg.preview;
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [toolId, images[0]?.preview, images[0]?.file?.type, width, height, unit, dpi, targetKB]);
 
   const handleFiles = (files: File | File[], replace = false) => {
     const selectedFiles = Array.isArray(files) ? files : [files];
@@ -233,18 +505,38 @@ export default function ImageTools({ toolId }: { toolId: string }) {
   };
 
   const removeImage = (index: number) => {
-    setImages(prev => prev.filter((_, i) => i !== index));
+    setImages(prev => {
+      const target = prev[index];
+      if (target) {
+        if (target.preview.startsWith('blob:')) URL.revokeObjectURL(target.preview);
+        if (target.output && target.output.startsWith('blob:')) URL.revokeObjectURL(target.output);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const getCurrentSignature = () => {
+    if (toolId === 'image-resizer') return resizerSignature;
+    if (toolId === 'image-converter') return format;
+    if (toolId === 'image-rotator-flipper') return `${rotation}|${flipH}|${flipV}`;
+    if (toolId === 'photo-filters') return computedFilter;
+    if (toolId === 'watermark-adder') return watermarkText;
+    return 'default';
   };
 
   const processImages = async () => {
-    if (images.length === 0 || !canvasRef.current) return;
+    const currentImages = imagesRef.current;
+    if (currentImages.length === 0 || !canvasRef.current) return;
     setLoading(true);
 
-    const updatedImages = [...images];
+    const signature = getCurrentSignature();
+    const updatedImages = currentImages.map(item => ({ ...item }));
 
     for (let i = 0; i < updatedImages.length; i++) {
       const imgData = updatedImages[i];
-      if (imgData.output) continue; // Skip already processed
+      if (imgData.output && imgData.outputBlob && imgData.outputSignature === signature) {
+        continue;
+      }
 
       await new Promise<void>((resolve) => {
         const img = new Image();
@@ -261,14 +553,9 @@ export default function ImageTools({ toolId }: { toolId: string }) {
             let targetH = img.height;
 
             if (toolId === 'image-resizer') {
-              const convertToPx = (val: number, from: 'px' | 'in' | 'cm') => {
-                if (from === 'px') return val;
-                if (from === 'in') return val * dpi;
-                if (from === 'cm') return (val / 2.54) * dpi;
-                return val;
-              };
-              targetW = convertToPx(width, unit) || img.width;
-              targetH = convertToPx(height, unit) || img.height;
+              const px = computeTargetPixels(img.width, img.height);
+              targetW = px.w;
+              targetH = px.h;
             }
 
             // Handle rotation swapping dimensions
@@ -280,11 +567,19 @@ export default function ImageTools({ toolId }: { toolId: string }) {
               canvas.height = targetH;
             }
 
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const defaultMime = toolId === 'image-converter' ? format : imgData.file.type || 'image/jpeg';
+            const fillWhite = (toolId === 'image-resizer' && targetKB > 0) || defaultMime === 'image/jpeg';
 
-            // Apply transformations
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (fillWhite) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
             ctx.save();
-            
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+
             if (toolId === 'image-rotator-flipper') {
               ctx.translate(canvas.width / 2, canvas.height / 2);
               ctx.rotate((rotation * Math.PI) / 180);
@@ -296,84 +591,53 @@ export default function ImageTools({ toolId }: { toolId: string }) {
               }
               ctx.drawImage(img, 0, 0, targetW, targetH);
             }
-            
+
             ctx.restore();
 
-            // Apply Watermark
             if (toolId === 'watermark-adder') {
               ctx.font = `${Math.max(20, targetW / 20)}px Arial`;
               ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              
-              // Rotate watermark diagonally
+
               ctx.translate(targetW / 2, targetH / 2);
               ctx.rotate(-Math.PI / 4);
               ctx.fillText(watermarkText, 0, 0);
               ctx.translate(-targetW / 2, -targetH / 2);
             }
 
-            // Generate output
-            const outFormat = toolId === 'image-converter' ? format : imgData.file.type || 'image/jpeg';
-            
-            let dataUrl = canvas.toDataURL(outFormat, 0.9);
-            
-            // Iterative compression for resizer if targetKB is set
-            if (toolId === 'image-resizer' && targetKB > 0 && outFormat === 'image/jpeg') {
-              let quality = 0.92;
-              dataUrl = canvas.toDataURL('image/jpeg', quality);
-              let size = getDataUrlSize(dataUrl) / 1024;
-              
-              let min = 0.01;
-              let max = 1.0;
-              for (let j = 0; j < 12; j++) {
-                quality = (min + max) / 2;
-                dataUrl = canvas.toDataURL('image/jpeg', quality);
-                size = getDataUrlSize(dataUrl) / 1024;
-                if (size > targetKB) max = quality;
-                else min = quality;
-              }
-              dataUrl = canvas.toDataURL('image/jpeg', min);
+            let outBlob: Blob | null = null;
+            let outMime = defaultMime;
+            let outW = canvas.width;
+            let outH = canvas.height;
 
-              // Pad to exact size if requested
-              const targetBytes = Math.floor(targetKB * 1024);
-              const currentBytes = getDataUrlSize(dataUrl);
-              
-              if (currentBytes < targetBytes) {
-                const diff = targetBytes - currentBytes;
-                if (diff >= 4) {
-                  const parts = dataUrl.split(',');
-                  if (parts.length >= 2) {
-                    const base64Data = parts[1];
-                    const binaryString = atob(base64Data);
-                    const bytes = new Uint8Array(binaryString.length);
-                    for (let k = 0; k < binaryString.length; k++) {
-                      bytes[k] = binaryString.charCodeAt(k);
-                    }
-
-                    const newBytes = new Uint8Array(bytes.length + diff);
-                    newBytes.set(bytes.slice(0, bytes.length - 2));
-                    
-                    const comHeader = [0xFF, 0xFE];
-                    const payloadLen = diff - 2;
-                    const lenField = [(payloadLen >> 8) & 0xFF, payloadLen & 0xFF];
-                    
-                    newBytes.set(comHeader, bytes.length - 2);
-                    newBytes.set(lenField, bytes.length);
-                    newBytes.set([0xFF, 0xD9], bytes.length + diff - 2);
-                    
-                    const blob = new Blob([newBytes], { type: 'image/jpeg' });
-                    dataUrl = await new Promise((resolveReader) => {
-                      const reader = new FileReader();
-                      reader.onloadend = () => resolveReader(reader.result as string);
-                      reader.readAsDataURL(blob);
-                    });
-                  }
-                }
-              }
+            if (toolId === 'image-resizer') {
+              const encoded = await encodeResizedCanvas(canvas, targetKB, defaultMime, 14);
+              outBlob = encoded.blob;
+              outMime = encoded.mime;
+              outW = encoded.width;
+              outH = encoded.height;
+            } else {
+              outBlob = await canvasToBlobAsync(canvas, defaultMime, 0.92);
+              outMime = outBlob?.type || defaultMime;
             }
-            
-            updatedImages[i].output = dataUrl;
+
+            if (outBlob) {
+              if (imgData.output && imgData.output.startsWith('blob:')) {
+                URL.revokeObjectURL(imgData.output);
+              }
+              const outUrl = URL.createObjectURL(outBlob);
+              updatedImages[i] = {
+                ...imgData,
+                output: outUrl,
+                outputBlob: outBlob,
+                outputMime: outMime,
+                outputBytes: outBlob.size,
+                outputWidth: outW,
+                outputHeight: outH,
+                outputSignature: signature,
+              };
+            }
           } catch (err) {
             console.error("Error processing image:", err);
           } finally {
@@ -388,41 +652,38 @@ export default function ImageTools({ toolId }: { toolId: string }) {
       });
     }
 
+    imagesRef.current = updatedImages;
     setImages(updatedImages);
-    setLoading(false);
-  };
-
-  const dataURLtoBlob = (dataurl: string) => {
-    if (!dataurl || typeof dataurl !== 'string') return new Blob();
-    const arr = dataurl.split(',');
-    if (arr.length < 2) return new Blob();
-    const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
-    const bstr = atob(arr[1]);
-    let n = bstr.length;
-    const u8arr = new Uint8Array(n);
-    while (n--) {
-      u8arr[n] = bstr.charCodeAt(n);
+    if (toolId === 'image-resizer' && updatedImages[0]?.outputBytes) {
+      setLiveSizeBytes(updatedImages[0].outputBytes);
+      setLiveDims({
+        width: updatedImages[0].outputWidth || 0,
+        height: updatedImages[0].outputHeight || 0,
+      });
+      setLiveMime(updatedImages[0].outputMime || 'image/jpeg');
     }
-    return new Blob([u8arr], { type: mime });
+    setLoading(false);
   };
 
   const downloadAll = async () => {
     const currentImages = imagesRef.current;
-    const processedImages = currentImages.filter(img => img.output);
+    const processedImages = currentImages.filter(img => img.outputBlob || img.output);
     if (processedImages.length === 0) {
       console.warn("No processed images to download");
       return;
     }
 
     if (processedImages.length === 1) {
-      const blob = dataURLtoBlob(processedImages[0].output!);
+      const target = processedImages[0];
+      const blob = target.outputBlob || (await (await fetch(target.output!)).blob());
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      const type = (toolId === 'image-converter' ? format : processedImages[0].file.type || 'image/jpeg') || 'image/jpeg';
-      const ext = type.split('/')[1] || 'jpeg';
-      const fileName = (processedImages[0].file.name || 'image').split('.')[0] || 'image';
-      a.download = `processed_${fileName}.${ext}`;
+      const mime = target.outputMime || blob.type || (toolId === 'image-converter' ? format : target.file.type || 'image/jpeg');
+      const ext = mimeToExt(mime);
+      const baseName = (target.file.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
+      const kbSuffix = toolId === 'image-resizer' && targetKB > 0 ? `_${Math.round(blob.size / 1024)}KB` : '';
+      a.download = `processed_${baseName}${kbSuffix}.${ext}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -431,14 +692,15 @@ export default function ImageTools({ toolId }: { toolId: string }) {
     }
 
     const zip = new JSZip();
-    
-    for (const img of processedImages) {
-      const response = await fetch(img.output!);
-      const blob = await response.blob();
-      const type = (toolId === 'image-converter' ? format : img.file.type || 'image/jpeg') || 'image/jpeg';
-      const ext = type.split('/')[1] || 'jpeg';
-      const fileName = (img.file.name || 'image').split('.')[0] || 'image';
-      zip.file(`processed_${fileName}.${ext}`, blob);
+
+    for (let i = 0; i < processedImages.length; i++) {
+      const img = processedImages[i];
+      const blob = img.outputBlob || (await (await fetch(img.output!)).blob());
+      const mime = img.outputMime || blob.type || (toolId === 'image-converter' ? format : img.file.type || 'image/jpeg');
+      const ext = mimeToExt(mime);
+      const baseName = (img.file.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
+      const kbSuffix = toolId === 'image-resizer' && targetKB > 0 ? `_${Math.round(blob.size / 1024)}KB` : '';
+      zip.file(`processed_${i + 1}_${baseName}${kbSuffix}.${ext}`, blob);
     }
 
     const content = await zip.generateAsync({ type: 'blob' });
@@ -452,17 +714,10 @@ export default function ImageTools({ toolId }: { toolId: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const allProcessed = images.length > 0 && images.every(img => img.output);
-
-  const getDataUrlSize = (dataUrl: string) => {
-    if (!dataUrl || typeof dataUrl !== 'string') return 0;
-    const parts = dataUrl.split(',');
-    if (parts.length < 2) return 0;
-    const base64String = parts[1];
-    if (!base64String) return 0;
-    const padding = (base64String.match(/=/g) || []).length;
-    return (base64String.length * 0.75) - padding;
-  };
+  const currentSignature = getCurrentSignature();
+  const allProcessed =
+    images.length > 0 &&
+    images.every(img => img.output && img.outputBlob && img.outputSignature === currentSignature);
 
   const getToolTitle = () => {
     switch (toolId) {
@@ -494,7 +749,7 @@ export default function ImageTools({ toolId }: { toolId: string }) {
       description={getToolDescription()}
       toolId={toolId}
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       onDownload={downloadAll}
       renderToolbar={({ fileName, onBack, onComplete }) => (
         <Toolbar 
@@ -522,7 +777,7 @@ export default function ImageTools({ toolId }: { toolId: string }) {
             return;
           }
           if (file && !initialFilesProcessed.current) {
-            handleFiles(file);
+            handleFiles(file, true);
             initialFilesProcessed.current = true;
           }
         }, [file]);
@@ -530,26 +785,26 @@ export default function ImageTools({ toolId }: { toolId: string }) {
         if (images.length === 0) return null;
 
         return (
-          <div className="max-w-[1200px] mx-auto w-full p-4 lg:p-6 flex flex-col gap-5 h-full">
+          <div className="max-w-[1280px] mx-auto w-full p-2 sm:p-2.5 flex flex-col gap-2.5 h-full min-h-0 overflow-hidden">
             <canvas ref={canvasRef} className="hidden" />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 flex-1 min-h-0">
-              {/* Left Controls (Sidebar) */}
-              <aside className="bg-surface border border-border rounded-2xl flex flex-col shadow-sm order-2 lg:order-1 overflow-y-auto scrollbar-hide">
-                <div className="p-5 space-y-6">
-                  <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
-                    <Settings className="w-5 h-5 text-accent" /> Settings
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-2.5 flex-1 min-h-0 overflow-hidden">
+              {/* Right Controls (Scrollable Sidebar) */}
+              <aside className="bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 overflow-y-auto overscroll-contain min-h-0 lg:h-full">
+                <div className="p-3 space-y-2.5">
+                  <h3 className="font-bold text-sm flex items-center gap-1.5">
+                    <Settings className="w-4 h-4 text-accent" /> Settings
                   </h3>
 
                   {toolId === 'image-resizer' && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <label className="text-sm font-bold text-text-primary">Units</label>
-                        <div className="flex bg-bg-secondary rounded-lg p-1">
+                        <label className="text-xs font-bold text-text-primary">Units</label>
+                        <div className="flex bg-bg-secondary rounded-lg p-0.5">
                           {['px', 'in', 'cm'].map(u => (
                             <button
                               key={u}
                               onClick={() => setUnit(u as any)}
-                              className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${unit === u ? 'bg-accent text-white shadow-sm' : 'text-text-muted hover:text-text-primary'}`}
+                              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${unit === u ? 'bg-accent text-white shadow-sm' : 'text-text-muted hover:text-text-primary'}`}
                             >
                               {u.toUpperCase()}
                             </button>
@@ -560,18 +815,18 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                       {unit !== 'px' && (
                         <div className="fg">
                           <label className="fl">DPI (Resolution)</label>
-                          <input type="number" className="fi" value={dpi} onChange={e => setDpi(Number(e.target.value))} />
+                          <input type="number" className="fi py-1.5 text-sm" value={dpi} onChange={e => setDpi(Number(e.target.value))} />
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 gap-2.5">
                         <div className="fg">
                           <label className="fl">Width ({unit})</label>
-                          <input type="number" className="fi" value={width || ''} onChange={e => setWidth(Number(e.target.value))} />
+                          <input type="number" className="fi py-1.5 text-sm" value={width || ''} onChange={e => setWidth(Number(e.target.value))} />
                         </div>
                         <div className="fg">
                           <label className="fl">Height ({unit})</label>
-                          <input type="number" className="fi" value={height || ''} onChange={e => setHeight(Number(e.target.value))} />
+                          <input type="number" className="fi py-1.5 text-sm" value={height || ''} onChange={e => setHeight(Number(e.target.value))} />
                         </div>
                       </div>
 
@@ -580,14 +835,15 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                         <div className="relative">
                           <input 
                             type="number" 
-                            className="fi pr-12" 
+                            min={0}
+                            className="fi pr-11 py-1.5 text-sm" 
                             placeholder="Optional"
                             value={targetKB || ''} 
-                            onChange={e => setTargetKB(Number(e.target.value))} 
+                            onChange={e => setTargetKB(Math.max(0, Number(e.target.value)))} 
                           />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-text-muted">KB</span>
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-text-muted">KB</span>
                         </div>
-                        <p className="text-[10px] text-text-muted mt-1">Leave 0 for no limit. Only works for JPG output.</p>
+                        <p className="text-[10px] text-text-muted mt-1 leading-snug">Leave 0 for no limit. Exports exact KB as JPG for all image types.</p>
                       </div>
                     </div>
                   )}
@@ -724,39 +980,70 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                         className="btn bp w-full gap-2"
                       >
                         {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
-                        {loading ? 'Processing...' : allProcessed ? 'Reprocess All' : 'Process All'}
+                        {loading ? 'Processing...' : allProcessed ? 'Reprocess Image' : 'Process Image'}
                       </button>
                       <button onClick={() => { setImages([]); initialFilesProcessed.current = false; onReset(); }} className="btn bs2 w-full">
-                        Clear All
+                        Clear
                       </button>
                     </div>
                   )}
 
                   {allProcessed && toolId !== 'image-metadata-viewer' && (
-                    <div className="bg-success/10 border border-success/20 rounded-[14px] p-6 text-center animate-in fade-in slide-in-from-bottom-4 mt-6">
-                      <h4 className="text-success font-bold text-lg mb-4">Processing Successful!</h4>
+                    <div className="bg-success/10 border border-success/20 rounded-xl p-3.5 text-center animate-in fade-in slide-in-from-bottom-4 mt-3">
+                      <h4 className="text-success font-bold text-sm mb-3">Processing Successful!</h4>
                       <button onClick={downloadAll} className="btn bg w-full gap-2">
-                        <Download className="w-4 h-4" /> Download All {images.length > 1 ? '(ZIP)' : ''}
+                        <Download className="w-4 h-4" /> Download Image
                       </button>
                     </div>
                   )}
                 </div>
               </aside>
 
-              {/* Right Preview */}
-              <main className="bg-surface border border-border rounded-2xl flex flex-col shadow-sm order-1 lg:order-2 overflow-hidden min-h-[400px] lg:min-h-[600px] relative p-4 gap-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold flex items-center gap-2"><ImageIcon className="w-5 h-5 text-accent" /> Images ({images.length})</h3>
-                  <label className="text-sm text-accent hover:underline cursor-pointer font-medium p-1 bg-accent/10 rounded-lg px-3">
-                    {toolId === 'photo-filters' || toolId === 'image-metadata-viewer' ? 'Change Image' : '+ Add More'}
+              {/* Left Preview (Pinned) */}
+              <main className="bg-surface border border-border rounded-xl flex flex-col shadow-sm order-1 lg:order-1 overflow-hidden min-h-[260px] lg:min-h-0 lg:h-full relative p-2 gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <h3 className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-accent" /> Preview
+                    </h3>
+                    {toolId === 'image-resizer' && (
+                      <div
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 tabular-nums transition-all ${
+                          isCalculatingLive
+                            ? 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
+                            : 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                        }`}
+                        aria-live="polite"
+                      >
+                        <span className="uppercase text-[9px] font-extrabold opacity-75">
+                          {isCalculatingLive ? 'Sizing' : 'Live'}
+                        </span>
+                        <span className="font-black">
+                          {liveSizeBytes !== null ? formatFileKB(liveSizeBytes) : '...'}
+                        </span>
+                        {targetKB > 0 && !isCalculatingLive && (
+                          <span className="text-[10px] font-bold opacity-80">
+                            / {targetKB} KB
+                          </span>
+                        )}
+                        {liveDims && liveDims.width > 0 && (
+                          <span className="hidden sm:inline text-[10px] font-semibold text-emerald-700/80 border-l border-emerald-300/70 pl-1.5">
+                            {liveDims.width}×{liveDims.height}px · {mimeToExt(liveMime).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <label className="text-xs sm:text-sm text-accent hover:underline cursor-pointer font-semibold py-1 px-2.5 bg-accent/10 rounded-lg shrink-0">
+                    Change Image
                     <input 
                       type="file" 
                       accept="image/*" 
-                      multiple={toolId !== 'photo-filters' && toolId !== 'image-metadata-viewer'}
+                      multiple={false}
                       onClick={(e) => { (e.target as HTMLInputElement).value = '' }}
                       onChange={(e) => {
                         if (e.target.files && e.target.files.length > 0) {
-                           handleFiles(Array.from(e.target.files), toolId === 'photo-filters' || toolId === 'image-metadata-viewer');
+                           handleFiles([e.target.files[0]], true);
                         }
                       }} 
                       className="hidden" 
@@ -765,7 +1052,7 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                 </div>
 
                 {toolId === 'image-metadata-viewer' ? (
-                  <div className="space-y-4 max-h-[60vh] lg:max-h-[85vh] overflow-y-auto pr-2">
+                  <div className="space-y-2.5 max-h-[55vh] lg:max-h-[75vh] overflow-y-auto pr-1.5">
                     {images.map((img, idx) => (
                       <div key={idx} className="bg-surface border border-border rounded-lg p-4 relative group">
                         <button 
@@ -789,11 +1076,11 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                     ))}
                   </div>
                 ) : (
-                  <div className={`gap-4 max-h-[60vh] lg:max-h-[85vh] overflow-y-auto pr-2 ${images.length === 1 || toolId === 'photo-filters' ? 'flex flex-col h-full min-h-[400px]' : 'grid grid-cols-2 sm:grid-cols-3'}`}>
+                  <div className={`gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1 ${images.length === 1 || toolId === 'photo-filters' ? 'flex flex-col h-full min-h-[240px]' : 'grid grid-cols-1 sm:grid-cols-2 content-start'}`}>
                     {images.map((img, idx) => (
-                      <div key={idx} className={`relative group rounded-xl overflow-hidden border border-border bg-surface flex flex-col ${images.length === 1 || toolId === 'photo-filters' ? 'flex-1 min-h-[400px]' : 'aspect-square'}`}>
+                      <div key={idx} className={`relative group rounded-xl overflow-hidden border border-border bg-surface flex flex-col ${images.length === 1 || toolId === 'photo-filters' ? 'flex-1 min-h-[240px]' : 'aspect-[4/3]'}`}>
                         <div 
-                          className="flex-1 relative flex items-center justify-center p-4 bg-repeat overflow-hidden group"
+                          className="flex-1 min-h-0 relative flex flex-col bg-repeat overflow-hidden group"
                           style={{
                             backgroundImage: "url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCI+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiBmaWxsPSIjZmZmIi8+CiAgPHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIiBmaWxsPSIjZjNmNGY2Ii8+CiAgPHJlY3QgeD0iMTAiIHk9IjEwIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiIGZpbGw9IiNmM2Y0ZjYiLz4KPC9zdmc+')",
                             backgroundPosition: '0 0, 10px 10px'
@@ -812,9 +1099,16 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                             <Trash2 className="w-5 h-5" />
                           </button>
                         </div>
-                        <div className="bg-bg-secondary p-3 text-sm font-medium border-t border-border flex justify-between items-center z-10">
+                        <div className="bg-bg-secondary px-2.5 py-2 text-xs font-medium border-t border-border flex justify-between items-center gap-2 z-10">
                           <p className="truncate text-text-primary" title={img.file.name}>{img.file.name}</p>
-                          {img.output && <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {img.outputBytes !== undefined && (
+                              <span className="text-[10px] font-bold text-success tabular-nums">
+                                {formatFileKB(img.outputBytes)}
+                              </span>
+                            )}
+                            {img.output && <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />}
+                          </div>
                         </div>
                       </div>
                     ))}

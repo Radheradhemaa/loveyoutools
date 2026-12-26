@@ -352,7 +352,7 @@ function PdfBookletMaker() {
 
             {/* Spread Preview */}
             {activeSpread && (
-              <div className="bg-bg-secondary/70 rounded-xl p-4 sm:p-6 flex items-center justify-center min-h-[380px]">
+              <div className="bg-bg-secondary/70 rounded-lg p-2 sm:p-3 flex items-center justify-center min-h-0">
                 <div className="w-full max-w-2xl aspect-[1.414/1] bg-white rounded-lg shadow-xl border border-border grid grid-cols-2 relative overflow-hidden p-3 gap-3">
                   {showFoldMarks && (
                     <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px border-l border-dashed border-slate-400 pointer-events-none" />
@@ -727,7 +727,7 @@ function PdfPrintLayoutOptimizer() {
               </button>
             </div>
 
-            <div className="bg-bg-secondary/70 rounded-xl p-4 sm:p-6 flex items-center justify-center min-h-[420px]">
+            <div className="bg-bg-secondary/70 rounded-lg p-2 sm:p-3 flex items-center justify-center min-h-0">
               <div
                 style={{
                   aspectRatio: effectiveLand ? '1.414 / 1' : '1 / 1.414',
@@ -1110,7 +1110,7 @@ function PdfPageSizeConverter() {
               </button>
             </div>
 
-            <div className="bg-bg-secondary/70 rounded-xl p-6 min-h-[420px] flex items-center justify-center">
+            <div className="bg-bg-secondary/70 rounded-lg p-2 sm:p-3 min-h-0 flex items-center justify-center">
               <div
                 style={{
                   aspectRatio: `${targetDimsPt.w} / ${targetDimsPt.h}`,

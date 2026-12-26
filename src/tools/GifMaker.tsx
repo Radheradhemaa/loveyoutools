@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import gifshot from 'gifshot';
 import ToolLayout from '../components/tool-system/ToolLayout';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import { 
   DndContext, 
   closestCenter, 
@@ -118,6 +119,7 @@ export default function GifMaker() {
   // Preview Playback
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentFrameIdx, setCurrentFrameIdx] = useState(0);
+  const [previewZoom, setPreviewZoom] = useState(1);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -279,7 +281,7 @@ export default function GifMaker() {
     if (!output) return;
     const a = document.createElement('a');
     a.href = output;
-    a.download = `loveyoutools_gif_${Date.now()}.gif`;
+    a.download = `sonupix_gif_${Date.now()}.gif`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -321,11 +323,11 @@ export default function GifMaker() {
         }, [file]);
 
         return (
-          <div className="max-w-[1400px] mx-auto w-full p-4 lg:p-6 flex flex-col gap-6 h-full">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
+          <div className="max-w-[1400px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 h-full">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 h-full overflow-hidden">
               
-              {/* Left Settings Panel */}
-              <aside className="lg:col-span-4 xl:col-span-3 order-2 lg:order-1 bg-surface border border-border rounded-2xl flex flex-col shadow-sm overflow-hidden h-auto lg:h-full">
+              {/* Right Settings Panel (Scrollable) */}
+              <aside className="lg:col-span-4 xl:col-span-3 order-2 lg:order-2 bg-surface border border-border rounded-xl flex flex-col shadow-sm overflow-hidden min-h-0 h-auto lg:h-full">
                 <div className="p-4 border-b border-border bg-bg-secondary/50 flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2">
                     <Settings className="w-4 h-4 text-accent" />
@@ -344,7 +346,7 @@ export default function GifMaker() {
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar">
+                <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
                   {/* Basic Settings */}
                   <div className="space-y-4">
                     <h3 className="text-xs font-bold text-text-muted uppercase tracking-wider flex items-center gap-2">
@@ -578,11 +580,11 @@ export default function GifMaker() {
                 </div>
               </aside>
 
-              {/* Right Preview Area */}
-              <main className="lg:col-span-8 xl:col-span-9 order-1 lg:order-2 flex flex-col gap-6 min-h-0">
+              {/* Left Preview Area */}
+              <main className="lg:col-span-8 xl:col-span-9 order-1 lg:order-1 flex flex-col gap-2 min-h-0 h-full overflow-hidden">
                 
                 {/* Main Preview */}
-                <div className="flex-1 bg-surface border border-border rounded-2xl p-4 lg:p-6 flex flex-col min-h-[400px] lg:min-h-0 relative shadow-sm overflow-hidden">
+                <div className="flex-1 bg-surface border border-border rounded-xl p-2.5 sm:p-3 flex flex-col min-h-[260px] lg:min-h-0 relative shadow-sm overflow-hidden gap-2">
                   <div className="flex justify-between items-center mb-4 shrink-0">
                     <div className="flex items-center gap-3">
                       <div className="px-3 py-1.5 rounded-xl bg-bg-secondary border border-border text-xs font-bold flex items-center gap-2">
@@ -630,7 +632,9 @@ export default function GifMaker() {
                     </div>
                   </div>
 
-                  <div className="flex-1 flex items-center justify-center bg-bg-secondary/30 rounded-2xl border border-border shadow-inner relative overflow-hidden">
+                  <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
+                  <div className="flex-1 flex items-start justify-center bg-bg-secondary/30 rounded-xl border border-border shadow-inner relative overflow-auto p-3">
                     <AnimatePresence mode="wait">
                       {loading ? (
                         <motion.div 
@@ -652,7 +656,7 @@ export default function GifMaker() {
                           key="error"
                           initial={{ opacity: 0, scale: 0.9 }}
                           animate={{ opacity: 1, scale: 1 }}
-                          className="text-center p-8"
+                          className="text-center p-4"
                         >
                           <AlertCircle className="w-16 h-16 mx-auto mb-4 text-red-500 opacity-50" />
                           <h3 className="text-lg font-bold text-text-primary mb-2">Oops! Something went wrong</h3>
@@ -664,12 +668,13 @@ export default function GifMaker() {
                           key="output"
                           initial={{ opacity: 0, scale: 0.95 }}
                           animate={{ opacity: 1, scale: 1 }}
-                          className="relative group max-w-full max-h-full p-4"
+                          className="relative group max-w-full p-2 transition-transform duration-150"
+                          style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
                         >
                           <img 
                             src={output} 
                             alt="Generated GIF" 
-                            className="max-w-full max-h-full object-contain rounded-xl shadow-2xl border-4 border-white dark:border-border" 
+                            className="max-w-full max-h-[55vh] object-contain rounded-xl shadow-2xl border-4 border-white dark:border-border" 
                           />
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-xl">
                             <button onClick={downloadGif} className="bg-white text-black px-6 py-2.5 rounded-full font-bold flex items-center gap-2 transform translate-y-4 group-hover:translate-y-0 transition-all">
@@ -682,12 +687,13 @@ export default function GifMaker() {
                           key="preview"
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
-                          className="relative w-full h-full flex items-center justify-center p-4"
+                          className="relative max-w-full flex items-start justify-center p-2 transition-transform duration-150"
+                          style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
                         >
                           <img 
                             src={frames[currentFrameIdx].preview} 
                             alt="Preview" 
-                            className="max-w-full max-h-full object-contain rounded-xl shadow-lg" 
+                            className="max-w-full max-h-[55vh] object-contain rounded-xl shadow-lg" 
                           />
                           {text && (
                             <div 

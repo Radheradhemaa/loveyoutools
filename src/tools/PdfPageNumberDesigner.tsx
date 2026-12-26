@@ -635,11 +635,11 @@ export default function PdfPageNumberDesigner() {
               </div>
             </div>
 
-            <div className="overflow-auto bg-bg-secondary/70 rounded-xl p-4 h-[460px] sm:h-[540px] flex items-center justify-center">
+            <div className="overflow-auto bg-bg-secondary/70 rounded-lg p-2 max-h-[calc(100dvh-9.5rem)] flex items-center justify-center">
               <div style={{ width: zoom === 1 ? '100%' : `${Math.round(zoom * 100)}%` }} className="flex justify-center">
                 <canvas
                   ref={previewCanvasRef}
-                  className="max-w-full max-h-[500px] w-auto h-auto rounded-lg shadow-xl bg-white"
+                  className="max-w-full max-h-[calc(100dvh-11rem)] w-auto h-auto rounded-lg shadow-lg bg-white"
                   style={zoom > 1 ? { maxHeight: 'none', width: '100%' } : undefined}
                 />
               </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
 import {
   AlertTriangle,
   ArrowRight,
@@ -84,6 +85,7 @@ export default function GovernmentFormPhotoChecker() {
   const [customSignRule, setCustomSignRule] = useState<GovImageRule>(DEFAULT_CUSTOM_SIGN_RULE);
   const [customDocRule, setCustomDocRule] = useState<GovImageRule>(DEFAULT_CUSTOM_DOC_RULE);
   const [uploaded, setUploaded] = useState<UploadedInfo | null>(null);
+  useToolWindowMode(Boolean(uploaded));
   const [fixed, setFixed] = useState<FixedResult | null>(null);
   const [showFixedPreview, setShowFixedPreview] = useState(false);
   const [bgFixMode, setBgFixMode] = useState<BgFixMode>('white');

@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import JSZip from 'jszip';
 import {
   RotateCcw,
   RotateCw,
@@ -13,9 +12,6 @@ import {
   ZoomOut,
   Maximize2,
   Loader2,
-  Plus,
-  Trash2,
-  Check,
   Crop,
   Maximize,
 } from 'lucide-react';
@@ -188,7 +184,6 @@ export default function RotateFlipImage() {
   const [isComparing, setIsComparing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
-  const [applyAllFeedback, setApplyAllFeedback] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [downloadFileName, setDownloadFileName] = useState<string>('rotated-image.png');
 
@@ -196,7 +191,6 @@ export default function RotateFlipImage() {
   itemsRef.current = items;
   const loadedImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const addMoreInputRef = useRef<HTMLInputElement | null>(null);
   const initialFileLoadedRef = useRef(false);
   const lastDownloadUrlRef = useRef<string | null>(null);
 
@@ -267,29 +261,6 @@ export default function RotateFlipImage() {
     setItems((prev) =>
       prev.map((it) => (it.id === targetId ? { ...it, transform: updater(it.transform) } : it))
     );
-  };
-
-  const applyTransformToAll = () => {
-    if (!activeItem) return;
-    const srcT = { ...activeItem.transform };
-    setItems((prev) => prev.map((it) => ({ ...it, transform: { ...srcT } })));
-    setApplyAllFeedback(true);
-    setTimeout(() => setApplyAllFeedback(false), 1800);
-  };
-
-  const removeItem = (id: string) => {
-    setItems((prev) => {
-      const target = prev.find((it) => it.id === id);
-      if (target) {
-        URL.revokeObjectURL(target.previewUrl);
-        loadedImgsRef.current.delete(id);
-      }
-      const next = prev.filter((it) => it.id !== id);
-      if (activeId === id) {
-        setActiveId(next[0]?.id || null);
-      }
-      return next;
-    });
   };
 
   // Live Real-Time Preview Render
@@ -375,65 +346,35 @@ export default function RotateFlipImage() {
   };
 
   const handleDownloadAll = async (): Promise<{ url: string; filename: string } | null> => {
-    const currentItems = itemsRef.current;
-    if (currentItems.length === 0 || isExporting) return null;
+    const currentItem = activeItem || itemsRef.current[0];
+    if (!currentItem || isExporting) return null;
     setIsExporting(true);
     try {
-      if (currentItems.length === 1) {
-        const res = await exportSingleBlob(currentItems[0], exportFormat);
-        if (!res) return null;
-        triggerDownload(res.blob, res.filename);
-        const url = URL.createObjectURL(res.blob);
-        return { url, filename: res.filename };
-      }
-
-      const zip = new JSZip();
-      for (const item of currentItems) {
-        const res = await exportSingleBlob(item, exportFormat);
-        if (res) {
-          zip.file(res.filename, res.blob);
-        }
-      }
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const filename = 'rotated-flipped-images.zip';
-      triggerDownload(zipBlob, filename);
-      const url = URL.createObjectURL(zipBlob);
-      return { url, filename };
+      const res = await exportSingleBlob(currentItem, exportFormat);
+      if (!res) return null;
+      triggerDownload(res.blob, res.filename);
+      const url = URL.createObjectURL(res.blob);
+      return { url, filename: res.filename };
     } finally {
       setIsExporting(false);
     }
   };
 
   const handleFinishComplete = async (onComplete: () => void) => {
-    const currentItems = itemsRef.current;
-    if (currentItems.length === 0) {
+    const currentItem = activeItem || itemsRef.current[0];
+    if (!currentItem) {
       onComplete();
       return;
     }
     setIsExporting(true);
     try {
-      if (currentItems.length === 1) {
-        const res = await exportSingleBlob(currentItems[0], exportFormat);
-        if (res) {
-          const prev = lastDownloadUrlRef.current;
-          const url = URL.createObjectURL(res.blob);
-          lastDownloadUrlRef.current = url;
-          setDownloadUrl(url);
-          setDownloadFileName(res.filename);
-          if (prev) setTimeout(() => URL.revokeObjectURL(prev), 1500);
-        }
-      } else {
-        const zip = new JSZip();
-        for (const item of currentItems) {
-          const res = await exportSingleBlob(item, exportFormat);
-          if (res) zip.file(res.filename, res.blob);
-        }
-        const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const res = await exportSingleBlob(currentItem, exportFormat);
+      if (res) {
         const prev = lastDownloadUrlRef.current;
-        const url = URL.createObjectURL(zipBlob);
+        const url = URL.createObjectURL(res.blob);
         lastDownloadUrlRef.current = url;
         setDownloadUrl(url);
-        setDownloadFileName('rotated-flipped-images.zip');
+        setDownloadFileName(res.filename);
         if (prev) setTimeout(() => URL.revokeObjectURL(prev), 1500);
       }
       onComplete();
@@ -491,7 +432,7 @@ export default function RotateFlipImage() {
       description="Live real-time image rotation, free straightening angle, horizontal/vertical flip, auto-crop framing, and lossless HD export."
       toolId="image-rotator-flipper"
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       downloadUrl={downloadUrl || undefined}
       downloadFileName={downloadFileName}
       renderToolbar={({ fileName, onBack, onComplete }) => (
@@ -526,24 +467,8 @@ export default function RotateFlipImage() {
 
         return (
           <div className="flex flex-col lg:flex-row w-full h-full bg-gray-50 overflow-hidden">
-            <input
-              ref={addMoreInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onClick={(e) => {
-                (e.target as HTMLInputElement).value = '';
-              }}
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  addFiles(Array.from(e.target.files), false);
-                }
-              }}
-            />
-
             {/* --- LIVE PREVIEW WORKSPACE --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden order-1 lg:order-2">
+            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden order-1 lg:order-1">
               {/* Top Floating Responsive Bar */}
               <div className="w-full px-2 sm:px-4 pt-2 pb-1 flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
                 <div className="max-w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:gap-x-3 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl sm:rounded-full shadow-md border border-gray-200">
@@ -613,14 +538,6 @@ export default function RotateFlipImage() {
                     >
                       <Eye className="w-3 h-3" /> {isComparing ? 'Original' : 'Compare'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => addMoreInputRef.current?.click()}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center gap-1 transition-colors"
-                      title="Add more images"
-                    >
-                      <Plus className="w-3 h-3" /> Add
-                    </button>
                   </div>
                 </div>
               </div>
@@ -628,9 +545,9 @@ export default function RotateFlipImage() {
               {/* Live Canvas Area */}
               <div
                 onWheel={handleWheelZoom}
-                className="flex-1 w-full overflow-auto p-4 sm:p-6 min-h-0 flex items-center justify-center relative"
+                className="flex-1 w-full overflow-auto p-2 sm:p-3 min-h-0 flex items-start justify-center relative"
               >
-                <div className="min-h-full flex flex-col items-center justify-center m-auto w-max min-w-full">
+                <div className="flex flex-col items-center justify-start mx-auto w-max min-w-full">
                   <div
                     className="relative shadow-2xl rounded-sm overflow-hidden border border-gray-300 transition-all duration-75"
                     style={{
@@ -697,56 +614,10 @@ export default function RotateFlipImage() {
                 </div>
               </div>
 
-              {/* Multi-Image Thumbnail Strip */}
-              {items.length > 1 && (
-                <div className="px-3 py-2 bg-white/90 border-t border-gray-200 flex items-center gap-2 overflow-x-auto shrink-0">
-                  {items.map((item) => {
-                    const isActive = item.id === activeItem.id;
-                    const itemEdited =
-                      item.transform.angle !== 0 || item.transform.flipH || item.transform.flipV;
-                    return (
-                      <div
-                        key={item.id}
-                        className={`relative shrink-0 rounded-lg overflow-hidden border-2 transition-all cursor-pointer group ${
-                          isActive ? 'border-[#e8501a] ring-1 ring-[#e8501a]/40' : 'border-gray-200 hover:border-gray-400'
-                        }`}
-                        onClick={() => setActiveId(item.id)}
-                      >
-                        <img
-                          src={item.previewUrl}
-                          alt={item.file.name}
-                          className="w-12 h-12 object-cover"
-                          style={{
-                            transform: `rotate(${item.transform.angle}deg) scaleX(${
-                              item.transform.flipH ? -1 : 1
-                            }) scaleY(${item.transform.flipV ? -1 : 1})`,
-                          }}
-                        />
-                        {itemEdited && (
-                          <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-[#e8501a] text-white">
-                            Edited
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeItem(item.id);
-                          }}
-                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                          title="Remove image"
-                        >
-                          <Trash2 className="w-2.5 h-2.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </main>
 
             {/* --- STUDIO CONTROLS SIDEBAR --- */}
-            <aside className="w-full lg:w-[350px] bg-white border-t lg:border-t-0 lg:border-r border-gray-200 flex flex-col h-[46dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-1 shrink-0">
+            <aside className="w-full lg:w-[320px] xl:w-[340px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[46dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-2 shrink-0 min-h-0">
               <div className="p-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2 font-extrabold text-sm text-gray-900">
                   <RefreshCw className="w-4 h-4 text-[#e8501a]" />
@@ -995,21 +866,6 @@ export default function RotateFlipImage() {
                   </div>
                 )}
 
-                {items.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={applyTransformToAll}
-                    className="w-full py-2 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    {applyAllFeedback ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" /> Applied to All {items.length} Images
-                      </>
-                    ) : (
-                      <>Apply Current Rotation &amp; Flip to All ({items.length})</>
-                    )}
-                  </button>
-                )}
               </div>
 
               {/* Sticky Ultra HD Export Footer */}
@@ -1058,8 +914,7 @@ export default function RotateFlipImage() {
                       </>
                     ) : (
                       <>
-                        <Download className="w-4 h-4" /> Download{' '}
-                        {items.length > 1 ? `All (${items.length} ZIP)` : 'HD Image'}
+                        <Download className="w-4 h-4" /> Download HD Image
                       </>
                     )}
                   </button>

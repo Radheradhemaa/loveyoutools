@@ -1754,16 +1754,12 @@ export default function ImageToText() {
       description="High-precision browser OCR supporting 20+ languages, screenshots, receipts, tilted photos, tables, and multi-format export—100% locally in your browser."
       toolId="image-to-text"
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       downloadUrl={downloadUrl || undefined}
       downloadFileName={downloadFileName}
       renderToolbar={({ fileName, onBack, onComplete }) => (
         <Toolbar
-          fileName={
-            items.length > 1
-              ? `${items.length} images`
-              : activeItem?.file.name || fileName
-          }
+          fileName={activeItem?.file.name || fileName}
           onBack={() => {
             resetWorkspace();
             onBack();
@@ -1773,8 +1769,6 @@ export default function ImageToText() {
       )}
     >
       {({ file, onReset }) => {
-        const unscannedCount = items.filter((it) => !it.scanned).length;
-
         return (
           <div className="flex flex-col lg:flex-row w-full h-full bg-gray-50 overflow-hidden">
             <OcrFileSync
@@ -1786,32 +1780,16 @@ export default function ImageToText() {
             {items.length > 0 && activeItem && (
               <>
                 <input
-                  ref={addMoreInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onClick={(e) => {
-                    (e.target as HTMLInputElement).value = '';
-                  }}
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files.length > 0) {
-                      addFiles(Array.from(e.target.files), false);
-                    }
-                  }}
-                />
-                <input
                   ref={replaceInputRef}
                   type="file"
                   accept="image/*"
-                  multiple
                   className="hidden"
                   onClick={(e) => {
                     (e.target as HTMLInputElement).value = '';
                   }}
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
-                      addFiles(Array.from(e.target.files), true);
+                      addFiles([e.target.files[0]], true);
                     }
                   }}
                 />
@@ -1936,27 +1914,18 @@ export default function ImageToText() {
 
                   <button
                     type="button"
-                    onClick={() => addMoreInputRef.current?.click()}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center gap-1 whitespace-nowrap shrink-0"
-                    title="Add more images or paste with Ctrl+V"
-                  >
-                    <Plus className="w-3 h-3" /> Add
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => replaceInputRef.current?.click()}
                     className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center gap-1 whitespace-nowrap shrink-0"
                     title="Replace with a new image"
                   >
-                    <Upload className="w-3 h-3" /> New
+                    <Upload className="w-3 h-3" /> Change
                   </button>
                 </div>
               </div>
 
               {/* Image Preview Stage */}
-              <div className="flex-1 overflow-auto p-3 sm:p-5 min-h-0 flex items-center justify-center relative">
-                <div className="min-h-full flex flex-col items-center justify-center m-auto w-max min-w-full">
+              <div className="flex-1 overflow-auto p-2 sm:p-3 min-h-0 flex items-start justify-center relative">
+                <div className="flex flex-col items-center justify-start mx-auto w-max min-w-full">
                   <div
                     ref={canvasBoxRef}
                     onPointerDown={handlePointerDown}
@@ -2044,48 +2013,6 @@ export default function ImageToText() {
                 </div>
               </div>
 
-              {/* Multi-Image Batch Strip */}
-              {items.length > 1 && (
-                <div className="px-3 py-2 bg-white/95 border-t border-gray-200 flex items-center gap-2 overflow-x-auto shrink-0">
-                  {items.map((item) => {
-                    const isActive = item.id === activeItem.id;
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => setActiveId(item.id)}
-                        className={`relative shrink-0 rounded-lg overflow-hidden border-2 cursor-pointer group ${
-                          isActive
-                            ? 'border-[#e8501a] ring-1 ring-[#e8501a]/40'
-                            : 'border-gray-200 hover:border-gray-400'
-                        }`}
-                      >
-                        <img
-                          src={item.previewUrl}
-                          alt={item.file.name}
-                          className="w-12 h-12 object-cover"
-                          style={{ transform: `rotate(${item.rotation}deg)` }}
-                        />
-                        {item.scanned && (
-                          <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-emerald-600 text-white">
-                            OCR
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeItem(item.id);
-                          }}
-                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                          title="Remove image"
-                        >
-                          <Trash2 className="w-2.5 h-2.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </main>
 
             {/* --- RIGHT / BOTTOM: OCR CONTROLS & EDITABLE TEXT OUTPUT --- */}
@@ -2098,16 +2025,6 @@ export default function ImageToText() {
                     <span>Image to Text (OCR)</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {items.length > 1 && unscannedCount > 0 && (
-                      <button
-                        type="button"
-                        disabled={isScanning}
-                        onClick={() => scanAllPendingOrAll(false)}
-                        className="px-2.5 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-[11px] font-bold transition-colors disabled:opacity-50 whitespace-nowrap"
-                      >
-                        Scan All ({items.length})
-                      </button>
-                    )}
                     <button
                       type="button"
                       disabled={isScanning}
@@ -2451,7 +2368,7 @@ export default function ImageToText() {
                     className="flex-1 py-2.5 px-3 bg-[#e8501a] hover:bg-[#d64515] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#e8501a]/25 transition-colors disabled:opacity-45"
                   >
                     <Download className="w-4 h-4" />
-                    {items.length > 1 ? `Download ZIP` : `Save .${exportExt.toUpperCase()}`}
+                    {`Save .${exportExt.toUpperCase()}`}
                   </button>
                 </div>
               </div>

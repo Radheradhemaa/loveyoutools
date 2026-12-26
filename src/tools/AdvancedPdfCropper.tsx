@@ -664,7 +664,7 @@ export default function AdvancedPdfCropper() {
 
   const faqs = [
     { q: "How does the PDF cropper work?", a: "It allows you to visually select a crop area for each page of your PDF. You can apply the same crop to all pages or customize them individually." },
-    { q: "Can I crop multiple PDFs at once?", a: "Yes, you can upload multiple PDF files and batch process them. The tool will provide a ZIP file containing all your cropped documents." },
+    { q: "Can I apply one crop to all pages?", a: "Yes, enable Apply to all in the toolbar to crop every page of your PDF to the same dimensions in one click." },
     { q: "Is my data secure?", a: "Absolutely. All processing happens locally in your browser. Your files are never uploaded to any server." },
     { q: "What if my PDF is password protected?", a: "The tool will prompt you for the password so it can unlock and process the file locally." }
   ];
@@ -674,10 +674,10 @@ export default function AdvancedPdfCropper() {
   return (
     <ToolLayout
       title="Advanced PDF Cropper"
-      description="Crop PDF margins, change page size, and batch process multiple files with pixel precision."
+      description="Crop PDF margins and adjust page sizes with pixel precision."
       toolId="pdf-cropper"
       acceptedFileTypes={['application/pdf']}
-      multiple={true}
+      multiple={false}
       onDownload={handleDownload}
       faq={faqs}
     >
@@ -699,28 +699,8 @@ export default function AdvancedPdfCropper() {
         return (
           <div className="w-full h-full flex flex-col overflow-hidden bg-bg-primary">
             {/* Custom Toolbar inside DURING state */}
-            <div className="bg-surface border-b border-border p-4 flex flex-wrap items-center justify-between gap-4 z-20 shadow-sm shrink-0">
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  {files.length > 1 && (
-                    <select 
-                      className="fi text-xs font-bold py-1.5 px-3 rounded-xl border-border bg-bg-secondary"
-                      value={currentFileIdx}
-                      onChange={(e) => {
-                        const idx = Number(e.target.value);
-                        setCurrentFileIdx(idx);
-                        setPageNum(1);
-                        loadPdf(files[idx], idx);
-                      }}
-                    >
-                      {files.map((f, i) => (
-                        <option key={i} value={i}>{f.name}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                
-                <div className="h-6 w-px bg-border"></div>
+            <div className="bg-surface border-b border-border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20 shadow-sm shrink-0">
+              <div className="flex items-center gap-2">
                 
                 <div className="flex items-center gap-2 bg-bg-secondary p-1 rounded-xl border border-border">
                   <button 
@@ -783,7 +763,7 @@ export default function AdvancedPdfCropper() {
                   disabled={loading}
                 >
                   {loading ? <div className="animate-spin rounded-full h-3 w-3 border-2 border-white border-t-transparent"></div> : <Download size={14} />}
-                  {files.length > 1 ? 'EXPORT ALL' : 'EXPORT PDF'}
+                  EXPORT PDF
                 </button>
               </div>
             </div>
@@ -894,8 +874,8 @@ export default function AdvancedPdfCropper() {
                   onMouseUp={handleMouseUp}
                   onMouseLeave={handleMouseUp}
                 >
-                  <div className="w-full h-full overflow-auto p-4 sm:p-8 custom-scrollbar">
-                    <div className="w-max min-w-full min-h-full flex flex-col items-center justify-start py-6 px-4">
+                  <div className="w-full h-full overflow-auto p-2 sm:p-4 custom-scrollbar">
+                    <div className="w-max min-w-full min-h-full flex flex-col items-center justify-start py-2 px-2">
                     {pageData ? (
                       <div 
                         className="relative shadow-2xl bg-white ring-1 ring-black/5 shrink-0" 
@@ -986,7 +966,7 @@ export default function AdvancedPdfCropper() {
                   <div className="w-16 h-16 bg-error/10 text-error rounded-full flex items-center justify-center mx-auto mb-6">
                     <ShieldAlert size={32} />
                   </div>
-                  <h2 className="text-2xl font-black text-center mb-2">Password Protected PDF</h2>
+                  <h2 className="text-base font-bold text-center mb-1.5">Password Protected PDF</h2>
                   <p className="text-text-muted text-center text-xs mb-6">
                     The file <strong className="text-text-primary">"{files[needsPasswordForFile]?.name}"</strong> requires a password to open and crop.
                   </p>

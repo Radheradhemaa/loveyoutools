@@ -281,7 +281,7 @@ export default function AiPhotoEnhancer() {
   }, []);
 
   return (
-    <div className="w-full flex flex-col flex-1 min-h-0">
+    <div className="w-full flex flex-col flex-1 min-h-0 lg:h-full lg:overflow-hidden">
       {/* Hidden input for Replace button */}
       <input
         ref={replaceInputRef}
@@ -303,11 +303,11 @@ export default function AiPhotoEnhancer() {
           error={uploadError}
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-2.5 p-2 sm:p-3 items-start flex-1 min-h-0">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-2 p-1.5 sm:p-2 items-start lg:items-stretch flex-1 min-h-0 lg:h-full lg:overflow-hidden">
           {/* LEFT: Pinned Live Before/After Comparison Preview + Top Zoom Bar */}
           <div
             ref={previewPaneRef}
-            className="order-1 lg:order-1 scroll-mt-2 preview-sticky-pane bg-surface border border-border rounded-xl p-2 sm:p-2.5 flex flex-col gap-2 min-h-[300px] lg:h-[calc(100dvh-1.5rem)] lg:top-3 shadow-xs"
+            className="order-1 lg:order-1 scroll-mt-11 preview-sticky-pane bg-surface border border-border rounded-xl p-2 flex flex-col gap-1.5 lg:min-h-0 lg:h-full lg:overflow-hidden shadow-xs"
           >
             {uploadWarning && (
               <div className="rounded-lg border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 shrink-0">
@@ -318,6 +318,8 @@ export default function AiPhotoEnhancer() {
             <ComparisonSlider
               originalUrl={result ? result.originalAlignedUrl : sourceInfo.objectUrl}
               enhancedUrl={result ? result.enhancedPreviewUrl : null}
+              aspectWidth={result ? result.width : sourceInfo.width}
+              aspectHeight={result ? result.height : sourceInfo.height}
               isProcessing={progressState.isProcessing}
               progress={progressState.progress}
               progressLabel={progressState.stageLabel}
@@ -334,7 +336,7 @@ export default function AiPhotoEnhancer() {
           </div>
 
           {/* RIGHT: Natural page scroll on mobile; independently scrollable pinned sidebar on desktop */}
-          <aside className="order-2 lg:order-2 lg:overflow-y-auto lg:overscroll-contain lg:max-h-[calc(100dvh-1.5rem)] lg:sticky lg:top-3 bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs">
+          <aside className="order-2 lg:order-2 lg:overflow-y-auto lg:overscroll-contain lg:h-full lg:min-h-0 bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs">
             <ProcessingProgress
               state={progressState}
               onCancel={handleCancel}

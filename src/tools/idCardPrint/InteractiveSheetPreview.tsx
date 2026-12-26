@@ -488,24 +488,24 @@ export default function InteractiveSheetPreview({
   const pctY = (mm: number) => `${(mm / page.pageHeightMm) * 100}%`;
 
   return (
-    <div className="space-y-2.5">
-      {/* Interactive Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex rounded-lg border border-border bg-bg-secondary p-0.5">
+    <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+      {/* Compact Interactive Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] sm:text-[11px]">
+        <div className="flex flex-wrap items-center gap-1">
+          <div className="inline-flex rounded-md border border-border bg-bg-secondary p-0.5">
             <button
               type="button"
               onClick={() => {
                 setAdjustInside(false);
                 onToggleDragMode('pair');
               }}
-              className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-all ${
+              className={`px-2 py-0.5 rounded font-semibold flex items-center gap-1 transition-all ${
                 !adjustInside && settings.dragMode === 'pair'
                   ? 'bg-accent text-white shadow-xs'
                   : 'text-text-secondary hover:text-text-primary'
               }`}
             >
-              <Move className="w-3 h-3" /> Drag Pair
+              <Move className="w-3 h-3" /> Pair
             </button>
             <button
               type="button"
@@ -513,32 +513,32 @@ export default function InteractiveSheetPreview({
                 setAdjustInside(false);
                 onToggleDragMode('individual');
               }}
-              className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-all ${
+              className={`px-2 py-0.5 rounded font-semibold flex items-center gap-1 transition-all ${
                 !adjustInside && settings.dragMode === 'individual'
                   ? 'bg-accent text-white shadow-xs'
                   : 'text-text-secondary hover:text-text-primary'
               }`}
             >
-              Single Side
+              Single
             </button>
             <button
               type="button"
               onClick={() => setAdjustInside(true)}
-              className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-all ${
+              className={`px-2 py-0.5 rounded font-semibold flex items-center gap-1 transition-all ${
                 adjustInside
                   ? 'bg-accent text-white shadow-xs'
                   : 'text-text-secondary hover:text-text-primary'
               }`}
               title="Drag inside any card frame to pan and scroll to zoom"
             >
-              <Maximize2 className="w-3 h-3" /> Adjust Image
+              <Maximize2 className="w-3 h-3" /> Adjust Img
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => onToggleSnap(!settings.snapToGuides)}
-            className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 transition-all ${
+            className={`px-2 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition-all ${
               settings.snapToGuides
                 ? 'border-accent/40 bg-accent/10 text-accent'
                 : 'border-border bg-bg-secondary text-text-secondary'
@@ -552,16 +552,16 @@ export default function InteractiveSheetPreview({
           <button
             type="button"
             onClick={onResetAllOverrides}
-            className="px-2.5 py-1 rounded-lg border border-border bg-bg-secondary hover:border-accent/50 font-semibold text-text-primary flex items-center gap-1"
+            className="px-2 py-0.5 rounded-md border border-border bg-bg-secondary hover:border-accent/50 font-semibold text-text-primary flex items-center gap-1"
           >
-            <Grid className="w-3 h-3 text-accent" /> Auto-Arrange Grid
+            <Grid className="w-3 h-3 text-accent" /> Auto-Grid
           </button>
         )}
       </div>
 
       {/* Selected Card Micro-Control Bar */}
       {selectedBox && (
-        <div className="rounded-xl border border-accent/25 bg-accent/5 px-3 py-2 text-[11px] space-y-2">
+        <div className="rounded-lg border border-accent/25 bg-accent/5 px-2 py-1.5 text-[10px] space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-bold text-text-primary truncate">
@@ -761,14 +761,14 @@ export default function InteractiveSheetPreview({
       )}
 
       {/* Live Interactive Paper Sheet */}
-      <div className="rounded-xl bg-bg-secondary/80 border border-border p-3 sm:p-5 flex items-center justify-center min-h-[360px]">
+      <div className="flex-1 min-h-0 rounded-lg bg-bg-secondary/70 border border-border p-1.5 sm:p-2 flex items-center justify-center overflow-hidden">
         <div
           ref={sheetRef}
-          className="relative w-full bg-white shadow-xl border border-gray-300 select-none overflow-hidden"
+          className="relative bg-white shadow-lg border border-gray-300 select-none overflow-hidden max-w-full max-h-full"
           style={{
             aspectRatio: `${page.pageWidthMm} / ${page.pageHeightMm}`,
-            maxHeight: '620px',
-            maxWidth: page.pageWidthMm > page.pageHeightMm ? '100%' : '460px',
+            height: page.pageWidthMm > page.pageHeightMm ? 'auto' : '100%',
+            width: page.pageWidthMm > page.pageHeightMm ? '100%' : 'auto',
             backgroundImage: draggingKey
               ? 'linear-gradient(to right, rgba(99,102,241,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.08) 1px, transparent 1px)'
               : undefined,
@@ -953,8 +953,8 @@ export default function InteractiveSheetPreview({
         </div>
       </div>
 
-      <p className="text-[11px] text-text-muted text-center">
-        Tip: Turn on <strong>Adjust Image</strong> to drag, zoom (scroll wheel), or <strong>Stretch Fit</strong> inside the frame. Drop any PDF or JPG/PNG straight onto a slot.
+      <p className="text-[10px] text-text-muted text-center">
+        Drag cards to move · click a card to resize/crop · toggle <strong>Adjust Img</strong> to pan or zoom inside frame.
       </p>
     </div>
   );

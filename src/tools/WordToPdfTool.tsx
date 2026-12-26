@@ -408,7 +408,7 @@ export default function WordToPdfTool() {
           </div>
 
           {/* Right Status & Actions */}
-          <div className="bg-surface border border-border rounded-2xl p-3 sm:p-5 flex flex-col gap-3.5 sm:gap-5 order-1 lg:order-2 shadow-sm min-h-[240px] sm:min-h-[360px]">
+          <div className="bg-surface border border-border rounded-xl p-2 sm:p-3 flex flex-col gap-2 sm:gap-3 order-1 lg:order-2 shadow-sm min-h-0">
             {error && (
               <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 p-3 rounded-xl text-xs sm:text-sm">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

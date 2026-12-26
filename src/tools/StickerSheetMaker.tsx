@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
@@ -93,10 +95,12 @@ type LeftTab = 'stickers' | 'style' | 'sheet';
 
 export default function StickerSheetMaker() {
   const [items, setItems] = useState<StickerItem[]>([]);
+  useToolWindowMode(items.length > 0);
   const [settings, setSettings] = useState<StickerSheetSettings>(DEFAULT_STICKER_SETTINGS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activePage, setActivePage] = useState(0);
   const [leftTab, setLeftTab] = useState<LeftTab>('stickers');
+  const [previewZoom, setPreviewZoom] = useState(1);
 
   // Undo / Redo history for items
   const [history, setHistory] = useState<StickerItem[][]>([[]]);
@@ -663,7 +667,7 @@ export default function StickerSheetMaker() {
             e.preventDefault();
             if (e.dataTransfer.files?.length) void handleAddFiles(e.dataTransfer.files);
           }}
-          className="rounded-2xl border-2 border-dashed border-border bg-bg-secondary/40 p-6 sm:p-10 text-center space-y-5"
+          className="rounded-xl border-2 border-dashed border-border bg-bg-secondary/40 p-4 sm:p-6 text-center space-y-3"
         >
           <div className="w-14 h-14 mx-auto rounded-2xl bg-accent/10 text-accent flex items-center justify-center">
             <Scissors className="w-7 h-7" />
@@ -832,9 +836,9 @@ export default function StickerSheetMaker() {
           </div>
 
           {/* Main Studio Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Left Sidebar Controls */}
-            <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-2xl p-3.5 sm:p-4 space-y-3.5 shadow-xs order-2 lg:order-1">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+            {/* Right Sidebar Controls (Scrollable) */}
+            <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-xl p-3 sm:p-4 space-y-3 shadow-xs order-2 lg:order-2 settings-scroll-pane">
               {/* Tabs */}
               <div className="grid grid-cols-3 gap-1 bg-bg-secondary p-1 rounded-xl border border-border">
                 {(
@@ -1469,8 +1473,8 @@ export default function StickerSheetMaker() {
               )}
             </div>
 
-            {/* Right Live Sheet Preview */}
-            <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3 shadow-xs order-1 lg:order-2">
+            {/* Left Live Sheet Preview (Pinned) */}
+            <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 shadow-xs order-1 lg:order-1 preview-sticky-pane">
               {/* Sheet Header Meta & Pagination */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2 text-text-secondary">
@@ -1525,20 +1529,27 @@ export default function StickerSheetMaker() {
                 </div>
               </div>
 
+              <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
               {/* Interactive Canvas Stage */}
-              <div className="flex-1 bg-bg-secondary/65 rounded-xl p-3 sm:p-5 flex items-center justify-center min-h-[380px]">
-                <InteractiveStickerCanvas
-                  pageSpec={paperSpec}
-                  placements={currentPagePlacements}
-                  settings={settings}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                  onUpdateItem={updateItem}
-                  onDuplicate={duplicateItem}
-                  onDelete={deleteItem}
-                  onLayerMove={moveLayer}
-                  onDropFiles={(files, x, y) => void handleAddFiles(files, x, y)}
-                />
+              <div className="flex-1 bg-bg-secondary/65 rounded-xl p-3 flex items-start justify-center min-h-[340px] overflow-auto">
+                <div
+                  className="transition-transform duration-150 w-full flex justify-center"
+                  style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
+                >
+                  <InteractiveStickerCanvas
+                    pageSpec={paperSpec}
+                    placements={currentPagePlacements}
+                    settings={settings}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onUpdateItem={updateItem}
+                    onDuplicate={duplicateItem}
+                    onDelete={deleteItem}
+                    onLayerMove={moveLayer}
+                    onDropFiles={(files, x, y) => void handleAddFiles(files, x, y)}
+                  />
+                </div>
               </div>
 
               <div className="text-[11px] text-text-muted text-center">

@@ -176,15 +176,14 @@
 
   /* --- UNIVERSAL TOOL LAYOUT SYSTEM --- */
   .tool-layout-container {
-    @apply flex flex-col lg:flex-row w-full h-full lg:overflow-hidden bg-bg-secondary/30;
+    @apply flex-1 min-h-0 flex flex-col lg:flex-row w-full lg:h-full overflow-hidden bg-bg-secondary/20;
   }
 
-  /* Right Panel - Settings/Controls (Swapped from Left) */
+  /* Right Panel - Settings/Controls (Flexible Slim Rail) */
   .tool-sidebar {
-    @apply w-full lg:w-[280px] xl:w-[320px] bg-surface border-b lg:border-b-0 lg:border-l border-border flex flex-col z-10 shadow-sm transition-all duration-300;
+    @apply w-full lg:w-[272px] xl:w-[288px] bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col z-10 shadow-xs transition-all duration-200;
     @apply order-2 lg:order-2;
-    height: auto;
-    @apply flex-1 overflow-hidden;
+    @apply flex-1 lg:flex-none min-h-0 overflow-hidden;
   }
 
   @media (min-width: 1024px) {
@@ -194,15 +193,9 @@
     }
   }
 
-  @media (max-width: 1023px) {
-    .tool-sidebar {
-      @apply flex-1;
-    }
-  }
-
-  /* Left/Center Panel - Preview Area (Swapped from Right) */
+  /* Left/Center Panel - Preview Area (Auto-fit Available Viewport) */
   .tool-main-preview {
-    @apply flex-1 relative bg-bg-secondary/50 flex flex-col transition-all duration-300;
+    @apply flex-1 min-w-0 min-h-0 overflow-hidden relative bg-bg-secondary/40 flex flex-col justify-start transition-all duration-200;
     @apply order-1 lg:order-1;
   }
 
@@ -214,22 +207,15 @@
 
   @media (max-width: 1023px) {
     .tool-main-preview {
-      height: 50%;
-      @apply shrink-0;
-    }
-  }
-
-  @media (max-width: 767px) {
-    .tool-main-preview {
+      flex: 0 0 auto;
       height: auto;
-      min-height: 210px;
-      max-height: 44dvh;
-      @apply sticky top-0 z-20 shadow-md shrink-0;
+      max-height: 40dvh;
+      @apply shrink-0 shadow-xs;
     }
-    
+
     .tool-main-preview.is-cropping-mobile {
-      height: 46dvh;
-      max-height: 46dvh;
+      height: 42dvh;
+      max-height: 42dvh;
     }
   }
 
@@ -265,34 +251,54 @@
 
   /* Preview Content Fixes */
   .preview-content-wrapper {
-    @apply flex-1 relative flex items-center justify-center p-1 sm:p-4 overflow-auto no-scrollbar;
+    @apply flex-1 min-h-0 relative flex items-start justify-center p-1 sm:p-1.5 overflow-auto no-scrollbar;
   }
 
   .preview-content-wrapper img,
   .preview-content-wrapper > canvas,
   .preview-content-wrapper .main-preview-element {
-    @apply max-w-full max-h-full object-contain shadow-lg rounded-lg transition-transform duration-200;
+    @apply max-w-full max-h-full w-auto h-auto object-contain shadow-md rounded-lg transition-transform duration-150;
   }
-  
+
   .pdf-editor-canvas-container canvas {
     max-width: none !important;
     max-height: none !important;
     object-fit: fill !important;
   }
 
-  /* Sidebar Content Wrapper */
+  /* Sidebar Content Wrapper - Always Smoothly Scrollable */
   .sidebar-content {
-    @apply flex-1 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-5;
+    @apply flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-2.5 space-y-2;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+    -webkit-overflow-scrolling: touch;
   }
 
-  /* Sidebar Footer/Actions */
+  .sidebar-content::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sidebar-content::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sidebar-content::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.5);
+    border-radius: 9999px;
+  }
+
+  .sidebar-content::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.75);
+  }
+
+  /* Sidebar Footer/Actions - Pinned at bottom of right settings bar */
   .sidebar-actions {
-    @apply p-2.5 sm:p-4 border-t border-border bg-surface/90 backdrop-blur-sm sticky bottom-0;
+    @apply shrink-0 p-1.5 sm:p-2 border-t border-border bg-surface/95 backdrop-blur-sm;
   }
 
   /* Reusable scrollable right-side settings panel for standalone tools */
   .settings-scroll-pane {
-    @apply overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-5.75rem)] lg:sticky lg:top-14;
+    @apply overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-4rem)] lg:sticky lg:top-0;
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
     -webkit-overflow-scrolling: touch;
@@ -317,16 +323,16 @@
 
   /* Reusable pinned left-side preview panel for standalone tools */
   .preview-sticky-pane {
-    @apply lg:sticky lg:top-14;
+    @apply lg:sticky lg:top-0 lg:max-h-[calc(100dvh-4rem)] min-h-0 flex flex-col;
   }
 
   /* Loading/Empty States */
   .preview-placeholder {
-    @apply flex flex-col items-center justify-center text-text-muted gap-4 text-center p-8;
+    @apply flex flex-col items-center justify-center text-text-muted gap-2.5 text-center p-4;
   }
 
   .preview-loading-overlay {
-    @apply absolute inset-0 bg-surface/60 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center text-center p-6;
+    @apply absolute inset-0 bg-surface/60 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center text-center p-4;
   }
 }
 

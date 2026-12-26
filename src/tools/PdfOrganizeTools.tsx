@@ -1023,9 +1023,9 @@ function PdfToLongImage() {
               </button>
             </div>
 
-            <div className="overflow-y-auto bg-bg-secondary/70 rounded-xl p-4 max-h-[540px] flex justify-center">
+            <div className="overflow-y-auto bg-bg-secondary/70 rounded-lg p-2 max-h-[calc(100dvh-10rem)] flex justify-center">
               {previewUrl && (
-                <img src={previewUrl} alt="Stitched PDF preview" className="max-w-sm w-full h-auto rounded shadow-lg" />
+                <img src={previewUrl} alt="Stitched PDF preview" className="max-w-sm w-full h-auto rounded shadow-md" />
               )}
             </div>
           </div>

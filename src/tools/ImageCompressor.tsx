@@ -1,20 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import {
   Download,
   RefreshCw,
   Trash2,
   ZoomIn,
   ZoomOut,
-  ImagePlus,
   Target,
   Sliders,
   CheckCircle2,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import ToolLayout from '../components/tool-system/ToolLayout';
-import RelatedTools from '../components/tool-system/RelatedTools';
 
 type CompressionMode = 'quality' | 'target-kb';
 
@@ -68,15 +66,6 @@ const formatKB = (bytes: number): string => {
   if (kb < 10) return `${kb.toFixed(2)} KB`;
   if (kb < 100) return `${kb.toFixed(1)} KB`;
   return `${Math.round(kb * 10) / 10} KB`;
-};
-
-const formatBytes = (bytes: number, decimals = 2): string => {
-  if (!+bytes) return '0 Bytes';
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 };
 
 const formatLabel = (mime: string): string => {
@@ -462,7 +451,6 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
-  const addMoreInputRef = useRef<HTMLInputElement>(null);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
   const latestImagesRef = useRef<ImageItem[]>([]);
@@ -887,35 +875,22 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
 
   return (
     <div className="w-full min-h-full lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
-      {/* Hidden file inputs for Replace & Add More */}
+      {/* Hidden file input for Replace */}
       <input
         ref={replaceInputRef}
         type="file"
         accept="image/*"
-        multiple
         className="hidden"
         onChange={(e) => {
-          const files = e.target.files ? Array.from(e.target.files) : [];
+          const files = e.target.files ? [e.target.files[0]] : [];
           e.target.value = '';
-          void handleReplaceFiles(files);
-        }}
-      />
-      <input
-        ref={addMoreInputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          const files = e.target.files ? Array.from(e.target.files) : [];
-          e.target.value = '';
-          void handleAppendFiles(files);
+          if (files[0]) void handleReplaceFiles(files);
         }}
       />
 
       {/* Left Preview */}
       <main className="flex-1 lg:flex-[3] bg-[#f5f5f5] flex flex-col overflow-hidden relative min-h-[42vh] lg:min-h-0">
-        <div className="p-2.5 sm:p-3.5 bg-surface border-b border-border flex flex-wrap justify-between items-center gap-2 z-10 shrink-0">
+        <div className="p-2 bg-surface border-b border-border flex flex-wrap justify-between items-center gap-2 z-10 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             <div className="bg-bg-secondary/70 px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-bold border border-border flex items-center gap-2 max-w-full">
               <span className="truncate max-w-[110px] sm:max-w-[180px] text-text-primary" title={currentImage.file.name}>
@@ -948,6 +923,12 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
               <span className="text-xs sm:text-sm font-black">
                 {compressedBytes !== null ? formatKB(compressedBytes) : '...'}
               </span>
+              {!currentImage.isProcessing && (
+                <span className="hidden sm:inline text-[10px] font-bold opacity-75">
+                  {formatLabel(currentImage.effectiveFormat)}
+                  {currentImage.achievedQuality !== null && ` · ${Math.round(currentImage.achievedQuality * 100)}%`}
+                </span>
+              )}
               {savingsPct !== null && !currentImage.isProcessing && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
@@ -961,6 +942,11 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
                 <span className="hidden md:inline-flex items-center gap-0.5 text-[10px] font-bold">
                   <CheckCircle2 className="w-3 h-3" />
                   Target {currentImage.settings.targetKB} KB
+                </span>
+              )}
+              {wasAutoResized && !currentImage.isProcessing && (
+                <span className="hidden xl:inline text-[10px] font-semibold opacity-75">
+                  ({currentImage.outputWidth}×{currentImage.outputHeight} auto)
                 </span>
               )}
             </div>
@@ -988,9 +974,25 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
           </div>
         </div>
 
+        <div className="px-2.5 pt-2 shrink-0">
+          <PreviewZoomBar
+            zoom={zoomParams.zoom}
+            min={0.5}
+            max={3}
+            step={0.25}
+            onZoomChange={(nextZoom) => {
+              if (nextZoom === 1) {
+                resetZoom();
+              } else {
+                adjustZoom(nextZoom, false);
+              }
+            }}
+          />
+        </div>
+
         <div
           ref={previewContainerRef}
-          className="flex-1 relative overflow-hidden p-4 lg:p-8 touch-none"
+          className="flex-1 relative overflow-hidden p-2 touch-none"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -1009,7 +1011,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
             </div>
           ) : null}
 
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 flex items-start justify-center pt-2 pointer-events-none">
             {(currentImage.finalUrl || currentImage.originalUrl) && (
               <img
                 key={currentImage.id}
@@ -1027,118 +1029,14 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
           </div>
         </div>
 
-        {/* Image Carousel (supports single + batch) */}
-        <div className="px-3 py-2.5 bg-surface border-t border-border flex gap-2.5 overflow-x-auto shrink-0 shadow-sm items-center">
-          {images.map((img, idx) => (
-            <div
-              key={img.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setCurrentIndex(idx)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setCurrentIndex(idx);
-                }
-              }}
-              className={`relative flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden border-2 transition-all duration-200 cursor-pointer group ${
-                currentIndex === idx
-                  ? 'border-accent scale-105 shadow-md'
-                  : 'border-border/60 opacity-70 hover:opacity-100 hover:border-border'
-              }`}
-            >
-              <img src={img.finalUrl || img.originalUrl} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
-              <div className="absolute top-0.5 left-0.5 bg-black/65 text-white text-[8px] font-black px-1 py-0.5 rounded">
-                {img.finalBlob ? formatKB(img.finalBlob.size) : formatKB(img.file.size)}
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeImage(idx);
-                }}
-                className="absolute bottom-0.5 right-0.5 bg-red-500 text-white p-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                aria-label={`Remove image ${idx + 1}`}
-              >
-                <Trash2 className="w-2.5 h-2.5" />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => addMoreInputRef.current?.click()}
-            className="flex-shrink-0 w-14 h-14 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-0.5 text-text-muted hover:border-accent hover:text-accent transition-all cursor-pointer bg-surface/30 hover:bg-accent/5"
-            title="Add more photos to batch"
-          >
-            <ImagePlus className="w-4 h-4" />
-            <span className="text-[8px] font-black uppercase">Add</span>
-          </button>
-        </div>
       </main>
 
       {/* Right Controls (Sidebar) */}
-      <aside className="w-full lg:w-[320px] xl:w-[340px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm overflow-hidden h-auto lg:h-full">
-        <div className="p-4 sm:p-5 space-y-5 overflow-y-auto scrollbar-hide flex-1">
-          {/* Live Highlighted File Size Comparison Card */}
-          <div
-            className={`rounded-2xl p-3.5 border transition-all ${
-              currentImage.isProcessing
-                ? 'bg-amber-50/80 border-amber-300'
-                : targetMet
-                  ? 'bg-emerald-50/80 border-emerald-300 shadow-[0_4px_18px_rgba(16,185,129,0.12)]'
-                  : 'bg-amber-50/80 border-amber-300'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-600 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                Live Output Size
-              </span>
-              {savingsPct !== null && !currentImage.isProcessing && (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
-                    savingsPct >= 0 ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-white'
-                  }`}
-                >
-                  {savingsPct >= 0 ? `${savingsPct}% Smaller` : `+${Math.abs(savingsPct)}%`}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
-                <div className="text-2xl font-black tracking-tight text-emerald-700 tabular-nums leading-none">
-                  {currentImage.isProcessing
-                    ? '...'
-                    : compressedBytes !== null
-                      ? formatKB(compressedBytes)
-                      : '...'}
-                </div>
-                <div className="text-[10px] font-semibold text-slate-500 mt-1 tabular-nums">
-                  {compressedBytes !== null ? formatBytes(compressedBytes) : 'Calculating...'}
-                  {' • '}
-                  {formatLabel(currentImage.effectiveFormat)}
-                  {currentImage.achievedQuality !== null && ` • ${Math.round(currentImage.achievedQuality * 100)}% Quality`}
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Original</div>
-                <div className="text-xs font-bold text-slate-700 tabular-nums">
-                  {formatKB(originalBytes)}
-                </div>
-              </div>
-            </div>
-
-            {wasAutoResized && (
-              <div className="mt-2 pt-2 border-t border-emerald-200/70 text-[10px] font-semibold text-emerald-800">
-                Smart-resized to {currentImage.outputWidth}×{currentImage.outputHeight}px to keep photo crisp under {currentImage.settings.targetKB} KB
-              </div>
-            )}
-          </div>
-
+      <aside className="w-full lg:w-[292px] xl:w-[308px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm overflow-hidden h-auto lg:h-full">
+        <div className="p-3.5 space-y-3.5 overflow-y-auto overscroll-contain flex-1">
           {/* Compression Mode Switch: Target KB vs Quality % */}
-          <div className="space-y-4 pt-1 border-t border-border">
-            <div className="pt-2">
+          <div className="space-y-3.5">
+            <div>
               <label className="text-[10px] font-black uppercase tracking-widest text-text-muted mb-2 block">
                 Compression Mode
               </label>
@@ -1316,32 +1214,19 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
             />
           </div>
 
-          <RelatedTools currentToolId="image-compressor" />
-
           <div className="pt-4 border-t border-border space-y-2.5">
-            {images.length > 1 && (
-              <button
-                type="button"
-                onClick={applyToAll}
-                className="w-full py-3 rounded-xl bg-bg-secondary hover:bg-border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
-              >
-                Apply Settings to All ({images.length})
-              </button>
-            )}
             <button
               type="button"
               onClick={() => void downloadAll()}
               disabled={isProcessingBatch || currentImage.isProcessing}
-              className="btn bp w-full py-3.5 rounded-xl gap-2 shadow-lg shadow-accent/20 text-xs font-black uppercase tracking-widest disabled:opacity-50 cursor-pointer"
+              className="btn bp w-full py-3 rounded-xl gap-2 shadow-lg shadow-accent/20 text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               {isProcessingBatch ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
                 <Download className="w-4 h-4" />
               )}
-              {images.length > 1
-                ? `Download All (${images.length})`
-                : `Download Image (${compressedBytes !== null ? formatKB(compressedBytes) : ''})`}
+              Download Image
             </button>
           </div>
         </div>
@@ -1363,8 +1248,8 @@ export default function ImageCompressor() {
       a: 'We support JPG, PNG, WEBP, GIF, BMP, and SVG with automatic conversion when needed to reach exact KB targets.',
     },
     {
-      q: 'Does it support bulk editing?',
-      a: 'Yes! You can upload multiple images, choose a Quality % or Target KB, and apply settings to all images at once.',
+      q: 'How fast is the compression?',
+      a: 'Compression happens instantly in your browser with a live size preview above the image so you can tune exact KB or quality before downloading.',
     },
     {
       q: 'Is it safe to upload my photos?',
@@ -1449,7 +1334,7 @@ export default function ImageCompressor() {
       description="Compress images to an exact Target KB or custom quality with live size preview."
       toolId="image-compressor"
       acceptedFileTypes={['image/*']}
-      multiple={true}
+      multiple={false}
       faq={faq}
       onDownload={handleToolbarDownload}
     >

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
 import {
   Brush,
   Download,
@@ -800,6 +801,7 @@ function neutralizeSemiTransparentWatermark(
 
 export default function ImageWatermarkRemover() {
   const [hasImage, setHasImage] = useState(false);
+  useToolWindowMode(hasImage);
   const [fileName, setFileName] = useState('cleaned-image');
   const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
   const [toolMode, setToolMode] = useState<ToolMode>('brush');
@@ -1251,7 +1253,7 @@ export default function ImageWatermarkRemover() {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       {!hasImage ? (
         <div
           onDragOver={(e) => {
@@ -1296,9 +1298,9 @@ export default function ImageWatermarkRemover() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-          {/* Controls */}
-          <div className="lg:col-span-4 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm order-2 lg:order-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+          {/* Right Controls (Scrollable) */}
+          <div className="lg:col-span-4 bg-surface border border-border rounded-xl p-3 sm:p-4 space-y-3 shadow-sm order-2 lg:order-2 settings-scroll-pane">
             <h3 className="font-bold text-base flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-accent" /> Removal Tools
             </h3>
@@ -1517,8 +1519,8 @@ export default function ImageWatermarkRemover() {
             </div>
           </div>
 
-          {/* Interactive Canvas */}
-          <div className="lg:col-span-8 bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm order-1 lg:order-2">
+          {/* Left Interactive Canvas (Pinned) */}
+          <div className="lg:col-span-8 bg-surface border border-border rounded-lg p-2 sm:p-2.5 flex flex-col gap-2 shadow-sm order-1 lg:order-1 preview-sticky-pane">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text-secondary">
                 {imgSize.w} × {imgSize.h} px • {maskCount > 0 ? 'Mask ready — click Remove Seamlessly' : 'Highlight watermark tightly for best match'}
@@ -1559,7 +1561,7 @@ export default function ImageWatermarkRemover() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto bg-bg-secondary/60 rounded-xl p-3 sm:p-4 max-h-[600px] flex items-center justify-center">
+            <div className="flex-1 min-h-0 overflow-auto bg-bg-secondary/60 rounded-lg p-1.5 sm:p-2 flex items-center justify-center">
               <div
                 style={{
                   width: zoom === 1 ? '100%' : `${Math.round(zoom * 100)}%`,
@@ -1575,7 +1577,7 @@ export default function ImageWatermarkRemover() {
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
-                  className="max-w-full max-h-[540px] w-auto h-auto rounded-lg shadow-xl cursor-crosshair touch-none"
+                  className="max-w-full max-h-[calc(100dvh-9.5rem)] w-auto h-auto rounded-lg shadow-lg cursor-crosshair touch-none"
                   style={zoom > 1 ? { maxHeight: 'none', width: '100%' } : undefined}
                 />
               </div>

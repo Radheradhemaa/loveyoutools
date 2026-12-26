@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
@@ -11,7 +13,6 @@ import {
   Download,
   FileDown,
   FileText,
-  FolderPlus,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -101,6 +102,7 @@ const ARRANGEMENTS: Array<{ id: ArrangementMode; label: string; desc: string }> 
 export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
   const meta = VARIANT_META[variant];
   const [cards, setCards] = useState<IdCardPair[]>(() => [makeEmptyCard(1)]);
+  useToolWindowMode(cards.some((c) => Boolean(c.front || c.back)));
   const [activeCardId, setActiveCardId] = useState<string>(() => '');
   const [settings, setSettings] = useState<IdCardPrintSettings>(() => ({
     ...DEFAULT_ID_SETTINGS,
@@ -129,6 +131,7 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printPageUrls, setPrintPageUrls] = useState<string[]>([]);
+  const [previewZoom, setPreviewZoom] = useState(1);
 
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
@@ -169,6 +172,18 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
   const activePage = plan.pages[safePageIndex] ?? plan.pages[0];
   const hasAnyImage = useMemo(() => cards.some((c) => Boolean(c.front || c.back)), [cards]);
   const hasAnyOverride = useMemo(() => Object.keys(overrides).length > 0, [overrides]);
+  const prevHasAnyImageRef = useRef(false);
+
+  // When transitioning from empty upload view into live sheet preview, reset zoom & scroll to top
+  useEffect(() => {
+    if (hasAnyImage && !prevHasAnyImageRef.current) {
+      setSelectedBoxKey(null);
+      setCurrentPageIndex(0);
+      setPreviewZoom(1);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    prevHasAnyImageRef.current = hasAnyImage;
+  }, [hasAnyImage]);
 
   useEffect(() => {
     if (currentPageIndex > plan.pages.length - 1) {
@@ -349,6 +364,33 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
     },
     [applyExtractedSides, variant]
   );
+
+  // Allow Ctrl+V / Cmd+V pasting of a card screenshot directly into the tool
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/') || item.type === 'application/pdf') {
+          const file = item.getAsFile();
+          if (file && resolvedActiveCard) {
+            e.preventDefault();
+            void handleSmartImportFile(resolvedActiveCard.id, file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [handleSmartImportFile, resolvedActiveCard]);
 
   const handleManualSplit = async (
     cardId: string,
@@ -723,9 +765,9 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
 
     return (
       <div
-        className={`rounded-2xl border-2 transition-all overflow-hidden bg-surface ${
+        className={`rounded-lg border transition-all overflow-hidden bg-surface ${
           isOver
-            ? 'border-accent bg-accent/5'
+            ? 'border-accent bg-accent/5 ring-1 ring-accent'
             : img
               ? 'border-border'
               : 'border-dashed border-border hover:border-accent/60'
@@ -751,64 +793,64 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
             e.target.value = '';
           }}
         />
-        <div className="px-3 py-2 border-b border-border flex items-center justify-between bg-bg-secondary/50">
-          <span className="text-xs font-bold text-text-primary">{label}</span>
+        <div className="px-2 py-1 border-b border-border flex items-center justify-between bg-bg-secondary/50">
+          <span className="text-[10px] font-bold text-text-primary truncate">{label}</span>
           {img && (
-            <span className="text-[11px] font-mono text-text-muted">
+            <span className="text-[9px] font-mono text-text-muted shrink-0 ml-1">
               {img.naturalWidth}×{img.naturalHeight}
             </span>
           )}
         </div>
 
         {img ? (
-          <div className="p-2.5 space-y-2">
-            <div className="relative aspect-[85.6/54] rounded-xl overflow-hidden bg-white border border-border">
+          <div className="p-1.5 space-y-1.5">
+            <div className="relative aspect-[85.6/54] rounded-md overflow-hidden bg-white border border-border">
               <CardPreviewImg
                 image={img}
                 alt={label}
                 grayscale={settings.grayscale}
               />
             </div>
-            <div className="grid grid-cols-5 gap-1">
+            <div className="grid grid-cols-5 gap-0.5">
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="py-1.5 px-1.5 rounded-lg bg-bg-secondary hover:bg-border text-[11px] font-semibold flex items-center justify-center"
+                className="py-1 rounded bg-bg-secondary hover:bg-border flex items-center justify-center"
                 title="Replace PDF or image"
               >
-                <Upload className="w-3.5 h-3.5" />
+                <Upload className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => setEditingTarget({ cardId: card.id, side, tab: 'frame' })}
-                className="py-1.5 px-1.5 rounded-lg bg-accent/15 hover:bg-accent/25 text-accent text-[11px] font-semibold flex items-center justify-center"
+                className="py-1 rounded bg-accent/15 hover:bg-accent/25 text-accent flex items-center justify-center"
                 title="Zoom, Move & Stretch inside frame"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                <Maximize2 className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => setEditingTarget({ cardId: card.id, side, tab: 'crop' })}
-                className="py-1.5 px-1.5 rounded-lg bg-bg-secondary hover:bg-border text-[11px] font-semibold flex items-center justify-center"
+                className="py-1 rounded bg-bg-secondary hover:bg-border flex items-center justify-center"
                 title="Crop edges & enhance"
               >
-                <Crop className="w-3.5 h-3.5" />
+                <Crop className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => handleRotateSide(card.id, side)}
-                className="py-1.5 px-1.5 rounded-lg bg-bg-secondary hover:bg-border text-[11px] font-semibold flex items-center justify-center"
+                className="py-1 rounded bg-bg-secondary hover:bg-border flex items-center justify-center"
                 title="Rotate 90°"
               >
-                <RotateCw className="w-3.5 h-3.5" />
+                <RotateCw className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => handleRemoveSide(card.id, side)}
-                className="py-1.5 px-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-600 text-[11px] font-semibold flex items-center justify-center"
+                className="py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-600 flex items-center justify-center"
                 title="Remove"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3 h-3" />
               </button>
             </div>
           </div>
@@ -816,15 +858,14 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="w-full py-6 px-3 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-bg-secondary/40 transition-colors"
+            className="w-full py-3.5 px-2 flex flex-col items-center justify-center gap-1 text-center hover:bg-bg-secondary/40 transition-colors"
           >
-            <div className="w-9 h-9 rounded-xl bg-accent/10 text-accent flex items-center justify-center">
-              <ImageIcon className="w-4 h-4" />
+            <div className="w-7 h-7 rounded-lg bg-accent/10 text-accent flex items-center justify-center">
+              <ImageIcon className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-bold text-text-primary">
-              Upload {side === 'front' ? 'Front' : 'Back'}
+            <span className="text-[10px] font-bold text-text-primary">
+              + {side === 'front' ? 'Front' : 'Back'}
             </span>
-            <span className="text-[10px] text-text-muted">PDF, JPG, or PNG</span>
           </button>
         )}
       </div>
@@ -835,442 +876,576 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
   const editingImage = editingCard && editingTarget ? editingCard[editingTarget.side] : null;
 
   return (
-    <div className="space-y-4">
-      {/* Privacy banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-emerald-900 dark:text-emerald-200">
-        <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>100% Private & On-Device: Your {meta.shortName} images never leave your browser.</span>
-        </div>
-        <span className="text-[11px] font-mono bg-surface/70 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-          CR80 {CR80_WIDTH_MM}×{CR80_HEIGHT_MM} mm · {plan.totalInstances} pair{plan.totalInstances === 1 ? '' : 's'}
-        </span>
-      </div>
+    <div className={hasAnyImage ? 'flex-1 min-h-0 flex flex-col gap-1.5' : 'space-y-2.5'}>
+      {/* Hidden shared file inputs (always mounted so empty & editing states both work) */}
+      <input
+        ref={batchInputRef}
+        type="file"
+        accept=".pdf,application/pdf,image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          void handleBatchUpload(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={autoImportInputRef}
+        type="file"
+        accept=".pdf,application/pdf,image/*"
+        className="hidden"
+        onChange={(e) => {
+          void handleSmartImportFile(resolvedActiveCard.id, e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
 
       {errorMsg && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300 flex items-center justify-between gap-2 shrink-0">
           <span>{errorMsg}</span>
           <button type="button" onClick={() => setErrorMsg(null)} aria-label="Dismiss error">
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
       {infoNotice && (
-        <div className="rounded-xl border border-accent/30 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent">
+        <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-1 text-[11px] font-semibold text-accent shrink-0">
           {infoNotice}
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Left column: Batch Card Manager & Sheet Settings */}
-        <div className="xl:col-span-5 space-y-4">
-          {/* Batch / Multiple Cards Manager */}
-          <div className="rounded-2xl border border-border bg-surface p-4 space-y-3 shadow-xs">
-            <input
-              ref={batchInputRef}
-              type="file"
-              accept=".pdf,application/pdf,image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                void handleBatchUpload(e.target.files);
-                e.target.value = '';
-              }}
-            />
-            <input
-              ref={autoImportInputRef}
-              type="file"
-              accept=".pdf,application/pdf,image/*"
-              className="hidden"
-              onChange={(e) => {
-                void handleSmartImportFile(resolvedActiveCard.id, e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
+      {!hasAnyImage ? (
+        /* SIMPLE ONE-STEP UPLOAD SCREEN: upload PDF/JPG/PNG -> directly opens live sheet preview */
+        <div className="max-w-lg mx-auto py-3 sm:py-6 space-y-2.5">
+          {/* Keep front/back hidden inputs mounted for empty-state secondary buttons */}
+          <input
+            ref={frontInputRef}
+            type="file"
+            accept=".pdf,application/pdf,image/*"
+            className="hidden"
+            onChange={(e) => {
+              void handleSmartImportFile(resolvedActiveCard.id, e.target.files?.[0], 'front');
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={backInputRef}
+            type="file"
+            accept=".pdf,application/pdf,image/*"
+            className="hidden"
+            onChange={(e) => {
+              void handleSmartImportFile(resolvedActiveCard.id, e.target.files?.[0], 'back');
+              e.target.value = '';
+            }}
+          />
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
-                <Upload className="w-4 h-4 text-accent" /> {meta.shortName} Batch ({cards.length})
-              </h2>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => batchInputRef.current?.click()}
-                  className="px-2.5 py-1.5 rounded-lg border border-border bg-bg-secondary hover:border-accent/50 text-[11px] font-semibold flex items-center gap-1"
-                  title="Select multiple PDF or image files to auto-pair"
-                >
-                  <FolderPlus className="w-3.5 h-3.5 text-accent" /> Batch Import
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAddCard}
-                  className="px-2.5 py-1.5 rounded-lg bg-accent text-white hover:opacity-95 text-[11px] font-semibold flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Card
-                </button>
-              </div>
+          <button
+            type="button"
+            disabled={isExtracting}
+            onClick={() => autoImportInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOverAuto(true);
+            }}
+            onDragLeave={() => setDragOverAuto(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverAuto(false);
+              void handleSmartImportFile(resolvedActiveCard.id, e.dataTransfer.files?.[0]);
+            }}
+            className={`w-full rounded-xl border-2 border-dashed px-4 py-8 sm:py-10 flex flex-col items-center justify-center text-center gap-2.5 transition-all cursor-pointer ${
+              dragOverAuto
+                ? 'border-accent bg-accent/10 scale-[1.01]'
+                : 'border-accent/40 bg-accent/5 hover:border-accent hover:bg-accent/10'
+            } disabled:opacity-70`}
+          >
+            <div className="w-12 h-12 rounded-xl bg-accent text-white flex items-center justify-center shadow-sm">
+              {isExtracting ? (
+                <Loader2 className="w-6 h-6 animate-spin" />
+              ) : (
+                <Upload className="w-6 h-6" />
+              )}
             </div>
+            <div className="space-y-1">
+              <div className="text-sm sm:text-base font-bold text-text-primary">
+                {isExtracting
+                  ? 'Setting Front & Back on live sheet...'
+                  : `Upload ${meta.shortName} PDF, JPG or PNG`}
+              </div>
+              <p className="text-[11px] sm:text-xs text-text-secondary max-w-sm mx-auto leading-snug">
+                Front &amp; Back auto-set directly inside the live sheet preview.
+                <br className="hidden sm:inline" /> Password-protected e-Aadhaar PDFs &amp; Ctrl+V paste supported.
+              </p>
+            </div>
+            <span className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white px-4 py-2 text-xs font-semibold shadow-xs">
+              <FileText className="w-3.5 h-3.5" /> Select PDF / Photo
+            </span>
+          </button>
 
-            {/* Smart Auto-Extract Dropzone (PDF or Combined JPG -> Front & Back frames) */}
+          {/* Compact secondary options for separate front/back photos */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               disabled={isExtracting}
-              onClick={() => autoImportInputRef.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverAuto(true);
-              }}
-              onDragLeave={() => setDragOverAuto(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverAuto(false);
-                void handleSmartImportFile(resolvedActiveCard.id, e.dataTransfer.files?.[0]);
-              }}
-              className={`w-full rounded-xl border-2 border-dashed px-3 py-2.5 flex items-center gap-3 text-left transition-all ${
-                dragOverAuto
-                  ? 'border-accent bg-accent/10'
-                  : 'border-accent/35 bg-accent/5 hover:border-accent/70 hover:bg-accent/10'
-              } disabled:opacity-60`}
+              onClick={() => frontInputRef.current?.click()}
+              className="h-9 rounded-lg border border-border bg-bg-secondary hover:border-accent/50 text-[11px] font-semibold text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
             >
-              <div className="w-9 h-9 rounded-lg bg-accent text-white flex items-center justify-center shrink-0">
-                {isExtracting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <FileText className="w-4 h-4" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-text-primary leading-tight">
-                  {isExtracting
-                    ? 'Detecting & splitting Front / Back...'
-                    : `Auto-Import ${meta.shortName} PDF or JPG`}
-                </div>
-                <div className="text-[10px] text-text-muted leading-snug mt-0.5">
-                  Automatically puts <strong>Front → Front</strong> & <strong>Back → Back</strong> frame (password e-Aadhaar PDFs supported)
-                </div>
-              </div>
+              <ImageIcon className="w-3.5 h-3.5 text-accent" /> Upload Front
             </button>
+            <button
+              type="button"
+              disabled={isExtracting}
+              onClick={() => backInputRef.current?.click()}
+              className="h-9 rounded-lg border border-border bg-bg-secondary hover:border-accent/50 text-[11px] font-semibold text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-accent" /> Upload Back
+            </button>
+          </div>
 
-            {/* Card selector tabs */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {cards.map((card, idx) => {
-                const isActive = card.id === resolvedActiveCard.id;
-                const filledCount = (card.front ? 1 : 0) + (card.back ? 1 : 0);
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => setActiveCardId(card.id)}
-                    className={`shrink-0 px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                      isActive
-                        ? 'bg-accent text-white border-accent'
-                        : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
-                    }`}
-                  >
-                    <span className="max-w-[96px] truncate">{card.label || `Card ${idx + 1}`}</span>
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-white/25 text-white' : 'bg-surface text-text-muted'
-                      }`}
-                    >
-                      {filledCount}/2{card.copies > 1 ? ` ×${card.copies}` : ''}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex items-center justify-center gap-2 text-[10px] sm:text-[11px] text-text-muted pt-0.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>100% On-Device · Exact CR80 {CR80_WIDTH_MM}×{CR80_HEIGHT_MM} mm</span>
+          </div>
+        </div>
+      ) : (
+        /* DIRECT LIVE SHEET PREVIEW + COMPACT SCROLLABLE SETTINGS BAR */
+        <div className="flex-1 min-h-0 lg:h-full flex flex-col lg:flex-row gap-2 items-stretch">
+          {/* Left: Pinned Live Sheet Preview + Compact Export Bar */}
+          <div className="lg:flex-1 lg:min-w-0 flex flex-col gap-1.5 min-h-0 order-1">
+            <div className="rounded-lg border border-border bg-surface p-1.5 sm:p-2 flex flex-col gap-1.5 flex-1 min-h-0">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-xs font-bold text-text-primary flex items-center gap-1.5 whitespace-nowrap">
+                    <Scissors className="w-3.5 h-3.5 text-accent" /> Live Sheet Preview
+                  </h2>
+                  <span className="text-[10px] font-mono text-text-muted truncate">
+                    {paperSpec.shortLabel} · {plan.pages.length}pg · {plan.totalInstances} pair{plan.totalInstances === 1 ? '' : 's'} · {settings.dpi}dpi
+                  </span>
+                </div>
 
-            {/* Active Card Controls */}
-            {resolvedActiveCard && (
-              <div className="space-y-3 pt-2 border-t border-border">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={resolvedActiveCard.label}
-                    onChange={(e) => updateCardMeta(resolvedActiveCard.id, { label: e.target.value })}
-                    placeholder="Card name (e.g. Ramesh)"
-                    className="flex-1 min-w-[120px] rounded-lg border border-border bg-bg-secondary px-2.5 py-1.5 text-xs font-semibold"
-                  />
-                  <div className="flex items-center gap-1 text-[11px] font-semibold text-text-secondary">
-                    <span>Copies:</span>
-                    {[1, 2, 3, 4, 5].map((n) => (
+                <div className="flex items-center gap-1.5">
+                  {plan.pages.length > 1 && (
+                    <div className="flex items-center gap-1 rounded-md border border-border bg-bg-secondary px-1.5 py-0.5 text-[10px] font-semibold">
                       <button
-                        key={n}
                         type="button"
-                        onClick={() => updateCardMeta(resolvedActiveCard.id, { copies: n })}
-                        className={`w-6 h-6 rounded-md text-[11px] font-bold border ${
-                          resolvedActiveCard.copies === n
+                        disabled={safePageIndex === 0}
+                        onClick={() => { setCurrentPageIndex((p) => Math.max(0, p - 1)); setSelectedBoxKey(null); }}
+                        className="p-0.5 disabled:opacity-30"
+                        aria-label="Previous sheet"
+                      >
+                        <ChevronLeft className="w-3 h-3" />
+                      </button>
+                      <span className="font-mono">
+                        {safePageIndex + 1}/{plan.pages.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safePageIndex >= plan.pages.length - 1}
+                        onClick={() => { setCurrentPageIndex((p) => Math.min(plan.pages.length - 1, p + 1)); setSelectedBoxKey(null); }}
+                        className="p-0.5 disabled:opacity-30"
+                        aria-label="Next sheet"
+                      >
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isExtracting}
+                    onClick={() => autoImportInputRef.current?.click()}
+                    className="h-6 px-2 rounded-md border border-accent/35 bg-accent/10 hover:bg-accent/15 text-accent text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap"
+                    title="Upload a new PDF or JPG to replace active card"
+                  >
+                    {isExtracting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                    Replace File
+                  </button>
+                </div>
+              </div>
+
+              <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
+              <div className="overflow-auto flex-1 min-h-0 max-h-[46dvh] lg:max-h-none rounded-lg flex flex-col">
+                <div
+                  className="transition-transform duration-150 flex-1 min-h-0 flex flex-col"
+                  style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
+                >
+                  <InteractiveSheetPreview
+                    page={activePage}
+                    settings={settings}
+                    meta={meta}
+                    selectedKey={selectedBoxKey}
+                    hasAnyOverride={hasAnyOverride}
+                    onSelectBox={setSelectedBoxKey}
+                    onChangeOverrides={setOverrides}
+                    onResetAllOverrides={() => { setOverrides({}); setSelectedBoxKey(null); }}
+                    onToggleDragMode={(mode) => updateSetting('dragMode', mode)}
+                    onToggleSnap={(snap) => updateSetting('snapToGuides', snap)}
+                    onDropFileOnBox={(cardId, side, file) => void handleSmartImportFile(cardId, file, side)}
+                    onCropBox={(cardId, side, tab) => setEditingTarget({ cardId, side, tab: tab ?? 'frame' })}
+                    onUpdateCardImage={handleUpdateCardImage}
+                  />
+                </div>
+              </div>
+
+              {/* Compact 4-button Export Strip */}
+              <div className="grid grid-cols-4 gap-1.5 shrink-0 pt-0.5">
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={() => handleExport('pdf')}
+                  className="btn bp h-8.5 px-2 text-[11px] sm:text-xs gap-1 justify-center whitespace-nowrap"
+                >
+                  {exporting === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
+                  {plan.pages.length > 1 ? `PDF(${plan.pages.length})` : 'PDF'}
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={() => handleExport('jpg')}
+                  className="btn bs h-8.5 px-2 text-[11px] sm:text-xs gap-1 justify-center whitespace-nowrap"
+                >
+                  {exporting === 'jpg' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  {plan.pages.length > 1 ? 'JPG ZIP' : 'JPG'}
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={() => handleExport('png')}
+                  className="btn bs h-8.5 px-2 text-[11px] sm:text-xs gap-1 justify-center whitespace-nowrap"
+                >
+                  {exporting === 'png' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  {plan.pages.length > 1 ? 'PNG ZIP' : 'PNG'}
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={handleOpenPrintPreview}
+                  className="btn bs h-8.5 px-2 text-[11px] sm:text-xs gap-1 justify-center border-accent/40 text-accent whitespace-nowrap"
+                >
+                  {exporting === 'print' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                  Print
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Compact Scrollable Controls */}
+          <div className="lg:w-[292px] xl:w-[308px] shrink-0 space-y-2 order-2 settings-scroll-pane pr-0.5">
+            {/* Active Card & Front/Back Manager */}
+            <div className="rounded-lg border border-border bg-surface p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-1.5">
+                <h2 className="text-[11px] font-bold text-text-primary flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5 text-accent" /> Cards ({cards.length})
+                </h2>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleAddCard}
+                    className="px-2 py-1 rounded-md bg-accent text-white hover:opacity-95 text-[10px] font-semibold flex items-center gap-0.5"
+                  >
+                    <Plus className="w-3 h-3" /> Add
+                  </button>
+                </div>
+              </div>
+
+              {/* Card selector tabs (shown cleanly when > 1 card) */}
+              {cards.length > 1 && (
+                <div className="flex gap-1 overflow-x-auto pb-0.5">
+                  {cards.map((card, idx) => {
+                    const isActive = card.id === resolvedActiveCard.id;
+                    const filledCount = (card.front ? 1 : 0) + (card.back ? 1 : 0);
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => setActiveCardId(card.id)}
+                        className={`shrink-0 px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                          isActive
                             ? 'bg-accent text-white border-accent'
-                            : 'bg-bg-secondary border-border hover:border-accent/50'
+                            : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
                         }`}
                       >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {renderUploadCard(resolvedActiveCard, 'front')}
-                  {renderUploadCard(resolvedActiveCard, 'back')}
-                </div>
-
-                {/* Manual Auto-Split helper if a single combined image was uploaded */}
-                {(resolvedActiveCard.front || resolvedActiveCard.back) &&
-                  !(resolvedActiveCard.front && resolvedActiveCard.back) && (
-                    <div className="rounded-xl border border-border bg-bg-secondary/50 px-2.5 py-2 flex flex-wrap items-center gap-1.5 text-[10px]">
-                      <span className="font-bold text-text-secondary flex items-center gap-1 mr-1">
-                        <Columns className="w-3 h-3 text-accent" /> Split combined file:
-                      </span>
-                      {(
-                        [
-                          { id: 'e-aadhaar', label: 'e-Aadhaar A4' },
-                          { id: 'side-by-side', label: 'Side-by-Side' },
-                          { id: 'stacked', label: 'Top & Bottom' },
-                        ] as const
-                      ).map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          disabled={isExtracting}
-                          onClick={() =>
-                            void handleManualSplit(
-                              resolvedActiveCard.id,
-                              resolvedActiveCard.front ? 'front' : 'back',
-                              m.id
-                            )
-                          }
-                          className="px-2 py-0.5 rounded-md border border-border bg-surface hover:border-accent font-semibold text-text-primary disabled:opacity-50"
+                        <span className="max-w-[82px] truncate">{card.label || `Card ${idx + 1}`}</span>
+                        <span
+                          className={`text-[9px] font-mono px-1 rounded-full ${
+                            isActive ? 'bg-white/25 text-white' : 'bg-surface text-text-muted'
+                          }`}
                         >
-                          {m.label}
+                          {filledCount}/2{card.copies > 1 ? `×${card.copies}` : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {resolvedActiveCard && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {renderUploadCard(resolvedActiveCard, 'front')}
+                    {renderUploadCard(resolvedActiveCard, 'back')}
+                  </div>
+
+                  {/* Manual Auto-Split helper if a single combined image was uploaded */}
+                  {(resolvedActiveCard.front || resolvedActiveCard.back) &&
+                    !(resolvedActiveCard.front && resolvedActiveCard.back) && (
+                      <div className="rounded-md border border-border bg-bg-secondary/50 px-2 py-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+                        <span className="font-bold text-text-secondary flex items-center gap-1 mr-0.5">
+                          <Columns className="w-3 h-3 text-accent" /> Split:
+                        </span>
+                        {(
+                          [
+                            { id: 'e-aadhaar', label: 'e-Aadhaar' },
+                            { id: 'side-by-side', label: 'Side-by-Side' },
+                            { id: 'stacked', label: 'Top/Bottom' },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            disabled={isExtracting}
+                            onClick={() =>
+                              void handleManualSplit(
+                                resolvedActiveCard.id,
+                                resolvedActiveCard.front ? 'front' : 'back',
+                                m.id
+                              )
+                            }
+                            className="px-1.5 py-0.5 rounded border border-border bg-surface hover:border-accent font-semibold text-text-primary disabled:opacity-50"
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={resolvedActiveCard.label}
+                      onChange={(e) => updateCardMeta(resolvedActiveCard.id, { label: e.target.value })}
+                      placeholder="Card name"
+                      className="flex-1 min-w-0 rounded-md border border-border bg-bg-secondary px-2 py-1 text-[11px] font-semibold"
+                    />
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => updateCardMeta(resolvedActiveCard.id, { copies: n })}
+                          className={`w-5.5 h-5.5 rounded text-[10px] font-bold border ${
+                            resolvedActiveCard.copies === n
+                              ? 'bg-accent text-white border-accent'
+                              : 'bg-bg-secondary border-border hover:border-accent/50'
+                          }`}
+                          title={`${n} cop${n === 1 ? 'y' : 'ies'}`}
+                        >
+                          {n}
                         </button>
                       ))}
                     </div>
-                  )}
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex items-center gap-2">
-                    {(resolvedActiveCard.front || resolvedActiveCard.back) && (
+                  <div className="flex items-center justify-between gap-2 text-[10px] pt-0.5 border-t border-border">
+                    <div className="flex items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => handleSwapSides(resolvedActiveCard.id)}
-                        className="text-xs font-semibold text-accent hover:underline flex items-center gap-1"
+                        className="font-semibold text-accent hover:underline flex items-center gap-1"
                       >
-                        <ArrowLeftRight className="w-3.5 h-3.5" /> Swap F/B
+                        <ArrowLeftRight className="w-3 h-3" /> Swap F/B
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateCard(resolvedActiveCard)}
+                        className="font-semibold text-text-secondary hover:text-text-primary flex items-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" /> Duplicate
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => handleDuplicateCard(resolvedActiveCard)}
-                      className="text-xs font-semibold text-text-secondary hover:text-text-primary flex items-center gap-1"
+                      onClick={() => handleRemoveCard(resolvedActiveCard.id)}
+                      className="font-semibold text-red-600 hover:underline flex items-center gap-1"
                     >
-                      <Copy className="w-3.5 h-3.5" /> Duplicate
+                      <Trash2 className="w-3 h-3" /> {cards.length > 1 ? 'Delete' : 'Clear'}
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveCard(resolvedActiveCard.id)}
-                    className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> {cards.length > 1 ? 'Delete Card' : 'Clear'}
-                  </button>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          {/* Paper & Arrangement */}
-          <div className="rounded-2xl border border-border bg-surface p-4 space-y-4 shadow-xs">
-            <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
-              <Layers className="w-4 h-4 text-accent" /> Paper & Arrangement
-            </h2>
+            {/* Compact Paper & Layout Settings */}
+            <div className="rounded-lg border border-border bg-surface p-2.5 space-y-2.5">
+              <h2 className="text-[11px] font-bold text-text-primary flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-accent" /> Paper &amp; Layout
+              </h2>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-text-secondary">Paper Size</label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 {(Object.keys(PAPER_SPECS) as PaperPresetId[]).map((pid) => (
                   <button
                     key={pid}
                     type="button"
                     onClick={() => updateSetting('paper', pid)}
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-all ${
+                    className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold text-left transition-all ${
                       settings.paper === pid
                         ? 'bg-accent text-white border-accent'
                         : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
                     }`}
                   >
-                    <div>{PAPER_SPECS[pid].shortLabel}</div>
+                    <div className="leading-tight">{PAPER_SPECS[pid].shortLabel}</div>
                     <div
-                      className={`text-[10px] font-mono ${
+                      className={`text-[9px] font-mono ${
                         settings.paper === pid ? 'text-white/80' : 'text-text-muted'
                       }`}
                     >
-                      {PAPER_SPECS[pid].widthMm}×{PAPER_SPECS[pid].heightMm} mm
+                      {PAPER_SPECS[pid].widthMm}×{PAPER_SPECS[pid].heightMm}mm
                     </div>
                   </button>
                 ))}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-text-secondary">Front / Back Layout</label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1">
                 {ARRANGEMENTS.map((arr) => (
                   <button
                     key={arr.id}
                     type="button"
                     onClick={() => updateSetting('arrangement', arr.id)}
-                    className={`p-2 rounded-xl border text-center transition-all ${
+                    className={`px-1.5 py-1.5 rounded-md border text-center transition-all ${
                       settings.arrangement === arr.id
                         ? 'bg-accent text-white border-accent'
                         : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
                     }`}
+                    title={arr.desc}
                   >
-                    <div className="text-xs font-bold">{arr.label}</div>
-                    <div
-                      className={`text-[10px] leading-tight mt-0.5 ${
-                        settings.arrangement === arr.id ? 'text-white/85' : 'text-text-muted'
-                      }`}
-                    >
-                      {arr.desc}
-                    </div>
+                    <div className="text-[10px] font-bold leading-tight">{arr.label}</div>
                   </button>
                 ))}
               </div>
-            </div>
 
-            {/* Global Card Scale & Margins */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-semibold text-text-secondary">Card Scale</span>
-                  <span className="font-mono font-bold text-text-primary">{settings.scalePercent}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={90}
-                  max={125}
-                  value={settings.scalePercent}
-                  onChange={(e) => updateSetting('scalePercent', Number(e.target.value))}
-                  className="w-full accent-[var(--color-accent)]"
-                />
-                <div className="text-[10px] text-text-muted font-mono">
-                  {activePage.cardWidthMm.toFixed(1)}×{activePage.cardHeightMm.toFixed(1)} mm · {plan.pairsPerPage}/page
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-semibold text-text-secondary">Margin</span>
-                  <span className="font-mono font-bold text-text-primary">{settings.marginMm}mm</span>
-                </div>
-                <input
-                  type="range"
-                  min={4}
-                  max={25}
-                  value={settings.marginMm}
-                  onChange={(e) => updateSetting('marginMm', Number(e.target.value))}
-                  className="w-full accent-[var(--color-accent)]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="font-semibold text-text-secondary">Pair Gap</span>
-                  <span className="font-mono">
-                    {settings.arrangement === 'fold-duplex' ? '0mm' : `${settings.pairGapMm}mm`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={2}
-                  max={25}
-                  disabled={settings.arrangement === 'fold-duplex'}
-                  value={settings.pairGapMm}
-                  onChange={(e) => updateSetting('pairGapMm', Number(e.target.value))}
-                  className="w-full accent-[var(--color-accent)] disabled:opacity-40"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="font-semibold text-text-secondary">Row Gap</span>
-                  <span className="font-mono">{settings.rowGapMm}mm</span>
-                </div>
-                <input
-                  type="range"
-                  min={4}
-                  max={25}
-                  value={settings.rowGapMm}
-                  onChange={(e) => updateSetting('rowGapMm', Number(e.target.value))}
-                  className="w-full accent-[var(--color-accent)]"
-                />
-              </div>
-            </div>
-
-            {/* Toggles */}
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border">
-              {[
-                { key: 'borderEnabled' as const, label: 'Card Border' },
-                { key: 'roundedCorners' as const, label: 'Rounded CR80' },
-                { key: 'cutMarks' as const, label: 'Scissor Cut Marks' },
-                { key: 'showLabels' as const, label: 'Card Labels' },
-                { key: 'grayscale' as const, label: 'B&W Photocopy' },
-              ].map((t) => (
-                <label
-                  key={t.key}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg-secondary/50 px-3 py-2 text-xs font-semibold cursor-pointer"
-                >
-                  <span className="text-text-primary">{t.label}</span>
+              <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5">
+                <div>
+                  <div className="flex justify-between text-[10px] mb-0.5">
+                    <span className="font-semibold text-text-secondary">Scale</span>
+                    <span className="font-mono font-bold text-text-primary">{settings.scalePercent}%</span>
+                  </div>
                   <input
-                    type="checkbox"
-                    checked={settings[t.key]}
-                    onChange={(e) => updateSetting(t.key, e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-              ))}
-
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg-secondary/50 px-3 py-2 text-xs font-semibold">
-                <span className="text-text-primary">Quality</span>
-                <div className="flex gap-1">
-                  {([300, 150] as const).map((dpi) => (
-                    <button
-                      key={dpi}
-                      type="button"
-                      onClick={() => updateSetting('dpi', dpi)}
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold ${
-                        settings.dpi === dpi ? 'bg-accent text-white' : 'bg-surface border border-border'
-                      }`}
-                    >
-                      {dpi}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {settings.borderEnabled && (
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-                  <span>Border Color</span>
-                  <input
-                    type="color"
-                    value={settings.borderColor}
-                    onChange={(e) => updateSetting('borderColor', e.target.value)}
-                    className="w-7 h-7 rounded cursor-pointer border border-border bg-transparent"
+                    type="range"
+                    min={90}
+                    max={125}
+                    value={settings.scalePercent}
+                    onChange={(e) => updateSetting('scalePercent', Number(e.target.value))}
+                    className="w-full h-1.5 accent-[var(--color-accent)]"
                   />
                 </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-text-secondary">Thickness</span>
-                  <div className="flex gap-1">
+                <div>
+                  <div className="flex justify-between text-[10px] mb-0.5">
+                    <span className="font-semibold text-text-secondary">Margin</span>
+                    <span className="font-mono font-bold text-text-primary">{settings.marginMm}mm</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4}
+                    max={25}
+                    value={settings.marginMm}
+                    onChange={(e) => updateSetting('marginMm', Number(e.target.value))}
+                    className="w-full h-1.5 accent-[var(--color-accent)]"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10px] mb-0.5">
+                    <span className="font-semibold text-text-secondary">Pair Gap</span>
+                    <span className="font-mono">
+                      {settings.arrangement === 'fold-duplex' ? '0mm' : `${settings.pairGapMm}mm`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2}
+                    max={25}
+                    disabled={settings.arrangement === 'fold-duplex'}
+                    value={settings.pairGapMm}
+                    onChange={(e) => updateSetting('pairGapMm', Number(e.target.value))}
+                    className="w-full h-1.5 accent-[var(--color-accent)] disabled:opacity-40"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10px] mb-0.5">
+                    <span className="font-semibold text-text-secondary">Row Gap</span>
+                    <span className="font-mono">{settings.rowGapMm}mm</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4}
+                    max={25}
+                    value={settings.rowGapMm}
+                    onChange={(e) => updateSetting('rowGapMm', Number(e.target.value))}
+                    className="w-full h-1.5 accent-[var(--color-accent)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-border">
+                {[
+                  { key: 'borderEnabled' as const, label: 'Border' },
+                  { key: 'roundedCorners' as const, label: 'Rounded CR80' },
+                  { key: 'cutMarks' as const, label: 'Cut Marks' },
+                  { key: 'showLabels' as const, label: 'Card Labels' },
+                  { key: 'grayscale' as const, label: 'B&W Copy' },
+                ].map((t) => (
+                  <label
+                    key={t.key}
+                    className="flex items-center justify-between gap-1.5 rounded-md border border-border bg-bg-secondary/50 px-2 py-1 text-[10px] font-semibold cursor-pointer"
+                  >
+                    <span className="text-text-primary truncate">{t.label}</span>
+                    <input
+                      type="checkbox"
+                      checked={settings[t.key]}
+                      onChange={(e) => updateSetting(t.key, e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[var(--color-accent)] shrink-0"
+                    />
+                  </label>
+                ))}
+
+                <div className="flex items-center justify-between gap-1 rounded-md border border-border bg-bg-secondary/50 px-2 py-1 text-[10px] font-semibold">
+                  <span className="text-text-primary">DPI</span>
+                  <div className="flex gap-0.5">
+                    {([300, 150] as const).map((dpi) => (
+                      <button
+                        key={dpi}
+                        type="button"
+                        onClick={() => updateSetting('dpi', dpi)}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                          settings.dpi === dpi ? 'bg-accent text-white' : 'bg-surface border border-border'
+                        }`}
+                      >
+                        {dpi}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {settings.borderEnabled && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-text-secondary">
+                    <span>Color</span>
+                    <input
+                      type="color"
+                      value={settings.borderColor}
+                      onChange={(e) => updateSetting('borderColor', e.target.value)}
+                      className="w-6 h-6 rounded cursor-pointer border border-border bg-transparent"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px]">
+                    <span className="font-semibold text-text-secondary">Width</span>
                     {[1, 2, 3, 4].map((w) => (
                       <button
                         key={w}
                         type="button"
                         onClick={() => updateSetting('borderWidthPx', w)}
-                        className={`w-7 h-7 rounded-lg text-xs font-bold border ${
+                        className={`w-5.5 h-5.5 rounded text-[10px] font-bold border ${
                           settings.borderWidthPx === w
                             ? 'bg-accent text-white border-accent'
                             : 'bg-bg-secondary border-border'
@@ -1281,113 +1456,15 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
                     ))}
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right column: Interactive Live Print Sheet Preview & Multi-Page Exports */}
-        <div className="xl:col-span-7 space-y-4">
-          <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
-                  <Scissors className="w-4 h-4 text-accent" /> Interactive Live Print Sheet Preview
-                </h2>
-                <p className="text-[11px] text-text-muted">
-                  {paperSpec.label} · {plan.pages.length} sheet{plan.pages.length === 1 ? '' : 's'} · {plan.totalInstances} pair{plan.totalInstances === 1 ? '' : 's'} · {settings.dpi} DPI export
-                </p>
-              </div>
-
-              {plan.pages.length > 1 && (
-                <div className="flex items-center gap-1.5 rounded-xl border border-border bg-bg-secondary px-2 py-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    disabled={safePageIndex === 0}
-                    onClick={() => { setCurrentPageIndex((p) => Math.max(0, p - 1)); setSelectedBoxKey(null); }}
-                    className="p-0.5 disabled:opacity-30"
-                    aria-label="Previous sheet"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="font-mono px-1">
-                    Page {safePageIndex + 1}/{plan.pages.length}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safePageIndex >= plan.pages.length - 1}
-                    onClick={() => { setCurrentPageIndex((p) => Math.min(plan.pages.length - 1, p + 1)); setSelectedBoxKey(null); }}
-                    className="p-0.5 disabled:opacity-30"
-                    aria-label="Next sheet"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
               )}
+
+              <p className="text-[10px] text-text-muted leading-snug pt-1 border-t border-border">
+                Print at <strong>100% Actual Size</strong> (turn off Fit to Page) for exact CR80 ({activePage.cardWidthMm.toFixed(1)}×{activePage.cardHeightMm.toFixed(1)} mm) output.
+              </p>
             </div>
-
-            <InteractiveSheetPreview
-              page={activePage}
-              settings={settings}
-              meta={meta}
-              selectedKey={selectedBoxKey}
-              hasAnyOverride={hasAnyOverride}
-              onSelectBox={setSelectedBoxKey}
-              onChangeOverrides={setOverrides}
-              onResetAllOverrides={() => { setOverrides({}); setSelectedBoxKey(null); }}
-              onToggleDragMode={(mode) => updateSetting('dragMode', mode)}
-              onToggleSnap={(snap) => updateSetting('snapToGuides', snap)}
-              onDropFileOnBox={(cardId, side, file) => void handleSmartImportFile(cardId, file, side)}
-              onCropBox={(cardId, side, tab) => setEditingTarget({ cardId, side, tab: tab ?? 'frame' })}
-              onUpdateCardImage={handleUpdateCardImage}
-            />
-
-            {/* Export Actions */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={exporting !== null}
-                onClick={() => handleExport('pdf')}
-                className="btn bp text-xs sm:text-sm py-2.5 gap-1.5 justify-center"
-              >
-                {exporting === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
-                {plan.pages.length > 1 ? `PDF (${plan.pages.length} pgs)` : `PDF (${settings.dpi} DPI)`}
-              </button>
-              <button
-                type="button"
-                disabled={exporting !== null}
-                onClick={() => handleExport('jpg')}
-                className="btn bs text-xs sm:text-sm py-2.5 gap-1.5 justify-center"
-              >
-                {exporting === 'jpg' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                {plan.pages.length > 1 ? 'JPG (ZIP)' : 'Download JPG'}
-              </button>
-              <button
-                type="button"
-                disabled={exporting !== null}
-                onClick={() => handleExport('png')}
-                className="btn bs text-xs sm:text-sm py-2.5 gap-1.5 justify-center"
-              >
-                {exporting === 'png' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                {plan.pages.length > 1 ? 'PNG (ZIP)' : 'Download PNG'}
-              </button>
-              <button
-                type="button"
-                disabled={exporting !== null}
-                onClick={handleOpenPrintPreview}
-                className="btn bs text-xs sm:text-sm py-2.5 gap-1.5 justify-center border-accent/40 text-accent"
-              >
-                {exporting === 'print' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                Print Preview
-              </button>
-            </div>
-
-            <p className="text-[11px] text-text-muted leading-relaxed">
-              💡 <strong>Printing tip:</strong> {meta.tip} In your printer dialog, select <strong>Actual Size / 100% Scale</strong> (turn off &ldquo;Fit to Page&rdquo;) so every cutout matches exact PVC wallet dimensions.
-            </p>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Frame Fit / Zoom / Stretch & Crop Modal */}
       {editingTarget && editingImage && (
@@ -1523,7 +1600,7 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 min-h-0 overflow-auto bg-bg-secondary p-4 sm:p-6 space-y-6 flex flex-col items-center">
+            <div className="flex-1 min-h-0 overflow-auto bg-bg-secondary p-2.5 sm:p-4 space-y-3 flex flex-col items-center">
               {printPageUrls.map((url, idx) => (
                 <div key={idx} className="space-y-1.5 flex flex-col items-center">
                   {printPageUrls.length > 1 && (
@@ -1534,7 +1611,7 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
                   <img
                     src={url}
                     alt={`Print preview sheet ${idx + 1}`}
-                    className="max-h-[65dvh] w-auto max-w-full bg-white shadow-2xl rounded-xs border border-border"
+                    className="max-h-[58dvh] w-auto max-w-full bg-white shadow-xl rounded-xs border border-border"
                   />
                 </div>
               ))}

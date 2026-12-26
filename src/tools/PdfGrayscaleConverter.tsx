@@ -595,19 +595,19 @@ export default function PdfGrayscaleConverter() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 bg-bg-secondary/60 rounded-xl p-3">
-              <div className="flex flex-col items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-text-muted">Original Color</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 min-h-0 bg-bg-secondary/60 rounded-lg p-2">
+              <div className="flex flex-col items-center gap-1 min-h-0">
+                <span className="text-[10px] font-semibold text-text-muted">Original Color</span>
                 <canvas
                   ref={previewOrigCanvasRef}
-                  className="max-w-full max-h-[460px] w-auto h-auto rounded border border-border bg-white shadow"
+                  className="max-w-full max-h-[calc(100dvh-11.5rem)] w-auto h-auto rounded border border-border bg-white shadow"
                 />
               </div>
-              <div className="flex flex-col items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-accent">Grayscale Output</span>
+              <div className="flex flex-col items-center gap-1 min-h-0">
+                <span className="text-[10px] font-semibold text-accent">Grayscale Output</span>
                 <canvas
                   ref={previewGrayCanvasRef}
-                  className="max-w-full max-h-[460px] w-auto h-auto rounded border border-accent/40 bg-white shadow"
+                  className="max-w-full max-h-[calc(100dvh-11.5rem)] w-auto h-auto rounded border border-accent/40 bg-white shadow"
                 />
               </div>
             </div>

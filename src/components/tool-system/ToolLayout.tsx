@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useFocusMode } from '../../contexts/FocusModeContext';
 import Toolbar from './Toolbar';
 import UploadBox from './UploadBox';
-import Suggestions from './Suggestions';
 import PreviewPanel from './PreviewPanel';
+import { useToolWindowMode } from '../../contexts/FocusModeContext';
 
 export type ToolState = 'BEFORE' | 'DURING' | 'AFTER';
 
@@ -14,9 +13,9 @@ interface ToolLayoutProps {
   toolId: string;
   acceptedFileTypes?: string[];
   multiple?: boolean;
-  children?: (props: { 
-    file: File | File[] | null; 
-    state: ToolState; 
+  children?: (props: {
+    file: File | File[] | null;
+    state: ToolState;
     onComplete: () => void;
     onReset: () => void;
   }) => React.ReactNode;
@@ -36,10 +35,7 @@ function RenderPropWrapper({ render, ...props }: any) {
   return <>{render}</>;
 }
 
-export default function ToolLayout({ 
-  title, 
-  description, 
-  toolId,
+export default function ToolLayout({
   acceptedFileTypes,
   multiple = false,
   children,
@@ -49,20 +45,10 @@ export default function ToolLayout({
   onDownload,
   downloadUrl,
   downloadFileName,
-  faq
 }: ToolLayoutProps) {
   const [state, setState] = useState<ToolState>('BEFORE');
   const [file, setFile] = useState<File | File[] | null>(null);
-  const { setIsFocusMode } = useFocusMode();
-
-  useEffect(() => {
-    if (state === 'DURING') {
-      setIsFocusMode(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      setIsFocusMode(false);
-    }
-  }, [state, setIsFocusMode]);
+  useToolWindowMode(state === 'DURING');
 
   const handleUpload = (uploadedFile: File | File[]) => {
     setFile(uploadedFile);
@@ -84,24 +70,22 @@ export default function ToolLayout({
   const fileName = Array.isArray(file) ? `${file.length} files` : file?.name || '';
 
   return (
-    <div className={`flex flex-col ${state === 'DURING' ? 'fixed inset-0 z-[100] bg-bg overflow-hidden' : ''}`}>
+    <div className="flex flex-col flex-1 w-full min-h-0">
       <AnimatePresence mode="wait">
         {state === 'BEFORE' && (
           <motion.div
             key="before"
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.18 }}
-            className="max-w-4xl mx-auto px-1 sm:px-3 py-1 sm:py-2 w-full"
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15 }}
+            className="max-w-3xl mx-auto px-1 sm:px-2 py-1.5 w-full"
           >
-            <UploadBox 
-              onUpload={handleUpload} 
-              acceptedTypes={acceptedFileTypes} 
-              multiple={multiple} 
+            <UploadBox
+              onUpload={handleUpload}
+              acceptedTypes={acceptedFileTypes}
+              multiple={multiple}
             />
-
-            <Suggestions toolId={toolId} faq={faq} />
           </motion.div>
         )}
 
@@ -111,18 +95,35 @@ export default function ToolLayout({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-bg flex flex-col h-[100dvh] lg:h-screen overflow-hidden overscroll-none"
+            className="w-full flex flex-col flex-1 min-h-0 h-full bg-bg border border-border rounded-lg overflow-hidden"
           >
-            {renderToolbar ? <RenderPropWrapper render={renderToolbar} fileName={fileName} onBack={handleReset} onComplete={handleComplete} /> : (
-              <Toolbar 
-                fileName={fileName} 
+            {renderToolbar ? (
+              <RenderPropWrapper
+                render={renderToolbar}
+                fileName={fileName}
+                onBack={handleReset}
+                onComplete={handleComplete}
+              />
+            ) : (
+              <Toolbar
+                fileName={fileName}
                 onBack={handleReset}
                 onComplete={handleComplete}
               />
             )}
-            <div className="flex-1 relative overflow-y-auto lg:overflow-hidden bg-bg-secondary/30">
-              {children ? <RenderPropWrapper render={children} file={file} state={state} onComplete={handleComplete} onReset={handleReset} /> : (
-                renderPreview ? <RenderPropWrapper render={renderPreview} file={file} /> : <PreviewPanel file={file} />
+            <div className="flex-1 relative overflow-hidden bg-bg-secondary/30 min-h-0 flex flex-col">
+              {children ? (
+                <RenderPropWrapper
+                  render={children}
+                  file={file}
+                  state={state}
+                  onComplete={handleComplete}
+                  onReset={handleReset}
+                />
+              ) : renderPreview ? (
+                <RenderPropWrapper render={renderPreview} file={file} />
+              ) : (
+                <PreviewPanel file={file} />
               )}
             </div>
           </motion.div>
@@ -131,49 +132,59 @@ export default function ToolLayout({
         {state === 'AFTER' && (
           <motion.div
             key="after"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="max-w-4xl mx-auto px-2.5 sm:px-4 py-4 sm:py-8 w-full text-center"
+            exit={{ opacity: 0, scale: 0.98 }}
+            className="max-w-2xl mx-auto px-2 py-2 sm:py-3 w-full text-center"
           >
-            {renderAfter ? <RenderPropWrapper render={renderAfter} onDownload={onDownload} downloadUrl={downloadUrl} downloadFileName={downloadFileName} onReset={handleReset} /> : (
-              <div className="bg-surface border border-border rounded-2xl sm:rounded-3xl p-5 sm:p-12 shadow-xl sm:shadow-2xl mb-6 sm:mb-12">
-                <div className="w-12 h-12 sm:w-20 sm:h-20 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-6">
-                  <svg className="w-6 h-6 sm:w-10 sm:h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            {renderAfter ? (
+              <RenderPropWrapper
+                render={renderAfter}
+                onDownload={onDownload}
+                downloadUrl={downloadUrl}
+                downloadFileName={downloadFileName}
+                onReset={handleReset}
+              />
+            ) : (
+              <div className="bg-surface border border-border rounded-xl p-4 sm:p-5 shadow-xs">
+                <div className="w-10 h-10 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto mb-2.5">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <h2 className="text-xl sm:text-3xl font-black text-text-primary mb-2 sm:mb-4">Processing Complete!</h2>
-                <p className="text-xs sm:text-base text-text-muted mb-5 sm:mb-8">Your file is ready for download.</p>
-                
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4">
+                <h2 className="text-base sm:text-lg font-bold text-text-primary mb-1">
+                  Processing Complete
+                </h2>
+                <p className="text-xs text-text-muted mb-4">
+                  Your file is ready for download.
+                </p>
+
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
                   {downloadUrl ? (
-                    <a 
+                    <a
                       href={downloadUrl}
                       download={downloadFileName || 'download'}
-                      className="btn bp px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto inline-flex items-center justify-center"
+                      className="btn bp px-5 py-2 rounded-lg text-sm font-semibold w-full sm:w-auto inline-flex items-center justify-center"
                     >
                       Download File
                     </a>
                   ) : (
-                    <button 
+                    <button
                       onClick={onDownload}
-                      className="btn bp px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold shadow-xl shadow-accent/20 w-full sm:w-auto"
+                      className="btn bp px-5 py-2 rounded-lg text-sm font-semibold w-full sm:w-auto"
                     >
                       Download File
                     </button>
                   )}
-                  <button 
+                  <button
                     onClick={handleReset}
-                    className="btn bs px-6 sm:px-12 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl text-sm sm:text-lg font-bold w-full sm:w-auto"
+                    className="btn bs px-5 py-2 rounded-lg text-sm font-semibold w-full sm:w-auto"
                   >
                     Edit Another
                   </button>
                 </div>
               </div>
             )}
-
-            <Suggestions toolId={toolId} showFullGrid={true} />
           </motion.div>
         )}
       </AnimatePresence>

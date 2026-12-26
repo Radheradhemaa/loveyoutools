@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
 import {
   Check,
   Code,
@@ -370,6 +371,7 @@ function getDirectionalEdgeChar(gx: number, gy: number): string {
 export default function ImageToAsciiArt({ onDownloaded }: ImageToAsciiArtProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
+  useToolWindowMode(Boolean(imgEl));
   const [fileName, setFileName] = useState('ascii-art');
 
   // Style & Characters & Gradient
@@ -1364,8 +1366,8 @@ ${captionText.trim() ? `<text x="${w / 2}" y="${h - 8}" text-anchor="middle" fil
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-          {/* Left Scrollable Tabbed Studio Panel */}
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-3.5 flex flex-col gap-3 shadow-sm order-2 lg:order-1 max-h-[520px] lg:h-[546px] lg:max-h-[546px]">
+          {/* Right Scrollable Tabbed Studio Panel */}
+          <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-xl p-3 flex flex-col gap-2.5 shadow-sm order-2 lg:order-2 lg:max-h-[calc(100dvh-5.75rem)] lg:sticky lg:top-14">
             {/* Scrollable Option Settings Area */}
             <div className="flex-1 min-h-0 overflow-y-auto pr-1.5 space-y-3">
               {/* Quick One-Click Look Presets */}
@@ -2159,8 +2161,8 @@ ${captionText.trim() ? `<text x="${w / 2}" y="${h - 8}" text-anchor="middle" fil
             </div>
           </div>
 
-          {/* Right Compact Screen-Fitted Preview Viewport with Full Zoom & Pan */}
-          <div className="lg:col-span-7 bg-surface border border-border rounded-2xl p-3 sm:p-3.5 flex flex-col gap-2.5 shadow-sm order-1 lg:order-2">
+          {/* Left Compact Screen-Fitted Preview Viewport with Full Zoom & Pan */}
+          <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-xl p-3 flex flex-col gap-2.5 shadow-sm order-1 lg:order-1 preview-sticky-pane">
             {/* Compact Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 bg-bg-secondary p-1 rounded-xl border border-border">

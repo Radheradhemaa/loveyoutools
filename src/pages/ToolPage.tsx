@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Share2, Copy, Twitter, Info, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
+import { ChevronRight, Copy, Twitter, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
 import { tools, categories } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
 import type { BlogPost } from '../data/blog';
@@ -9,7 +9,6 @@ import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
 import { getToolSeoProfile } from '../utils/seoCopy.js';
-import { prefetchToolChunk } from '../utils/toolPrefetch';
 
 const PdfEditorSeo = lazyWithRetry(() => import('../components/seo/PdfEditorSeo'));
 
@@ -113,6 +112,7 @@ const PdfOrganizeTools = lazyWithRetry(() => import('../tools/PdfOrganizeTools')
 const PdfSecurityAndContentTools = lazyWithRetry(() => import('../tools/PdfSecurityAndContentTools'));
 const PdfFormSignCompareTools = lazyWithRetry(() => import('../tools/PdfFormSignCompareTools'));
 const PdfInvoiceGenerator = lazyWithRetry(() => import('../tools/PdfInvoiceGenerator'));
+const PdfReaderStudio = lazyWithRetry(() => import('../tools/pdfReader/PdfReaderStudio'));
 const DeveloperDataTools = lazyWithRetry(() => import('../tools/DeveloperDataTools'));
 const DeveloperWebSecurityTools = lazyWithRetry(() => import('../tools/DeveloperWebSecurityTools'));
 const DataSpreadsheetTools = lazyWithRetry(() => import('../tools/DataSpreadsheetTools'));
@@ -176,12 +176,6 @@ export default function ToolPage() {
   const category = categories.find(c => c.id === tool.c);
   const relatedTools = getRankedTools(tool.c).filter(t => t.id !== tool.id).slice(0, 8);
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   // Render specific tool component based on ID or Category
   const renderTool = () => {
     // Specific overrides
@@ -223,6 +217,7 @@ export default function ToolPage() {
       return <PdfFormSignCompareTools key={tool.id} toolId={tool.id} />;
     }
     if (tool.id === 'pdf-invoice-generator') return <PdfInvoiceGenerator />;
+    if (tool.id === 'pdf-reader-online') return <PdfReaderStudio />;
     if (tool.id === 'photo-collage-maker') return <PhotoCollageMaker />;
     if (tool.id === 'image-border-frame-maker') return <ImageBorderFrameMaker />;
     if (tool.id === 'photo-mosaic-maker') return <PhotoMosaicMaker />;
@@ -439,9 +434,9 @@ export default function ToolPage() {
         </nav>
       )}
 
-      <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6'}>
+      <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'w-full'}>
         {/* Main Tool Area */}
-        <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'lg:col-span-9 space-y-2.5 sm:space-y-3.5 min-w-0'}>
+        <div className={isFocusMode ? 'min-h-[100dvh] lg:h-full' : 'space-y-2.5 sm:space-y-3.5 min-w-0'}>
           {/* Compact Tool Header */}
           {!isFocusMode && (
             <div className="flex items-start gap-2.5 sm:gap-3.5">
@@ -566,74 +561,6 @@ export default function ToolPage() {
             </>
           )}
         </div>
-
-        {/* Sidebar */}
-        {!isFocusMode && (
-          <div className="lg:col-span-3 space-y-4 sm:space-y-5 min-w-0">
-            {/* Related Tools in Category */}
-            {relatedTools.length > 0 && (
-              <div className="bg-surface border border-border rounded-xl sm:rounded-[14px] p-3.5 sm:p-5 shadow-sm">
-                <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-border">
-                  <h3 className="font-bold text-sm sm:text-base truncate">More {category?.name} Tools</h3>
-                  <Link to={`/${tool.c}`} className="text-[11px] font-semibold text-accent hover:underline whitespace-nowrap shrink-0">
-                    All ranked
-                  </Link>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
-                  {relatedTools.map(rt => (
-                    <Link 
-                      key={rt.id} 
-                      to={`/${rt.id}`}
-                      onPointerEnter={() => prefetchToolChunk(rt.id, rt.c)}
-                      onTouchStart={() => prefetchToolChunk(rt.id, rt.c)}
-                      className="flex items-center gap-2.5 group min-w-0"
-                    >
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-base sm:text-lg shrink-0" style={{ backgroundColor: rt.b }}>
-                        {rt.i}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-semibold text-xs sm:text-sm group-hover:text-accent transition-colors truncate">{rt.n}</div>
-                        <div className="text-[11px] text-text-muted line-clamp-1">{rt.d}</div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Share Box */}
-            <div className="bg-surface border border-border rounded-xl sm:rounded-[14px] p-3.5 sm:p-5 shadow-sm">
-              <h3 className="font-bold text-sm sm:text-base mb-2.5 flex items-center gap-1.5">
-                <Share2 className="w-4 h-4 text-accent" /> Share this tool
-              </h3>
-              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
-                <button 
-                  onClick={handleCopyLink}
-                  className="w-full flex items-center justify-center gap-1.5 bg-bg-secondary hover:bg-border text-text-primary py-2 rounded-[9px] text-xs sm:text-sm font-medium transition-colors"
-                >
-                  <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {copied ? 'Copied!' : 'Copy Link'}
-                </button>
-                <a 
-                  href={`https://twitter.com/intent/tweet?text=Check out this free ${tool.n} tool!&url=${window.location.href}`}
-                  target="_blank" rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-1.5 bg-[#1DA1F2] hover:bg-[#1a91da] text-white py-2 rounded-[9px] text-xs sm:text-sm font-medium transition-colors"
-                >
-                  <Twitter className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Twitter
-                </a>
-              </div>
-            </div>
-
-            {/* Info Box */}
-            <div className="bg-accent/5 border border-accent/20 rounded-xl sm:rounded-[14px] p-3.5 sm:p-5">
-              <h3 className="font-bold text-sm sm:text-base mb-1.5 flex items-center gap-1.5 text-accent">
-                <Info className="w-4 h-4" /> Did you know?
-              </h3>
-              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
-                LoveYouTools runs entirely in your browser using modern Web APIs. This means it's lightning fast and your data never leaves your device.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

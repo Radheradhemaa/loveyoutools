@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
 import {
   Download,
   Frame,
@@ -57,6 +59,8 @@ export default function ImageBorderFrameMaker() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState('framed-photo');
   const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
+  const [previewZoom, setPreviewZoom] = useState(1);
+  useToolWindowMode(Boolean(loadedImg));
 
   const [frameStyle, setFrameStyle] = useState<FrameStyleId>('polaroid');
   const [aspectFit, setAspectFit] = useState<AspectFitId>('original');
@@ -353,7 +357,7 @@ export default function ImageBorderFrameMaker() {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       {!loadedImg ? (
         <div
           onDragOver={(e) => {
@@ -398,9 +402,9 @@ export default function ImageBorderFrameMaker() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-          {/* Controls */}
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm order-2 lg:order-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+          {/* Right Controls (Scrollable) */}
+          <div className="lg:col-span-5 xl:col-span-4 bg-surface border border-border rounded-xl p-3 sm:p-4 space-y-3 shadow-sm order-2 lg:order-2 settings-scroll-pane">
             <h3 className="font-bold text-base flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-accent" /> Frame & Border Studio
             </h3>
@@ -563,9 +567,9 @@ export default function ImageBorderFrameMaker() {
             </div>
           </div>
 
-          {/* Preview */}
-          <div className="lg:col-span-7 bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm order-1 lg:order-2">
-            <div className="flex items-center justify-between">
+          {/* Left Preview (Pinned) */}
+          <div className="lg:col-span-7 xl:col-span-8 bg-surface border border-border rounded-xl p-3 flex flex-col gap-2.5 shadow-sm order-1 lg:order-1 preview-sticky-pane">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text-secondary">
                 {loadedImg.naturalWidth} × {loadedImg.naturalHeight} px original
               </span>
@@ -575,17 +579,24 @@ export default function ImageBorderFrameMaker() {
                   if (imageUrl) URL.revokeObjectURL(imageUrl);
                   setImageUrl(null);
                   setLoadedImg(null);
+                  setPreviewZoom(1);
                 }}
-                className="btn bs px-3 py-1.5 text-xs gap-1.5"
+                className="btn bs px-2.5 py-1 text-xs gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Change Photo
               </button>
             </div>
 
-            <div className="flex-1 flex items-center justify-center bg-bg-secondary/60 rounded-xl p-4 min-h-[340px]">
+            <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
+
+            <div className="flex-1 overflow-auto bg-bg-secondary/60 rounded-xl p-2.5 min-h-[260px] max-h-[calc(100dvh-13rem)] flex items-start justify-center">
               <canvas
                 ref={previewCanvasRef}
-                className="max-w-full max-h-[560px] w-auto h-auto rounded-lg shadow-xl"
+                style={{
+                  transform: `scale(${previewZoom})`,
+                  transformOrigin: 'top center',
+                }}
+                className="max-w-full max-h-[430px] w-auto h-auto rounded-lg shadow-xl transition-transform duration-150"
               />
             </div>
           </div>

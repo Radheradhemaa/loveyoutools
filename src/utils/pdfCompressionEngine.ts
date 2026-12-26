@@ -369,7 +369,7 @@ export async function runLosslessOptimize(pdfData: Uint8Array, stripMeta: boolea
     pdfDoc.setProducer('');
     pdfDoc.setCreator('');
   } else {
-    pdfDoc.setProducer('LoveYouTools PDF Compressor');
+    pdfDoc.setProducer('SonuPix PDF Compressor');
   }
   return await pdfDoc.save({ useObjectStreams: true });
 }
@@ -393,7 +393,7 @@ export async function buildVectorPreservingPdf(
     pdfDoc.setProducer('');
     pdfDoc.setCreator('');
   } else {
-    pdfDoc.setProducer('LoveYouTools PDF Compressor');
+    pdfDoc.setProducer('SonuPix PDF Compressor');
   }
 
   const imageMap = new Map<string, CachedEmbeddedImage>();
@@ -505,7 +505,7 @@ export async function assemblePdfFromJpegs(
 ): Promise<Uint8Array> {
   const outDoc = await PDFDocument.create();
   if (!stripMetadata) {
-    outDoc.setProducer('LoveYouTools PDF Compressor');
+    outDoc.setProducer('SonuPix PDF Compressor');
   } else {
     outDoc.setTitle('');
     outDoc.setAuthor('');
