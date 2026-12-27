@@ -541,7 +541,7 @@ export default function ComparisonSlider({
 
       {/* Compact Zoom Bar RIGHT above photo preview */}
       <div className="shrink-0">
-        <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+        <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.1} max={5} step={0.25} />
       </div>
 
       {/* Main Comparison Stage — guaranteed full head-to-bottom framing */}
@@ -656,7 +656,7 @@ export default function ComparisonSlider({
             </div>
           </div>
           <div className="shrink-0 max-w-sm mx-auto w-full">
-            <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+            <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.1} max={5} step={0.25} />
           </div>
           {renderViewportContent(modalViewportRef, modalStageRef, modalFit, true)}
           <div className="sm:hidden shrink-0 flex justify-center pt-0.5">

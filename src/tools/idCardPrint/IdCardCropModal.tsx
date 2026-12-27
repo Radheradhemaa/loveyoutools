@@ -286,7 +286,7 @@ export default function IdCardCropModal({
   const handleFrameWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
     const step = e.deltaY < 0 ? 0.08 : -0.08;
-    setZoom((z) => Number(clamp(z + step, 0.5, 3).toFixed(2)));
+    setZoom((z) => Number(clamp(z + step, 0.1, 5).toFixed(2)));
   };
 
   // Compute exact preview image size % inside CR80 frame matching renderer.ts 1:1
@@ -549,7 +549,7 @@ export default function IdCardCropModal({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Number(clamp(z - 0.1, 0.5, 3).toFixed(2)))}
+                      onClick={() => setZoom((z) => Number(clamp(z - (z <= 0.5 ? 0.1 : 0.15), 0.1, 5).toFixed(2)))}
                       className="w-7 h-7 rounded-lg bg-bg-secondary border border-border flex items-center justify-center hover:border-accent"
                       aria-label="Zoom out"
                     >
@@ -557,8 +557,8 @@ export default function IdCardCropModal({
                     </button>
                     <input
                       type="range"
-                      min={0.5}
-                      max={3}
+                      min={0.1}
+                      max={5}
                       step={0.02}
                       value={zoom}
                       onChange={(e) => setZoom(Number(e.target.value))}
@@ -566,7 +566,7 @@ export default function IdCardCropModal({
                     />
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Number(clamp(z + 0.1, 0.5, 3).toFixed(2)))}
+                      onClick={() => setZoom((z) => Number(clamp(z + (z < 0.5 ? 0.1 : 0.15), 0.1, 5).toFixed(2)))}
                       className="w-7 h-7 rounded-lg bg-bg-secondary border border-border flex items-center justify-center hover:border-accent"
                       aria-label="Zoom in"
                     >

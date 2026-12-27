@@ -1089,13 +1089,13 @@ export default function ImageToAsciiArt({ onDownloaded }: ImageToAsciiArtProps) 
   const zoomOut = () => {
     const base = zoomMode === 'fit' ? 1 : zoom;
     setZoomMode('custom');
-    setZoom(Math.max(0.25, Math.round((base - 0.25) * 100) / 100));
+    setZoom(Math.max(0.1, Math.round((base - (base <= 0.5 ? 0.1 : 0.25)) * 100) / 100));
   };
 
   const zoomIn = () => {
     const base = zoomMode === 'fit' ? 1 : zoom;
     setZoomMode('custom');
-    setZoom(Math.min(4, Math.round((base + 0.25) * 100) / 100));
+    setZoom(Math.min(5, Math.round((base + (base < 0.5 ? 0.1 : 0.25)) * 100) / 100));
   };
 
   const setZoomFit = () => {

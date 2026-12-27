@@ -1,0 +1,62 @@
+{
+  "id": "/",
+  "name": "SonuPix Tools Studio",
+  "short_name": "SonuPix",
+  "description": "Fast, private Image, PDF & QR tools studio app — AI background removal, passport photos, print sheets, PDF editor, compressor, OCR, and more.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "background_color": "#f5f3ef",
+  "theme_color": "#e8501a",
+  "categories": ["photo", "graphics", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icons/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Passport Photo Maker",
+      "short_name": "Passport",
+      "url": "/passport-photo-maker",
+      "icons": [{ "src": "/pwa-icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "AI Photo Enhancer",
+      "short_name": "Enhancer",
+      "url": "/ai-photo-enhancer",
+      "icons": [{ "src": "/pwa-icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "PDF Signature Studio",
+      "short_name": "PDF Sign",
+      "url": "/pdf-signature-studio",
+      "icons": [{ "src": "/pwa-icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "QR Code Generator",
+      "short_name": "QR Code",
+      "url": "/qr-code-generator",
+      "icons": [{ "src": "/pwa-icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Allow: /assets/
+Disallow: /admin
+
+Sitemap: https://loveyoutools.in/sitemap.xml

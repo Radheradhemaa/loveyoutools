@@ -13,8 +13,8 @@ interface PreviewZoomBarProps {
 export default function PreviewZoomBar({
   zoom,
   onZoomChange,
-  min = 0.5,
-  max = 3,
+  min = 0.1,
+  max = 5,
   step = 0.25,
   resetValue = 1,
   className = '',
@@ -22,6 +22,8 @@ export default function PreviewZoomBar({
   const clamp = (val: number) => Math.round(Math.max(min, Math.min(max, val)) * 100) / 100;
   const pct = Math.round(zoom * 100);
   const progressPct = Math.max(0, Math.min(100, ((zoom - min) / Math.max(0.01, max - min)) * 100));
+  const downStep = zoom <= 0.5 ? Math.min(step, 0.1) : step;
+  const upStep = zoom < 0.5 ? Math.min(step, 0.1) : step;
 
   return (
     <div
@@ -31,10 +33,10 @@ export default function PreviewZoomBar({
     >
       <button
         type="button"
-        onClick={() => onZoomChange(clamp(zoom - step))}
+        onClick={() => onZoomChange(clamp(zoom - downStep))}
         disabled={zoom <= min + 0.001}
         className="p-0.5 hover:bg-bg-secondary disabled:opacity-40 rounded transition-colors text-text-primary cursor-pointer disabled:cursor-not-allowed"
-        title="Zoom Out"
+        title={`Zoom Out (min ${Math.round(min * 100)}%)`}
         aria-label="Zoom out"
       >
         <ZoomOut className="w-3 h-3" />
@@ -54,10 +56,10 @@ export default function PreviewZoomBar({
 
       <button
         type="button"
-        onClick={() => onZoomChange(clamp(zoom + step))}
+        onClick={() => onZoomChange(clamp(zoom + upStep))}
         disabled={zoom >= max - 0.001}
         className="p-0.5 hover:bg-bg-secondary disabled:opacity-40 rounded transition-colors text-text-primary cursor-pointer disabled:cursor-not-allowed"
-        title="Zoom In"
+        title={`Zoom In (max ${Math.round(max * 100)}%)`}
         aria-label="Zoom in"
       >
         <ZoomIn className="w-3 h-3" />

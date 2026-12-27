@@ -702,16 +702,23 @@ export default function PhotoMosaicMaker() {
                 <div className="inline-flex items-center gap-1 bg-bg-secondary border border-border rounded-lg px-2 py-1">
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => (z <= 1 ? 1 : z === 1.5 ? 1 : z === 2.5 ? 1.5 : 2.5))}
+                    onClick={() => setZoom((z) => Math.max(0.1, Number((z - (z <= 0.5 ? 0.1 : 0.25)).toFixed(2))))}
                     className="p-0.5 hover:text-accent"
                     aria-label="Zoom out"
                   >
                     <ZoomOut className="w-3.5 h-3.5" />
                   </button>
-                  <span className="font-mono font-bold w-10 text-center">{Math.round(zoom * 100)}%</span>
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => (z >= 4 ? 4 : z === 2.5 ? 4 : z === 1.5 ? 2.5 : 1.5))}
+                    onClick={() => setZoom(1)}
+                    title="Reset zoom to 100%"
+                    className="font-mono font-bold w-10 text-center hover:text-accent cursor-pointer"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(5, Number((z + (z < 0.5 ? 0.1 : 0.25)).toFixed(2))))}
                     className="p-0.5 hover:text-accent"
                     aria-label="Zoom in"
                   >
@@ -756,13 +763,15 @@ export default function PhotoMosaicMaker() {
                 style={{
                   width: zoom > 1 ? `${zoom * 100}%` : 'auto',
                   maxWidth: zoom > 1 ? 'none' : '100%',
+                  transform: zoom < 1 ? `scale(${zoom})` : undefined,
+                  transformOrigin: 'center center',
                 }}
                 className="relative inline-block rounded-lg overflow-hidden shadow-xl select-none cursor-crosshair"
               >
                 <canvas
                   ref={previewCanvasRef}
                   className="block max-w-full w-full h-auto"
-                  style={{ maxHeight: zoom === 1 ? 'calc(100dvh - 10rem)' : 'none', width: zoom === 1 ? 'auto' : '100%' }}
+                  style={{ maxHeight: zoom <= 1 ? 'calc(100dvh - 10rem)' : 'none', width: zoom <= 1 ? 'auto' : '100%' }}
                 />
 
                 {/* Original Image Overlay clipped by draggable split slider */}

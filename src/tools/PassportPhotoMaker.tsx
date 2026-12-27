@@ -5,9 +5,10 @@ import ReactCrop, { type Crop as CropType, centerCrop, makeAspectCrop, PixelCrop
 import 'react-image-crop/dist/ReactCrop.css';
 import PassportPhotoLanding, { LoveyoutoolsHeader, PassportSocialShareIcons, isSupportedPassportImageFile } from '../components/PassportPhotoLanding';
 import AiScannerOverlay from '../components/AiScannerOverlay';
+import TouchupStudioModal from '../components/TouchupStudioModal';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
-import { drawSteppedHighQuality, applyAcneHealAt, applySkinGlowAt } from '../lib/touchupCanvas';
+import { drawSteppedHighQuality, applyAcneHealAt, applySkinGlowAt, applyFrequencySkinSmoothAt } from '../lib/touchupCanvas';
 import {
   SUIT_CATALOG,
   DEFAULT_SUIT_TRANSFORM,
@@ -643,6 +644,7 @@ export default function PassportPhotoMaker() {
   const [isPreviewDpiOpen, setIsPreviewDpiOpen] = useState(false);
   const [isPreviewBorderOpen, setIsPreviewBorderOpen] = useState(false);
   const [isPreviewTouchupOpen, setIsPreviewTouchupOpen] = useState(false);
+  const [isFullTouchupOpen, setIsFullTouchupOpen] = useState(false);
   const [sheetDownloadFormat, setSheetDownloadFormat] = useState<'jpg' | 'png'>('jpg');
   const [isSheetDownloadMenuOpen, setIsSheetDownloadMenuOpen] = useState(false);
 
@@ -852,7 +854,11 @@ export default function PassportPhotoMaker() {
       if (isDrawing) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest('[data-touchup-preview]') || target.closest('[data-touchup-keep-open]')) return;
+      if (
+        target.closest('[data-touchup-preview]') ||
+        target.closest('[data-touchup-keep-open]') ||
+        target.closest('[data-touchup-studio]')
+      ) return;
       setIsManualMode(false);
       setTouchupCursor(null);
       if (touchupTarget === 'suit') {
@@ -1422,15 +1428,8 @@ export default function PassportPhotoMaker() {
   };
 
   const syncFastWorkToDisplay = (workCanvas: HTMLCanvasElement, displayCanvas: HTMLCanvasElement) => {
-    const dCtx = displayCanvas.getContext('2d');
-    if (!dCtx) return;
-    dCtx.save();
-    dCtx.globalCompositeOperation = 'source-over';
-    dCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
-    dCtx.imageSmoothingEnabled = true;
-    dCtx.imageSmoothingQuality = 'high';
-    dCtx.drawImage(workCanvas, 0, 0, displayCanvas.width, displayCanvas.height);
-    dCtx.restore();
+    if (workCanvas.width <= 0 || workCanvas.height <= 0 || displayCanvas.width <= 0 || displayCanvas.height <= 0) return;
+    drawSteppedHighQuality(workCanvas, displayCanvas, displayCanvas.width, displayCanvas.height);
   };
 
   const ensureSuitEraseMask = (width: number, height: number): HTMLCanvasElement => {
@@ -1590,7 +1589,10 @@ export default function PassportPhotoMaker() {
     }
 
     if (touchupTool === 'smooth' || touchupTool === 'dehalo' || touchupTool === 'retouch') {
-      const modified = applyPixelTouchupAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity, touchupTool);
+      const modified =
+        touchupTool === 'retouch'
+          ? applyFrequencySkinSmoothAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity)
+          : applyPixelTouchupAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity, touchupTool);
       if (modified) {
         didTouchupModifyRef.current = true;
         syncFastWorkToDisplay(workCanvas, displayCanvas);
@@ -1687,14 +1689,16 @@ export default function PassportPhotoMaker() {
             ? applyAcneHealAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
             : touchupTool === 'skin-glow'
               ? applySkinGlowAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
-              : applyPixelTouchupAt(
-                  workCanvas,
-                  currentPos.x,
-                  currentPos.y,
-                  brushSize / 2,
-                  brushOpacity,
-                  touchupTool
-                );
+              : touchupTool === 'retouch'
+                ? applyFrequencySkinSmoothAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
+                : applyPixelTouchupAt(
+                    workCanvas,
+                    currentPos.x,
+                    currentPos.y,
+                    brushSize / 2,
+                    brushOpacity,
+                    touchupTool
+                  );
         if (modified) {
           didTouchupModifyRef.current = true;
           syncFastWorkToDisplay(workCanvas, displayCanvas);
@@ -4675,6 +4679,22 @@ export default function PassportPhotoMaker() {
           Manual Touchup
         </span>
         <div className="flex items-center gap-1">
+          {(bgRemovedImageSrc || croppedImageSrc) && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsDrawing(false);
+                setTouchupCursor(null);
+                setIsFullTouchupOpen(true);
+              }}
+              className="px-1.5 py-1 rounded border border-[#F97316]/40 bg-orange-50 text-[#EA580C] hover:bg-[#F97316] hover:text-white transition-colors flex items-center gap-1 text-[10px] font-bold cursor-pointer"
+              title="Open Full-View Touchup Studio (Original full resolution)"
+              aria-label="Open Full-View Touchup Studio"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>Full View</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowTouchupChecker((v) => !v)}
@@ -6162,6 +6182,23 @@ export default function PassportPhotoMaker() {
                             <span>Touchup</span>
                           </button>
 
+                          {(bgRemovedImageSrc || croppedImageSrc) && (
+                            <button
+                              type="button"
+                              data-touchup-keep-open="true"
+                              onClick={() => {
+                                setIsDrawing(false);
+                                setTouchupCursor(null);
+                                setIsFullTouchupOpen(true);
+                              }}
+                              className="h-7 sm:h-auto px-1.5 py-1 rounded-md text-[11px] font-semibold border border-[#F97316]/35 bg-orange-50/70 hover:bg-[#F97316] text-[#EA580C] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                              title="Open Full-View Touchup Studio"
+                              aria-label="Open Full-View Touchup Studio"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             data-lighting-popover="true"
@@ -6793,6 +6830,24 @@ export default function PassportPhotoMaker() {
             <PassportSocialShareIcons />
           </div>
       </div>
+
+      {isFullTouchupOpen && (bgRemovedImageSrc || croppedImageSrc) && (
+        <TouchupStudioModal
+          isOpen={isFullTouchupOpen}
+          currentSrc={bgRemovedImageSrc || croppedImageSrc || ''}
+          originalSrc={croppedImageSrc || bgRemovedImageSrc || ''}
+          initialBgColor={bgColor === 'custom' ? customColor : bgColor}
+          initialTool={touchupTool}
+          onClose={() => setIsFullTouchupOpen(false)}
+          onApply={(dataUrl) => {
+            isDrawingUpdateRef.current = false;
+            setBgRemovedImageSrc(dataUrl);
+            addToHistory(dataUrl);
+            updateCanvasFromSrc(dataUrl);
+            setIsFullTouchupOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

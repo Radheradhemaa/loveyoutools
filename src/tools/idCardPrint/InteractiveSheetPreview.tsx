@@ -143,7 +143,7 @@ export function CardPreviewImg({
     grayscale ? ' grayscale(100%)' : ''
   }`;
   const fitMode = image.fitMode ?? 'cover';
-  const zoom = clamp(image.zoom ?? 1, 0.5, 3);
+  const zoom = clamp(image.zoom ?? 1, 0.1, 5);
   const panX = clamp(image.panX ?? 0, -100, 100);
   const panY = clamp(image.panY ?? 0, -100, 100);
   const stretchX = clamp(image.stretchX ?? 1, 0.6, 1.6);
@@ -845,7 +845,7 @@ export default function InteractiveSheetPreview({
                   e.preventDefault();
                   e.stopPropagation();
                   const delta = e.deltaY < 0 ? 0.08 : -0.08;
-                  const nextZoom = Math.max(0.5, Math.min(3, Number(((box.image.zoom ?? 1) + delta).toFixed(2))));
+                  const nextZoom = Math.max(0.1, Math.min(5, Number(((box.image.zoom ?? 1) + delta).toFixed(2))));
                   onUpdateCardImage(box.cardId, box.side, { zoom: nextZoom });
                   if (selectedKey !== box.key) onSelectBox(box.key);
                 }}

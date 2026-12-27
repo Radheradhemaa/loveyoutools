@@ -202,7 +202,7 @@ export default function ImageCropper() {
                   {currentImage?.file.name}
                 </span>
                 <div className="flex items-center gap-2">
-                  <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.5} max={3} step={0.25} />
+                  <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.1} max={5} step={0.25} />
                   <label className="px-2 py-1 rounded-md border border-border bg-bg-secondary hover:bg-border text-[11px] font-semibold text-text-primary inline-flex items-center gap-1 cursor-pointer">
                     <Upload className="w-3 h-3 text-accent" /> Change
                     <input
@@ -319,14 +319,14 @@ export default function ImageCropper() {
                     </h3>
                     <div className="flex items-center gap-2">
                       <button 
-                        onClick={() => setZoom(Math.max(0.2, zoom - 0.1))}
+                        onClick={() => setZoom(Math.max(0.1, Number((zoom - 0.1).toFixed(2))))}
                         className="p-1.5 rounded-lg bg-bg-secondary hover:bg-border text-text-muted transition-colors"
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <span className="text-[10px] font-black w-10 text-center text-text-primary">{Math.round(zoom * 100)}%</span>
                       <button 
-                        onClick={() => setZoom(Math.min(5, zoom + 0.1))}
+                        onClick={() => setZoom(Math.min(5, Number((zoom + 0.1).toFixed(2))))}
                         className="p-1.5 rounded-lg bg-bg-secondary hover:bg-border text-text-muted transition-colors"
                       >
                         <ChevronRight className="w-4 h-4" />
@@ -335,9 +335,9 @@ export default function ImageCropper() {
                   </div>
                   <input 
                     type="range" 
-                    min="0.2" 
+                    min="0.1" 
                     max="5" 
-                    step="0.1" 
+                    step="0.05" 
                     value={zoom} 
                     onChange={(e) => setZoom(Number(e.target.value))}
                     className="w-full accent-accent h-1.5"

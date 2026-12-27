@@ -1529,7 +1529,7 @@ export default function ImageWatermarkRemover() {
                 <div className="flex items-center bg-bg-secondary border border-border rounded-lg p-0.5">
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))}
+                    onClick={() => setZoom((z) => Math.max(0.1, Math.round((z - (z <= 0.5 ? 0.1 : 0.25)) * 100) / 100))}
                     className="p-1.5 rounded hover:bg-surface"
                     aria-label="Zoom out"
                   >
@@ -1538,7 +1538,7 @@ export default function ImageWatermarkRemover() {
                   <span className="px-2 text-xs font-semibold">{Math.round(zoom * 100)}%</span>
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.min(3.5, Math.round((z + 0.25) * 100) / 100))}
+                    onClick={() => setZoom((z) => Math.min(5, Math.round((z + (z < 0.5 ? 0.1 : 0.25)) * 100) / 100))}
                     className="p-1.5 rounded hover:bg-surface"
                     aria-label="Zoom in"
                   >

@@ -1,0 +1,14 @@
+node_modules
+models_cache
+loveyoutools-main
+bun.lock
+.aistudio
+dist
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+.git
+.github
+.vscode

@@ -1,0 +1,6 @@
+{
+  "name": "SonuPix Multi Tool Hub",
+  "description": "Free online multi-tool hub with 156+ fast, private browser tools for Image editing, Passport Photos, Background Removal, PDF editing, SEO, Text, Calculators, and Developers.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

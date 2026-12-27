@@ -561,7 +561,7 @@ export default function PhotoSignResizer() {
                     </div>
                   )}
                 </div>
-                <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.25} max={2.5} step={0.25} resetValue={0.5} />
+                <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.1} max={5} step={0.25} resetValue={0.5} />
               </div>
               <div className="flex-1 w-full min-h-0 overflow-auto p-1.5 sm:p-2">
                 <div className="flex items-start justify-center w-full">

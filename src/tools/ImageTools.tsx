@@ -206,44 +206,81 @@ const drawImageToCanvas = (
   return out;
 };
 
+const PAN_ZOOM_MIN = 0.1;
+const PAN_ZOOM_MAX = 5;
+
+const clampPanZoom = (v: number) =>
+  Math.round(Math.max(PAN_ZOOM_MIN, Math.min(PAN_ZOOM_MAX, v)) * 100) / 100;
+
 function PanZoomImage({ src, alt, className, style }: { src: string; alt: string; className?: string; style?: React.CSSProperties }) {
   const [scale, setScale] = useState(1);
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const targetScrollRef = useRef<{left: number, top: number} | null>(null);
+  const targetScrollRef = useRef<{ left: number; top: number } | null>(null);
+  const pinchRef = useRef<{ startDist: number; startScale: number } | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setViewportSize({
+        w: Math.max(0, el.clientWidth - 24),
+        h: Math.max(0, el.clientHeight - 24),
+      });
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const fitSize = (() => {
+    if (naturalSize.w <= 0 || naturalSize.h <= 0 || viewportSize.w <= 0 || viewportSize.h <= 0) {
+      return null;
+    }
+    const fitScale = Math.min(viewportSize.w / naturalSize.w, viewportSize.h / naturalSize.h);
+    return {
+      w: Math.max(1, naturalSize.w * fitScale),
+      h: Math.max(1, naturalSize.h * fitScale),
+    };
+  })();
+
+  const scaledW = fitSize ? Math.max(12, Math.round(fitSize.w * scale)) : 0;
+  const scaledH = fitSize ? Math.max(12, Math.round(fitSize.h * scale)) : 0;
+
   const changeScale = (updater: (s: number) => number) => {
-    setScale(oldScale => {
-        const newScale = updater(oldScale);
-        if (oldScale === newScale) return oldScale;
-        
-        const container = scrollRef.current;
-        if (container) {
-          const containerWidth = container.clientWidth;
-          const containerHeight = container.clientHeight;
-          
-          const centerX = container.scrollLeft + containerWidth / 2;
-          const centerY = container.scrollTop + containerHeight / 2;
-          const ratio = newScale / oldScale;
-          
-          targetScrollRef.current = {
-             left: (centerX * ratio) - (containerWidth / 2),
-             top: (centerY * ratio) - (containerHeight / 2)
-          };
-        }
-        return newScale;
+    setScale((oldScale) => {
+      const newScale = clampPanZoom(updater(oldScale));
+      if (Math.abs(oldScale - newScale) < 0.001) return oldScale;
+
+      const container = scrollRef.current;
+      if (container) {
+        const containerWidth = container.clientWidth;
+        const containerHeight = container.clientHeight;
+        const centerX = container.scrollLeft + containerWidth / 2;
+        const centerY = container.scrollTop + containerHeight / 2;
+        const ratio = newScale / Math.max(0.01, oldScale);
+
+        targetScrollRef.current = {
+          left: Math.max(0, centerX * ratio - containerWidth / 2),
+          top: Math.max(0, centerY * ratio - containerHeight / 2),
+        };
+      }
+      return newScale;
     });
   };
 
   useEffect(() => {
-     if (targetScrollRef.current && scrollRef.current) {
-         scrollRef.current.scrollLeft = targetScrollRef.current.left;
-         scrollRef.current.scrollTop = targetScrollRef.current.top;
-         targetScrollRef.current = null;
-     }
+    if (targetScrollRef.current && scrollRef.current) {
+      scrollRef.current.scrollLeft = targetScrollRef.current.left;
+      scrollRef.current.scrollTop = targetScrollRef.current.top;
+      targetScrollRef.current = null;
+    }
   }, [scale]);
 
   useEffect(() => {
@@ -251,17 +288,40 @@ function PanZoomImage({ src, alt, className, style }: { src: string; alt: string
     if (!container) return;
 
     const handleWheel = (e: WheelEvent) => {
-      // Zoom on wheel: natively if ctrl/meta is pressed, or if hovering over image and scrolling (we can use deltaY for zoom without ctrlKey, but let's just make it zoom instead of scroll if we prefer. But the user said "make sure pan and zoom features to be there and scroll syestem to view image properly")
-      // Instead of relying on container scroll natively, let's allow native scroll if not zooming.
       if (e.ctrlKey || e.metaKey || e.altKey) {
         e.preventDefault();
-        const zoomDelta = e.deltaY < 0 ? 0.25 : -0.25;
-        changeScale(s => Math.min(8, Math.max(0.25, s + zoomDelta)));
+        changeScale((s) => {
+          const step = s <= 0.5 ? 0.1 : 0.25;
+          return s + (e.deltaY < 0 ? step : -step);
+        });
       }
     };
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
   }, []);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = { startDist: Math.hypot(dx, dy), startScale: scale };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchRef.current && pinchRef.current.startDist > 0) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const next = pinchRef.current.startScale * (dist / pinchRef.current.startDist);
+      changeScale(() => next);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchRef.current = null;
+  };
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (!scrollRef.current || scale <= 1) return;
@@ -270,7 +330,7 @@ function PanZoomImage({ src, alt, className, style }: { src: string; alt: string
       x: e.clientX,
       y: e.clientY,
       scrollLeft: scrollRef.current.scrollLeft,
-      scrollTop: scrollRef.current.scrollTop
+      scrollTop: scrollRef.current.scrollTop,
     });
   };
 
@@ -285,48 +345,109 @@ function PanZoomImage({ src, alt, className, style }: { src: string; alt: string
 
   const handleMouseUp = () => setIsDragging(false);
 
+  const handleZoomOut = () => {
+    changeScale((s) => s - (s <= 0.5 ? 0.1 : 0.25));
+  };
+
+  const handleZoomIn = () => {
+    changeScale((s) => s + (s < 0.5 ? 0.1 : 0.25));
+  };
+
+  const handleReset = () => {
+    setScale(1);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+      scrollRef.current.scrollLeft = 0;
+    }
+  };
+
   return (
     <div className="relative w-full h-full overflow-hidden flex flex-col bg-transparent" ref={containerRef}>
       <div className="flex items-center justify-center gap-1.5 px-2.5 py-1 bg-surface border-b border-border shrink-0 z-20">
-        <button type="button" onClick={() => changeScale(s => Math.max(0.5, Number((s - 0.25).toFixed(2))))} disabled={scale <= 0.5} className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer" title="Zoom Out"><ZoomOut className="w-3 h-3"/></button>
-        <div className="flex items-center gap-1.5 px-1">
-          <span className="text-[11px] font-mono font-bold text-text-primary w-9 text-center tabular-nums">{Math.round(scale * 100)}%</span>
-          <div className="hidden sm:block w-14 h-1 rounded-full bg-bg-secondary overflow-hidden border border-border/60">
-            <div className="h-full bg-accent transition-all duration-150" style={{ width: `${Math.min(100, Math.max(0, ((scale - 0.5) / 2.5) * 100))}%` }} />
-          </div>
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          disabled={scale <= PAN_ZOOM_MIN + 0.001}
+          className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
+          title="Zoom Out (min 10%)"
+          aria-label="Zoom out"
+        >
+          <ZoomOut className="w-3 h-3" />
+        </button>
+        <div className="flex items-center gap-1.5 px-0.5">
+          <span className="text-[11px] font-mono font-bold text-text-primary w-10 text-center tabular-nums">
+            {Math.round(scale * 100)}%
+          </span>
+          <input
+            type="range"
+            min={PAN_ZOOM_MIN}
+            max={PAN_ZOOM_MAX}
+            step={0.05}
+            value={scale}
+            onChange={(e) => changeScale(() => Number(e.target.value))}
+            aria-label="Preview zoom level"
+            className="hidden sm:block w-20 h-1.5 accent-accent cursor-pointer"
+          />
         </div>
-        <button type="button" onClick={() => changeScale(s => Math.min(3, Number((s + 0.25).toFixed(2))))} disabled={scale >= 3} className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer" title="Zoom In"><ZoomIn className="w-3 h-3"/></button>
-        <button type="button" onClick={() => { changeScale(() => 1); if(scrollRef.current) {scrollRef.current.scrollTop = 0; scrollRef.current.scrollLeft = 0;} }} disabled={scale === 1} className="ml-0.5 px-2 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-[10px] font-semibold text-text-secondary disabled:opacity-40 transition-colors cursor-pointer" title="Reset Zoom">
-          Reset
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          disabled={scale >= PAN_ZOOM_MAX - 0.001}
+          className="w-6 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-text-primary disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
+          title="Zoom In (max 500%)"
+          aria-label="Zoom in"
+        >
+          <ZoomIn className="w-3 h-3" />
+        </button>
+        <button
+          type="button"
+          onClick={handleReset}
+          disabled={Math.abs(scale - 1) < 0.001}
+          className="ml-0.5 px-2 h-6 flex items-center justify-center rounded-md border border-border bg-bg-secondary hover:bg-bg-primary text-[10px] font-semibold text-text-secondary disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
+          title="Fit to screen (100%)"
+        >
+          Fit
         </button>
       </div>
-      <div 
+      <div
         ref={scrollRef}
-        className={`w-full flex-1 min-h-0 overflow-auto ${scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
+        className={`w-full flex-1 min-h-0 overflow-auto flex p-3 ${
+          scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
+        }`}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
       >
-        <div 
-           className="flex items-start justify-center p-3 min-w-max min-h-max" 
-           style={{ 
-             width: scale > 1 ? `${scale * 100}%` : '100%', 
-             height: scale > 1 ? `${scale * 100}%` : '100%'
-           }}
+        <div
+          className="m-auto shrink-0 flex items-center justify-center"
+          style={
+            fitSize
+              ? { width: `${scaledW}px`, height: `${scaledH}px` }
+              : { width: '100%', height: '100%' }
+          }
         >
-          <img 
-            src={src} 
-            alt={alt} 
-            className={className} 
-            style={{ 
-              ...style, 
-              maxWidth: scale > 1 ? 'none' : '100%',
-              maxHeight: scale > 1 ? 'none' : '100%',
-              width: scale > 1 ? 'auto' : '100%',
-              height: scale > 1 ? 'auto' : '100%',
+          <img
+            src={src}
+            alt={alt}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+              }
+            }}
+            className={className}
+            style={{
+              ...style,
+              width: fitSize ? '100%' : 'auto',
+              height: fitSize ? '100%' : 'auto',
+              maxWidth: fitSize ? 'none' : '100%',
+              maxHeight: fitSize ? 'none' : '100%',
               objectFit: 'contain',
-            }} 
+            }}
             draggable={false}
           />
         </div>

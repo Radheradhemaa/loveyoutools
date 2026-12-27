@@ -502,7 +502,7 @@ export async function renderIdCardPageToCanvas(
       const srcRatio = srcCanvas.width / srcCanvas.height;
       const dstRatio = w / h;
       const fitMode = box.image.fitMode ?? 'cover';
-      const zoom = clamp(box.image.zoom ?? 1, 0.5, 3);
+      const zoom = clamp(box.image.zoom ?? 1, 0.1, 5);
       const panX = clamp(box.image.panX ?? 0, -100, 100);
       const panY = clamp(box.image.panY ?? 0, -100, 100);
       const stretchX = clamp(box.image.stretchX ?? 1, 0.6, 1.6);

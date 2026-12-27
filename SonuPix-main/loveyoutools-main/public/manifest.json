@@ -1,0 +1,21 @@
+{
+  "name": "LoveYouTools – Free Online Tools Hub (Love You Tools)",
+  "short_name": "LoveYouTools",
+  "description": "LoveYouTools (Love You Tools) offers 150+ free online tools for PDF editing, AI background removal, passport photos, internet speed test, resume making, text humanizing, and calculators.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#FF4B4B",
+  "icons": [
+    {
+      "src": "/pwa-icons/icon-192x192.png?v=3",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-icons/icon-512x512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

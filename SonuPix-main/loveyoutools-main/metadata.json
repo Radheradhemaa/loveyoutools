@@ -1,0 +1,8 @@
+{
+  "name": "LoveYouTools",
+  "description": "A high-quality, fast, and secure online multi-tools hub offering client-side tools for images, PDFs, SEO, text, calculators, and developers with zero sign-up.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

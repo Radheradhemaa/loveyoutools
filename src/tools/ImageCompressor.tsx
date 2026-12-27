@@ -977,8 +977,8 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
         <div className="px-2.5 pt-2 shrink-0">
           <PreviewZoomBar
             zoom={zoomParams.zoom}
-            min={0.5}
-            max={3}
+            min={0.1}
+            max={5}
             step={0.25}
             onZoomChange={(nextZoom) => {
               if (nextZoom === 1) {

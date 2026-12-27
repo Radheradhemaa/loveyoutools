@@ -350,7 +350,7 @@ export default function PhotoFilters() {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.15 : -0.15;
-      setZoom((z) => Math.max(0.25, Math.min(4, Number((z + delta).toFixed(2)))));
+      setZoom((z) => Math.max(0.1, Math.min(5, Number((z + delta).toFixed(2)))));
     }
   };
 
@@ -434,7 +434,7 @@ export default function PhotoFilters() {
                   <div className="flex items-center gap-1 sm:gap-2">
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.15).toFixed(2))))}
+                      onClick={() => setZoom((z) => Math.max(0.1, Number((z - (z <= 0.5 ? 0.1 : 0.15)).toFixed(2))))}
                       className="p-1 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
                       title="Zoom Out"
                     >
@@ -442,8 +442,8 @@ export default function PhotoFilters() {
                     </button>
                     <input
                       type="range"
-                      min="0.25"
-                      max="3"
+                      min="0.1"
+                      max="5"
                       step="0.05"
                       value={zoom}
                       onChange={(e) => setZoom(parseFloat(e.target.value))}
@@ -451,7 +451,7 @@ export default function PhotoFilters() {
                     />
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.min(3, Number((z + 0.15).toFixed(2))))}
+                      onClick={() => setZoom((z) => Math.min(5, Number((z + (z < 0.5 ? 0.1 : 0.15)).toFixed(2))))}
                       className="p-1 hover:bg-gray-100 rounded-full text-gray-600 transition-colors"
                       title="Zoom In"
                     >

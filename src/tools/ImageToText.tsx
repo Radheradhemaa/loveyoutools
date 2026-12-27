@@ -1823,7 +1823,7 @@ export default function ImageToText() {
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
+                      onClick={() => setZoom((z) => Math.max(0.1, Number((z - (z <= 0.5 ? 0.1 : 0.15)).toFixed(2))))}
                       className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
                       title="Zoom Out"
                     >
@@ -1834,7 +1834,7 @@ export default function ImageToText() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+                      onClick={() => setZoom((z) => Math.min(5, Number((z + (z < 0.5 ? 0.1 : 0.15)).toFixed(2))))}
                       className="p-1 hover:bg-gray-100 rounded-full text-gray-600"
                       title="Zoom In"
                     >

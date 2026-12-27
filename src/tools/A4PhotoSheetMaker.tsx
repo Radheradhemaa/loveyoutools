@@ -840,7 +840,7 @@ export default function A4PhotoSheetMaker() {
 
             {/* Sheet Zoom Bar */}
             <div className="shrink-0">
-              <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} min={0.5} max={3} step={0.25} />
+              <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} min={0.1} max={5} step={0.25} />
             </div>
 
             {/* Interactive A4 Canvas Viewport */}
