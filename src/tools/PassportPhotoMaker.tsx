@@ -7,6 +7,7 @@ import PassportPhotoLanding, { LoveyoutoolsHeader, PassportSocialShareIcons, isS
 import AiScannerOverlay from '../components/AiScannerOverlay';
 import TouchupStudioModal from '../components/TouchupStudioModal';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
+import { consumeHandoffFiles } from '../lib/fileHandoff';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
 import { drawSteppedHighQuality, applyAcneHealAt, applySkinGlowAt, applyFrequencySkinSmoothAt } from '../lib/touchupCanvas';
 import {
@@ -4110,6 +4111,19 @@ export default function PassportPhotoMaker() {
     },
     [handleSelectedFile]
   );
+
+  useEffect(() => {
+    let active = true;
+    consumeHandoffFiles('passport-photo-maker')
+      .then((incoming) => {
+        if (!active || !incoming || incoming.length === 0) return;
+        handleLandingUploadFile(incoming[0]);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [handleLandingUploadFile]);
 
   const onReset = useCallback(() => {
     handleSelectedFile(null);

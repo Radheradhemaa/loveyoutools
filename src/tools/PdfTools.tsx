@@ -16,6 +16,7 @@ import {
 import AddImageToPdfTool from '../components/AddImageToPdfTool';
 import CompressPdfTool from '../components/CompressPdfTool';
 import EditableWordPreview from '../components/EditableWordPreview';
+import { consumeHandoffFiles } from '../lib/fileHandoff';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
@@ -182,6 +183,29 @@ export default function PdfTools({ toolId }: { toolId: string }) {
       }
     }
   };
+
+  useEffect(() => {
+    if (!toolId) return;
+    let active = true;
+    consumeHandoffFiles(toolId)
+      .then((incoming) => {
+        if (!active || !incoming || incoming.length === 0) return;
+        const multiTool = ['merge-pdf', 'jpg-to-pdf', 'png-to-pdf'].includes(toolId);
+        if (multiTool && incoming.length > 1) {
+          setError(null);
+          setOutput(null);
+          setOutputFiles([]);
+          setWarning(null);
+          setFiles(incoming);
+        } else {
+          commitSelectedFiles(incoming, false, false, '', false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [toolId]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputEl = e.target;

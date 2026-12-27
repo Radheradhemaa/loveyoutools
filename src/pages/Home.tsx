@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categories, tools } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
-import { Zap, CheckCircle2, ArrowUpRight, Search, X, History, Trash2 } from 'lucide-react';
+import { Zap, CheckCircle2, ArrowUpRight, Search, X, History, Trash2, Sparkles } from 'lucide-react';
 import SEO from '../components/SEO';
 import AdSlot from '../components/AdSlot';
 import {
@@ -227,6 +227,15 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 </span>
               )}
             </button>
+            <Link
+              to="/smart-file-assistant"
+              onMouseEnter={() => prefetchToolChunk('smart-file-assistant')}
+              title="Smart File Assistant"
+              aria-label="Open Smart File Assistant"
+              className="min-h-[44px] w-[44px] rounded-xl border border-accent/40 bg-accent/10 text-accent inline-flex items-center justify-center shrink-0 shadow-xs transition-colors hover:bg-accent hover:text-white"
+            >
+              <Sparkles className="w-4 h-4" />
+            </Link>
           </div>
 
           {showMobileRecent && (

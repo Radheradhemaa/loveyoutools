@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
-import { Search, Moon, Sun, Menu, X, Heart, Wrench, History, Trash2, ArrowUpRight } from 'lucide-react';
+import { Search, Moon, Sun, Menu, X, Heart, Wrench, History, Trash2, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { categories, tools } from '../data/tools';
 import { useFocusMode } from '../contexts/FocusModeContext';
@@ -200,6 +200,22 @@ export default function Layout() {
                 )}
               </div>
 
+              {/* Smart File Assistant Icon beside Recently Used */}
+              <Link
+                to="/smart-file-assistant"
+                onMouseEnter={() => prefetchToolChunk('smart-file-assistant')}
+                onClick={() => setIsRecentOpen(false)}
+                title="Smart File Assistant"
+                aria-label="Open Smart File Assistant"
+                className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full border transition-all shadow-sm ${
+                  location.pathname === '/smart-file-assistant'
+                    ? 'border-accent bg-accent text-white'
+                    : 'border-accent/35 bg-accent/10 text-accent hover:bg-accent hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+              </Link>
+
               {/* Recently Used Tools Button beside Search */}
               <div className="relative shrink-0" ref={desktopRecentRef}>
                 <button
@@ -323,6 +339,24 @@ export default function Layout() {
                     <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
+                <Link
+                  to="/smart-file-assistant"
+                  onMouseEnter={() => prefetchToolChunk('smart-file-assistant')}
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setIsMobileSearchOpen(false);
+                    setIsMobileRecentOpen(false);
+                  }}
+                  title="Smart File Assistant"
+                  aria-label="Open Smart File Assistant"
+                  className={`md:hidden inline-flex items-center justify-center p-1.5 rounded-full transition-colors ${
+                    location.pathname === '/smart-file-assistant'
+                      ? 'bg-accent text-white'
+                      : 'bg-accent/10 text-accent hover:bg-accent hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4" />
+                </Link>
                 <button
                   onClick={toggleTheme}
                   className="p-1.5 sm:p-2 rounded-full hover:bg-bg-secondary text-text-secondary transition-colors"

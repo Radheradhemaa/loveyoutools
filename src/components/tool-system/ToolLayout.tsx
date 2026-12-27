@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Toolbar from './Toolbar';
 import UploadBox from './UploadBox';
 import PreviewPanel from './PreviewPanel';
 import { useToolWindowMode } from '../../contexts/FocusModeContext';
+import { consumeHandoffFiles } from '../../lib/fileHandoff';
 
 export type ToolState = 'BEFORE' | 'DURING' | 'AFTER';
 
@@ -36,6 +37,7 @@ function RenderPropWrapper({ render, ...props }: any) {
 }
 
 export default function ToolLayout({
+  toolId,
   acceptedFileTypes,
   multiple = false,
   children,
@@ -49,6 +51,21 @@ export default function ToolLayout({
   const [state, setState] = useState<ToolState>('BEFORE');
   const [file, setFile] = useState<File | File[] | null>(null);
   useToolWindowMode(state === 'DURING');
+
+  useEffect(() => {
+    if (!toolId) return;
+    let active = true;
+    consumeHandoffFiles(toolId)
+      .then((incoming) => {
+        if (!active || !incoming || incoming.length === 0) return;
+        setFile(multiple ? incoming : incoming[0]);
+        setState('DURING');
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [toolId, multiple]);
 
   const handleUpload = (uploadedFile: File | File[]) => {
     setFile(uploadedFile);

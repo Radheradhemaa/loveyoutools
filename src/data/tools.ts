@@ -11,6 +11,9 @@ export const categories = [
 ];
 
 export const tools = [
+  // UNIVERSAL ASSISTANT
+  { id: 'smart-file-assistant', c: 'image', n: 'Smart File Assistant', d: 'Upload any file and instantly discover compatible ways to convert, compress, resize, edit and manage it locally.', i: '✨', b: '#fff0eb', popular: true },
+
   // IMAGE TOOLS (bg: #fff0eb)
   { id: 'background-remover', c: 'image', n: 'AI Background Remover', d: 'Remove image backgrounds instantly with professional precision using MediaPipe AI.', i: '🪄', b: '#fff0eb', popular: true },
   { id: 'ai-photo-enhancer', c: 'image', n: 'AI Photo Enhancer 4X', d: 'Enhance blurry photos, restore faces with RestoreFormer++/GFPGAN, upscale 4× with Real-ESRGAN, and export exact 2440×2578 px locally.', i: '✨', b: '#fff0eb', popular: true },

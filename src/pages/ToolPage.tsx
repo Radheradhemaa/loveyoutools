@@ -9,6 +9,8 @@ import { useFocusMode } from '../contexts/FocusModeContext';
 
 import ToolSeoContent from '../components/ToolSeoContent';
 import { getToolSeoProfile } from '../utils/seoCopy.js';
+import { peekHandoffFiles } from '../lib/fileHandoff';
+import { PRELOAD_ENABLED_TOOL_IDS } from '../data/smartToolRegistry';
 
 const PdfEditorSeo = lazyWithRetry(() => import('../components/seo/PdfEditorSeo'));
 
@@ -126,6 +128,7 @@ const IdCardMaker = lazyWithRetry(() => import('../tools/IdCardMaker'));
 const SchoolAdmitCardMaker = lazyWithRetry(() => import('../tools/SchoolAdmitCardMaker'));
 const MarriageBiodataMaker = lazyWithRetry(() => import('../tools/MarriageBiodataMaker'));
 const AffidavitDraftMaker = lazyWithRetry(() => import('../tools/AffidavitDraftMaker'));
+const SmartFileAssistant = lazyWithRetry(() => import('../tools/SmartFileAssistant'));
 
 const ToolLoader = () => (
   <div className="space-y-4 py-4 animate-pulse" aria-busy="true" aria-label="Preparing tool workspace">
@@ -142,12 +145,32 @@ export default function ToolPage() {
   const tool = tools.find(t => t.id.toLowerCase() === resolvedId);
   const [copied, setCopied] = useState(false);
   const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
+  const [fallbackHandoffFiles, setFallbackHandoffFiles] = useState<File[] | null>(null);
   const toolRef = useRef<HTMLDivElement>(null);
   const { isFocusMode } = useFocusMode();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [id, tool]);
+
+  useEffect(() => {
+    if (!tool?.id || PRELOAD_ENABLED_TOOL_IDS.has(tool.id.toLowerCase())) {
+      setFallbackHandoffFiles(null);
+      return;
+    }
+    let active = true;
+    peekHandoffFiles(tool.id)
+      .then((files) => {
+        if (!active) return;
+        setFallbackHandoffFiles(files && files.length > 0 ? files : null);
+      })
+      .catch(() => {
+        if (active) setFallbackHandoffFiles(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tool?.id]);
 
   useEffect(() => {
     if (!tool?.id) {
@@ -283,6 +306,7 @@ export default function ToolPage() {
     if (tool.id === 'school-admit-card-maker') return <SchoolAdmitCardMaker />;
     if (tool.id === 'marriage-biodata-maker') return <MarriageBiodataMaker />;
     if (tool.id === 'affidavit-draft-maker') return <AffidavitDraftMaker />;
+    if (tool.id === 'smart-file-assistant') return <SmartFileAssistant />;
 
     // Category handlers
     if (tool.c === 'text') return <TextTools toolId={tool.id} />;
@@ -410,6 +434,77 @@ export default function ToolPage() {
   const pageKeywords = seoProfile.keywords;
   const pageFaqSchema = faqSchema;
 
+  if (tool.id === 'smart-file-assistant') {
+    const sfaUrl = 'https://loveyoutools.in/smart-file-assistant';
+    const sfaTitle = 'Smart File Assistant – Convert, Edit & Manage Files Online | LoveYouTools';
+    const sfaDesc =
+      'Upload any file and instantly discover compatible ways to convert, compress, resize, edit and manage it with LoveYouTools Smart File Assistant.';
+    const sfaSoftwareSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'LoveYouTools Smart File Assistant',
+      url: sfaUrl,
+      description: sfaDesc,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'All',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    };
+    const sfaBreadcrumbSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://loveyoutools.in' },
+        { '@type': 'ListItem', position: 2, name: 'Smart File Assistant', item: sfaUrl },
+      ],
+    };
+    const sfaFaqSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'Are my files uploaded to any external server?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'No. File signature detection, previews, processing, and tool handoffs run locally inside your browser.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Which file formats does Smart File Assistant support?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'It inspects JPG, PNG, WEBP, GIF, BMP, SVG, HEIC/HEIF (where browser decoding is available), PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, RTF, JSON, XML, ZIP, MP3, WAV, OGG, MP4, MOV, and WEBM.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How does opening a file in another LoveYouTools tool work?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Smart File Assistant stores a short-lived local copy in browser IndexedDB and passes a temporary token so supported tools load your file automatically without putting file data in the URL.',
+          },
+        },
+      ],
+    };
+
+    return (
+      <div className="w-full min-h-screen bg-bg" ref={toolRef}>
+        <SEO
+          title={sfaTitle}
+          description={sfaDesc}
+          keywords="smart file assistant, file converter, detect file type, compress image, merge pdf, extract zip, online file tools"
+          url={sfaUrl}
+          type="SoftwareApplication"
+          schema={[sfaSoftwareSchema, sfaBreadcrumbSchema, sfaFaqSchema]}
+        />
+        <Suspense fallback={<ToolLoader />}>
+          <SmartFileAssistant />
+        </Suspense>
+      </div>
+    );
+  }
+
   if (tool.id === 'passport-photo-maker') {
     return (
       <div className="w-full min-h-screen bg-[#F8FAFC]" ref={toolRef}>
@@ -528,6 +623,43 @@ export default function ToolPage() {
                 </div>
                 
                 <p className="text-text-secondary text-xs sm:text-sm leading-snug line-clamp-2">{tool.d}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Fallback handoff banner for tools that don't auto-consume IndexedDB files */}
+          {!isFocusMode && fallbackHandoffFiles && fallbackHandoffFiles.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent/5 px-3.5 py-2.5 text-xs sm:text-sm">
+              <span className="text-text-primary">
+                File from Smart File Assistant ready: <strong>{fallbackHandoffFiles[0].name}</strong>
+                {fallbackHandoffFiles.length > 1 ? ` (+${fallbackHandoffFiles.length - 1} more)` : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    for (const f of fallbackHandoffFiles) {
+                      const u = URL.createObjectURL(f);
+                      const a = document.createElement('a');
+                      a.href = u;
+                      a.download = f.name;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      setTimeout(() => URL.revokeObjectURL(u), 1500);
+                    }
+                  }}
+                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  Download to upload
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFallbackHandoffFiles(null)}
+                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-muted hover:text-text-primary"
+                >
+                  Dismiss
+                </button>
               </div>
             </div>
           )}
