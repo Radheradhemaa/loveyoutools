@@ -4,6 +4,7 @@ import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-im
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
 import AiScannerOverlay from '../components/AiScannerOverlay';
+import TouchupStudioModal from '../components/TouchupStudioModal';
 import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPoint, BgRemovalOptions } from '../lib/bgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
@@ -50,6 +51,7 @@ export default function BackgroundRemover() {
 
   // Manual Touchup & Magic Eraser State
   const [isManualMode, setIsManualMode] = useState(false);
+  const [isFullTouchupOpen, setIsFullTouchupOpen] = useState(false);
   const isManualModeRef = useRef(false);
   const historyLenRef = useRef(0);
   useEffect(() => {
@@ -1984,42 +1986,60 @@ export default function BackgroundRemover() {
             {/* --- MAIN PREVIEW --- */}
             <main className={`tool-main-preview ${isCropping ? 'is-cropping-mobile' : ''}`}>
               <div className="preview-content-wrapper flex flex-col gap-1.5 sm:gap-4 w-full">
-                {/* Separate Zoom Controls */}
-                <div className="flex items-center justify-center gap-1 sm:gap-2 bg-surface/85 backdrop-blur-md p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-border shadow-sm w-fit mx-auto">
-                  <button 
-                    onClick={handleZoomOut}
-                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
-                    title="Zoom Out"
-                  >
-                    <ZoomOut className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                  <div className="flex flex-col items-center min-w-[46px] sm:min-w-[60px]">
-                    <span className="text-[11px] sm:text-xs font-bold text-text-primary">
-                      {Math.round(zoom * 100)}%
-                    </span>
-                    <div className="w-full h-1 bg-border rounded-full mt-0.5 sm:mt-1 overflow-hidden">
-                      <div 
-                        className="h-full bg-accent transition-all" 
-                        style={{ width: `${Math.min(100, (zoom / 4) * 100)}%` }}
-                      />
+                {/* Separate Zoom Controls + Full-View Touchup Button */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full">
+                  <div className="flex items-center justify-center gap-1 sm:gap-2 bg-surface/85 backdrop-blur-md p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-border shadow-sm w-fit">
+                    <button 
+                      onClick={handleZoomOut}
+                      className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
+                      title="Zoom Out"
+                    >
+                      <ZoomOut className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </button>
+                    <div className="flex flex-col items-center min-w-[46px] sm:min-w-[60px]">
+                      <span className="text-[11px] sm:text-xs font-bold text-text-primary">
+                        {Math.round(zoom * 100)}%
+                      </span>
+                      <div className="w-full h-1 bg-border rounded-full mt-0.5 sm:mt-1 overflow-hidden">
+                        <div 
+                          className="h-full bg-accent transition-all" 
+                          style={{ width: `${Math.min(100, (zoom / 4) * 100)}%` }}
+                        />
+                      </div>
                     </div>
+                    <button 
+                      onClick={handleZoomIn}
+                      className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
+                      title="Zoom In"
+                    >
+                      <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </button>
+                    <div className="w-px h-4 bg-border mx-0.5 sm:mx-1" />
+                    <button 
+                      onClick={handleZoomReset}
+                      className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-bold"
+                      title="Reset Zoom"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      Reset
+                    </button>
                   </div>
-                  <button 
-                    onClick={handleZoomIn}
-                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary"
-                    title="Zoom In"
-                  >
-                    <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                  <div className="w-px h-4 bg-border mx-0.5 sm:mx-1" />
-                  <button 
-                    onClick={handleZoomReset}
-                    className="p-1.5 sm:p-2 hover:bg-bg-secondary rounded-lg sm:rounded-xl transition-colors text-text-primary flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-bold"
-                    title="Reset Zoom"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    Reset
-                  </button>
+
+                  {(resultImage || imageSrc) && !isCropping && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualMode(false);
+                        setIsFullTouchupOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm shadow-sm shadow-orange-500/25 transition-all cursor-pointer active:scale-95 shrink-0"
+                      title="Open Full-View Precision Touchup Studio (Zoom 800%, 2px micro brush)"
+                      aria-label="Open Full-View Touchup Studio"
+                    >
+                      <Eraser className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <span>Touchup</span>
+                    </button>
+                  )}
                 </div>
 
                 <div 
@@ -2216,7 +2236,14 @@ export default function BackgroundRemover() {
                       <Check className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
                       <span className="font-bold text-xs sm:text-sm truncate">Background Removed!</span>
                     </div>
-                    <button onClick={() => setIsManualMode(true)} className="text-xs sm:text-sm font-bold text-accent hover:underline flex items-center gap-1 bg-accent/10 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg transition-colors shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualMode(false);
+                        setIsFullTouchupOpen(true);
+                      }}
+                      className="text-xs sm:text-sm font-bold text-accent hover:underline flex items-center gap-1 bg-accent/10 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg transition-colors shrink-0 cursor-pointer"
+                    >
                       <Eraser className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Touchup
                     </button>
                   </div>
@@ -2224,6 +2251,24 @@ export default function BackgroundRemover() {
               </div>
             </main>
           </div>
+          )}
+          {isFullTouchupOpen && (resultImage || imageSrc) && (
+            <TouchupStudioModal
+              mode="touchup-only"
+              isOpen={isFullTouchupOpen}
+              currentSrc={resultImage || imageSrc || ''}
+              originalSrc={originalUploadedSrc || imageSrc || resultImage || ''}
+              initialBgColor={bgColor === 'custom' ? customColor : bgColor}
+              initialTool={brushMode === 'magic' ? 'magic-erase' : brushMode}
+              onClose={() => setIsFullTouchupOpen(false)}
+              onApply={(dataUrl) => {
+                isDrawingUpdateRef.current = false;
+                setResultImage(dataUrl);
+                addToHistory(dataUrl);
+                setIsManualMode(false);
+                setIsFullTouchupOpen(false);
+              }}
+            />
           )}
         </>
       )}

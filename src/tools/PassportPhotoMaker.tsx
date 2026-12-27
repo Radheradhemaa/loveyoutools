@@ -645,6 +645,7 @@ export default function PassportPhotoMaker() {
   const [isPreviewBorderOpen, setIsPreviewBorderOpen] = useState(false);
   const [isPreviewTouchupOpen, setIsPreviewTouchupOpen] = useState(false);
   const [isFullTouchupOpen, setIsFullTouchupOpen] = useState(false);
+  const [fullTouchupInitialStep, setFullTouchupInitialStep] = useState<'touchup' | 'suit' | 'background' | 'print'>('touchup');
   const [sheetDownloadFormat, setSheetDownloadFormat] = useState<'jpg' | 'png'>('jpg');
   const [isSheetDownloadMenuOpen, setIsSheetDownloadMenuOpen] = useState(false);
 
@@ -4685,6 +4686,7 @@ export default function PassportPhotoMaker() {
               onClick={() => {
                 setIsDrawing(false);
                 setTouchupCursor(null);
+                setFullTouchupInitialStep('touchup');
                 setIsFullTouchupOpen(true);
               }}
               className="px-1.5 py-1 rounded border border-[#F97316]/40 bg-orange-50 text-[#EA580C] hover:bg-[#F97316] hover:text-white transition-colors flex items-center gap-1 text-[10px] font-bold cursor-pointer"
@@ -5291,22 +5293,40 @@ export default function PassportPhotoMaker() {
                     {/* STEP 4: FORMAL SUIT / OUTFIT */}
                     {step === 'edit' && activeEditTool === 'clothes' && (
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <h3 className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                           <Shirt className="w-3 h-3" /> Suit Gallery
                         </h3>
-                        {selectedSuitId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedSuitId(null);
-                              setProcessedSuit(null);
-                            }}
-                            className="text-[11px] text-red-600 font-semibold hover:underline cursor-pointer"
-                          >
-                            Remove Suit
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {(bgRemovedImageSrc || croppedImageSrc) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsDrawing(false);
+                                setTouchupCursor(null);
+                                setFullTouchupInitialStep('suit');
+                                setIsFullTouchupOpen(true);
+                              }}
+                              className="px-1.5 py-0.5 rounded border border-[#F97316]/40 bg-orange-50 text-[#EA580C] hover:bg-[#F97316] hover:text-white transition-colors flex items-center gap-1 text-[10px] font-bold cursor-pointer"
+                              title="Adjust suit in full-view studio with 1mm hairline handler box"
+                            >
+                              <Maximize2 className="w-2.5 h-2.5" />
+                              <span>Full View</span>
+                            </button>
+                          )}
+                          {selectedSuitId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedSuitId(null);
+                                setProcessedSuit(null);
+                              }}
+                              className="text-[11px] text-red-600 font-semibold hover:underline cursor-pointer"
+                            >
+                              Remove Suit
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {/* Category Tabs */}
@@ -6189,6 +6209,7 @@ export default function PassportPhotoMaker() {
                               onClick={() => {
                                 setIsDrawing(false);
                                 setTouchupCursor(null);
+                                setFullTouchupInitialStep('touchup');
                                 setIsFullTouchupOpen(true);
                               }}
                               className="h-7 sm:h-auto px-1.5 py-1 rounded-md text-[11px] font-semibold border border-[#F97316]/35 bg-orange-50/70 hover:bg-[#F97316] text-[#EA580C] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
@@ -6833,12 +6854,21 @@ export default function PassportPhotoMaker() {
 
       {isFullTouchupOpen && (bgRemovedImageSrc || croppedImageSrc) && (
         <TouchupStudioModal
+          mode="passport"
           isOpen={isFullTouchupOpen}
           currentSrc={bgRemovedImageSrc || croppedImageSrc || ''}
           originalSrc={croppedImageSrc || bgRemovedImageSrc || ''}
           initialBgColor={bgColor === 'custom' ? customColor : bgColor}
           initialTool={touchupTool}
+          initialStep={fullTouchupInitialStep}
+          hasCutoutSubject={Boolean(bgRemovedImageSrc)}
           onClose={() => setIsFullTouchupOpen(false)}
+          onCommitTouchup={(dataUrl) => {
+            isDrawingUpdateRef.current = false;
+            setBgRemovedImageSrc(dataUrl);
+            addToHistory(dataUrl);
+            updateCanvasFromSrc(dataUrl);
+          }}
           onApply={(dataUrl) => {
             isDrawingUpdateRef.current = false;
             setBgRemovedImageSrc(dataUrl);
@@ -6846,6 +6876,123 @@ export default function PassportPhotoMaker() {
             updateCanvasFromSrc(dataUrl);
             setIsFullTouchupOpen(false);
           }}
+          presets={PRESETS.filter((p) => p.id !== 'free')}
+          selectedPreset={selectedPreset.id === 'free' ? PRESETS[1] : selectedPreset}
+          onSelectPreset={(preset) => {
+            const matched = PRESETS.find((p) => p.id === preset.id);
+            if (matched) setSelectedPreset(matched);
+          }}
+          colors={COLORS}
+          bgColor={bgColor}
+          customColor={customColor}
+          customBgImage={customBgImage}
+          onSelectBgColor={(val) => setBgColor(val)}
+          onChangeCustomColor={(val) => {
+            setCustomColor(val);
+            setBgColor('custom');
+          }}
+          onUploadCustomBg={(dataUrl, img) => {
+            customBgImgRef.current = img;
+            setCustomBgImage(dataUrl);
+            setBgColor('custom-image');
+          }}
+          onClearCustomBg={() => {
+            customBgImgRef.current = null;
+            setCustomBgImage(null);
+            if (bgColor === 'custom-image') setBgColor('#ffffff');
+          }}
+          onRerunBgRemoval={() => {
+            if (croppedImageSrc) {
+              removeBackgroundFromSrc(croppedImageSrc);
+            }
+          }}
+          isRemovingBg={isProcessing}
+          brightness={brightness}
+          contrast={contrast}
+          saturation={saturation}
+          onChangeBrightness={(v) => setBrightness(v)}
+          onChangeContrast={(v) => setContrast(v)}
+          onChangeSaturation={(v) => setSaturation(v)}
+          onResetAdjustments={() => {
+            setBrightness(100);
+            setContrast(100);
+            setSaturation(100);
+            setAppliedAdjustments((prev) => ({
+              ...prev,
+              brightness: 100,
+              contrast: 100,
+              saturation: 100,
+            }));
+          }}
+          hasBorder={hasBorder}
+          borderThickness={borderThickness}
+          onToggleBorder={(v) => setHasBorder(v)}
+          onChangeBorderThickness={(v) => setBorderThickness(v)}
+          dpi={dpi}
+          onChangeDpi={(v) => setDpi(v)}
+          suitCategory={suitCategory}
+          onChangeSuitCategory={(c) => setSuitCategory(c)}
+          selectedSuitId={selectedSuitId}
+          onSelectSuit={(id) => {
+            if (id === selectedSuitId) {
+              if (id) setShowSuitHandles(true);
+              return;
+            }
+            setSelectedSuitId(id);
+            hasAutoFittedSuitRef.current = false;
+            clearSuitEraseMask();
+            if (id) {
+              setShowSuitHandles(true);
+            } else {
+              setProcessedSuit(null);
+            }
+          }}
+          customSuitSrc={customSuitSrc}
+          onUploadCustomSuit={(dataUrl) => {
+            setCustomSuitSrc(dataUrl);
+            setSelectedSuitId('custom');
+            hasAutoFittedSuitRef.current = false;
+            clearSuitEraseMask();
+            setShowSuitHandles(true);
+          }}
+          processedSuit={processedSuit}
+          isLoadingSuit={isLoadingSuit}
+          suitThumbs={suitThumbs}
+          suitTransform={suitTransform}
+          onUpdateSuitTransform={(updater) => setSuitTransform(updater)}
+          onAutoFitSuit={() => {
+            handleAutoFitSuit();
+          }}
+          onResetSuit={() => {
+            handleResetSuitAdjustments();
+          }}
+          onNudgeSuit={(dx, dy) => {
+            nudgeSuit(dx, dy);
+          }}
+          suitEraseMaskRef={suitEraseMaskRef}
+          paperSizes={PAPER_SIZES}
+          paperSize={paperSize}
+          onSelectPaperSize={(p) => {
+            const matched = PAPER_SIZES.find((item) => item.id === p.id);
+            if (matched) setPaperSize(matched);
+          }}
+          customPaper={customPaper}
+          onChangeCustomPaper={(p) => setCustomPaper(p)}
+          customGrid={customGrid}
+          onChangeCustomGrid={(g) => setCustomGrid(g)}
+          computePrintLayout={(activePaper) => {
+            const target = activePaper
+              ? PAPER_SIZES.find((item) => item.id === activePaper.id) || paperSize
+              : paperSize;
+            return computePrintLayout(target);
+          }}
+          onDownloadSingle={handleDownloadSinglePhoto}
+          onDownloadSheet={handleDownloadSheet}
+          onDownloadPdf={handleDownloadPdf}
+          onPrintSheet={handlePrintSheet}
+          printError={printError}
+          printNotice={printNotice}
+          isProcessingExport={isProcessingFilters}
         />
       )}
     </div>

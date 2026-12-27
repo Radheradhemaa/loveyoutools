@@ -23,6 +23,25 @@ import {
   Copy,
   Zap,
   SlidersHorizontal,
+  Scissors,
+  Shirt,
+  Palette,
+  Printer,
+  Download,
+  FileText,
+  Upload,
+  FlipHorizontal2,
+  ArrowRight,
+  ArrowLeft,
+  ChevronUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Loader2,
+  Square,
+  ImageDown,
+  RefreshCw,
 } from 'lucide-react';
 import {
   applyAcneHealAt,
@@ -35,6 +54,18 @@ import {
   applyEdgeDehaloAt,
   applyMagicEraseFloodAt,
 } from '../lib/touchupCanvas';
+import {
+  SUIT_CATALOG,
+  compositeSubjectWithSuit,
+  renderSuitLayerToCanvas,
+  getSuitFrameBox,
+  type SuitCategory,
+  type SuitTransform,
+  type ProcessedSuit,
+} from '../lib/suitOverlay';
+import AiScannerOverlay from './AiScannerOverlay';
+
+export type StudioStep = 'touchup' | 'suit' | 'background' | 'print';
 
 export type StudioToolId =
   | 'acne-remove'
@@ -51,14 +82,128 @@ export type StudioToolId =
   | 'edge-smooth'
   | 'pan';
 
-interface TouchupStudioModalProps {
+export interface StudioPresetOption {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+}
+
+export interface StudioPaperOption {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+}
+
+export interface StudioColorOption {
+  name: string;
+  value: string;
+}
+
+export interface StudioPrintLayoutInfo {
+  isSingle: boolean;
+  sheetWidthMm: number;
+  sheetHeightMm: number;
+  photoWidthMm: number;
+  photoHeightMm: number;
+  gapMm: number;
+  cols: number;
+  rows: number;
+  maxPhotos: number;
+  photoCount: number;
+  slots: Array<{ xMm: number; yMm: number }>;
+  isValid: boolean;
+}
+
+type SuitDragHandleMode =
+  | 'move'
+  | 'scale-nw'
+  | 'scale-ne'
+  | 'scale-sw'
+  | 'scale-se'
+  | 'width-w'
+  | 'width-e'
+  | 'height-s'
+  | 'rotate';
+
+export interface TouchupStudioModalProps {
+  mode?: 'passport' | 'touchup-only';
   isOpen: boolean;
   currentSrc: string;
   originalSrc: string;
   initialBgColor?: string;
   initialTool?: string;
-  onApply: (dataUrl: string) => void;
+  initialStep?: StudioStep;
+  hasCutoutSubject?: boolean;
+  onCommitTouchup?: (dataUrl: string) => void;
+  onApply?: (dataUrl: string) => void;
   onClose: () => void;
+
+  // Passport 4-step studio props (only required when mode === 'passport')
+  presets?: StudioPresetOption[];
+  selectedPreset?: StudioPresetOption;
+  onSelectPreset?: (preset: StudioPresetOption) => void;
+
+  colors?: StudioColorOption[];
+  bgColor?: string;
+  customColor?: string;
+  customBgImage?: string | null;
+  onSelectBgColor?: (value: string) => void;
+  onChangeCustomColor?: (value: string) => void;
+  onUploadCustomBg?: (dataUrl: string, img: HTMLImageElement) => void;
+  onClearCustomBg?: () => void;
+  onRerunBgRemoval?: () => void;
+  isRemovingBg?: boolean;
+
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  onChangeBrightness?: (v: number) => void;
+  onChangeContrast?: (v: number) => void;
+  onChangeSaturation?: (v: number) => void;
+  onResetAdjustments?: () => void;
+
+  hasBorder?: boolean;
+  borderThickness?: number;
+  onToggleBorder?: (v: boolean) => void;
+  onChangeBorderThickness?: (v: number) => void;
+
+  dpi?: number;
+  onChangeDpi?: (v: number) => void;
+
+  suitCategory?: SuitCategory;
+  onChangeSuitCategory?: (c: SuitCategory) => void;
+  selectedSuitId?: string | null;
+  onSelectSuit?: (id: string | null) => void;
+  customSuitSrc?: string | null;
+  onUploadCustomSuit?: (dataUrl: string) => void;
+  processedSuit?: ProcessedSuit | null;
+  isLoadingSuit?: boolean;
+  suitThumbs?: Record<string, string>;
+  suitTransform?: SuitTransform;
+  onUpdateSuitTransform?: (updater: (prev: SuitTransform) => SuitTransform) => void;
+  onAutoFitSuit?: () => void;
+  onResetSuit?: () => void;
+  onNudgeSuit?: (dx: number, dy: number) => void;
+  suitEraseMaskRef?: React.MutableRefObject<HTMLCanvasElement | null>;
+
+  paperSizes?: StudioPaperOption[];
+  paperSize?: StudioPaperOption;
+  onSelectPaperSize?: (p: StudioPaperOption) => void;
+  customPaper?: { width: number; height: number };
+  onChangeCustomPaper?: (p: { width: number; height: number }) => void;
+  customGrid?: { rows: number; cols: number };
+  onChangeCustomGrid?: (g: { rows: number; cols: number }) => void;
+  computePrintLayout?: (activePaper?: StudioPaperOption) => StudioPrintLayoutInfo;
+
+  onDownloadSingle?: () => void;
+  onDownloadSheet?: (format: 'jpg' | 'png') => void;
+  onDownloadPdf?: () => void;
+  onPrintSheet?: () => void;
+  printError?: string | null;
+  printNotice?: string | null;
+  isProcessingExport?: boolean;
 }
 
 interface ToolMeta {
@@ -76,38 +221,39 @@ interface ToolMeta {
   usesClone?: boolean;
 }
 
+const STUDIO_STEPS: Array<{
+  id: StudioStep;
+  label: string;
+  shortLabel: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
+  { id: 'touchup', label: '1. Touchup', shortLabel: 'Touchup', icon: Scissors },
+  { id: 'suit', label: '2. Suit', shortLabel: 'Suit', icon: Shirt },
+  { id: 'background', label: '3. Background', shortLabel: 'BG & Color', icon: Palette },
+  { id: 'print', label: '4. Print & Save', shortLabel: 'Print', icon: Printer },
+];
+
 const STUDIO_TOOLS: ToolMeta[] = [
   {
-    id: 'acne-remove',
-    label: 'Acne & Blemish',
-    shortLabel: 'Acne',
-    hint: 'Click or dab on pimples, moles, or dark spots to heal cleanly while keeping skin pores.',
-    category: 'retouch',
-    icon: CircleDot,
-    defaultSize: 22,
-    defaultStrength: 88,
-    usesStrength: true,
-  },
-  {
     id: 'erase',
-    label: 'Eraser Brush',
+    label: 'Precision Eraser',
     shortLabel: 'Erase',
-    hint: 'Erase unwanted background bits with crisp native-resolution precision.',
+    hint: 'Zoom up to 800% and drop brush to 2px to erase even tiny hairs, specks, or stray objects cleanly.',
     category: 'cutout',
     icon: Eraser,
-    defaultSize: 28,
+    defaultSize: 22,
     defaultStrength: 100,
     usesSoftness: true,
     usesStrength: true,
   },
   {
     id: 'restore',
-    label: 'Restore Brush',
+    label: 'Restore Brush (1:1)',
     shortLabel: 'Restore',
-    hint: 'Paint back original pixels 1:1 from the unedited photo (great for hair, ears & collars).',
+    hint: 'Paint back original unedited pixels 1:1 (perfect for ears, hair strands, glasses & collars).',
     category: 'cutout',
     icon: Paintbrush,
-    defaultSize: 28,
+    defaultSize: 22,
     defaultStrength: 100,
     usesSoftness: true,
     usesStrength: true,
@@ -116,22 +262,55 @@ const STUDIO_TOOLS: ToolMeta[] = [
     id: 'magic-erase',
     label: 'Magic Eraser',
     shortLabel: 'Magic',
-    hint: 'Tap a solid background patch to flood-erase similar connected pixels.',
+    hint: 'Tap any solid patch or stray object color to flood-erase similar connected pixels cleanly.',
     category: 'cutout',
     icon: Wand2,
-    defaultSize: 24,
+    defaultSize: 20,
     defaultStrength: 100,
     usesTolerance: true,
   },
   {
+    id: 'dehalo',
+    label: 'Edge De-Halo',
+    shortLabel: 'De-Halo',
+    hint: 'Removes white or color fringe halos along cutout hair and shoulder edges.',
+    category: 'cutout',
+    icon: Crosshair,
+    defaultSize: 24,
+    defaultStrength: 78,
+    usesStrength: true,
+  },
+  {
+    id: 'edge-smooth',
+    label: 'Edge Smooth (AA)',
+    shortLabel: 'Edge AA',
+    hint: 'Anti-aliases jagged cutout edges only—never blurs interior subject detail.',
+    category: 'cutout',
+    icon: Droplets,
+    defaultSize: 20,
+    defaultStrength: 65,
+    usesStrength: true,
+  },
+  {
+    id: 'acne-remove',
+    label: 'Acne & Spot Heal',
+    shortLabel: 'Acne',
+    hint: 'Click or dab pimples, dust spots, moles, or blemishes to heal cleanly while keeping pores.',
+    category: 'retouch',
+    icon: CircleDot,
+    defaultSize: 18,
+    defaultStrength: 88,
+    usesStrength: true,
+  },
+  {
     id: 'clone',
-    label: 'Clone / Heal',
+    label: 'Clone / Patch Stamp',
     shortLabel: 'Clone',
-    hint: 'Alt+Click or tap "Pick Source" on clean skin/fabric, then paint to patch flaws.',
+    hint: 'Alt+Click or tap "Pick Source" on clean background/skin, then paint to remove tiny objects.',
     category: 'retouch',
     icon: Copy,
-    defaultSize: 28,
-    defaultStrength: 85,
+    defaultSize: 22,
+    defaultStrength: 90,
     usesStrength: true,
     usesClone: true,
   },
@@ -139,10 +318,10 @@ const STUDIO_TOOLS: ToolMeta[] = [
     id: 'smooth',
     label: 'Skin Smooth',
     shortLabel: 'Skin',
-    hint: 'Frequency-separation smooth evens skin tone while preserving natural pores & sharpness.',
+    hint: 'Frequency-separation smooth evens tone while preserving natural pores & sharpness.',
     category: 'retouch',
     icon: Smile,
-    defaultSize: 36,
+    defaultSize: 32,
     defaultStrength: 55,
     usesStrength: true,
   },
@@ -150,10 +329,10 @@ const STUDIO_TOOLS: ToolMeta[] = [
     id: 'skin-glow',
     label: 'Skin Glow',
     shortLabel: 'Glow',
-    hint: 'Adds subtle natural studio radiance without washing out facial detail.',
+    hint: 'Adds subtle studio radiance without washing out facial sharpness.',
     category: 'retouch',
     icon: Sparkles,
-    defaultSize: 42,
+    defaultSize: 38,
     defaultStrength: 45,
     usesStrength: true,
   },
@@ -164,7 +343,7 @@ const STUDIO_TOOLS: ToolMeta[] = [
     hint: 'Soften under-eye shadows or brighten eyes/teeth naturally.',
     category: 'retouch',
     icon: Sun,
-    defaultSize: 30,
+    defaultSize: 26,
     defaultStrength: 40,
     usesStrength: true,
   },
@@ -175,7 +354,7 @@ const STUDIO_TOOLS: ToolMeta[] = [
     hint: 'Deepen eyebrows, eyelashes, hair, or overly bright glare spots.',
     category: 'retouch',
     icon: Moon,
-    defaultSize: 28,
+    defaultSize: 24,
     defaultStrength: 38,
     usesStrength: true,
   },
@@ -186,37 +365,15 @@ const STUDIO_TOOLS: ToolMeta[] = [
     hint: 'Crisp unsharp boost for eyes, eyelashes, lips, glasses, and fine hair.',
     category: 'retouch',
     icon: Zap,
-    defaultSize: 26,
+    defaultSize: 22,
     defaultStrength: 55,
-    usesStrength: true,
-  },
-  {
-    id: 'dehalo',
-    label: 'Edge De-Halo',
-    shortLabel: 'De-Halo',
-    hint: 'Removes white or color fringe halos along cutout hair and shoulder borders.',
-    category: 'cutout',
-    icon: Crosshair,
-    defaultSize: 28,
-    defaultStrength: 75,
-    usesStrength: true,
-  },
-  {
-    id: 'edge-smooth',
-    label: 'Edge Smooth',
-    shortLabel: 'Edge AA',
-    hint: 'Anti-aliases jagged cutout edges only—never blurs interior subject pixels.',
-    category: 'cutout',
-    icon: Droplets,
-    defaultSize: 24,
-    defaultStrength: 65,
     usesStrength: true,
   },
   {
     id: 'pan',
     label: 'Pan / Move',
     shortLabel: 'Pan',
-    hint: 'Drag to move around the zoomed photo. Tip: hold Spacebar from any tool to pan.',
+    hint: 'Drag to move around the zoomed photo. Hold Spacebar from any tool to pan.',
     category: 'nav',
     icon: Hand,
     defaultSize: 24,
@@ -224,18 +381,51 @@ const STUDIO_TOOLS: ToolMeta[] = [
   },
 ];
 
+const MICRO_BRUSH_PRESETS = [2, 5, 10, 20, 40, 80];
+
 const BG_SWATCHES = [
   { id: 'checker', label: 'Transparent Grid', color: 'checker' },
-  { id: '#ffffff', label: 'White', color: '#ffffff' },
-  { id: '#0000ff', label: 'Blue', color: '#0000ff' },
+  { id: '#0f172a', label: 'Dark (Spot White Specks)', color: '#0f172a' },
+  { id: '#ffffff', label: 'White (Spot Dark Specks)', color: '#ffffff' },
+  { id: '#0000ff', label: 'Passport Blue', color: '#0000ff' },
   { id: '#e6f0ff', label: 'Light Blue', color: '#e6f0ff' },
-  { id: '#7ec8e3', label: 'Sky Blue', color: '#7ec8e3' },
   { id: '#e5e7eb', label: 'Light Grey', color: '#e5e7eb' },
 ];
+
+const DEFAULT_SUIT_SAFE: SuitTransform = {
+  x: 0,
+  y: 66,
+  scale: 1.08,
+  scaleX: 1,
+  scaleY: 1,
+  rotation: 0,
+  flipX: false,
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+  hideOldClothes: true,
+  neckCutOffset: 0,
+};
+
+const EMPTY_PRINT_LAYOUT: StudioPrintLayoutInfo = {
+  isSingle: true,
+  sheetWidthMm: 210,
+  sheetHeightMm: 297,
+  photoWidthMm: 35,
+  photoHeightMm: 45,
+  gapMm: 0,
+  cols: 1,
+  rows: 1,
+  maxPhotos: 1,
+  photoCount: 1,
+  slots: [],
+  isValid: false,
+};
 
 const mapInitialTool = (raw?: string): StudioToolId => {
   if (!raw) return 'erase';
   if (raw === 'retouch') return 'smooth';
+  if (raw === 'magic') return 'magic-erase';
   const match = STUDIO_TOOLS.find((t) => t.id === raw);
   return match ? match.id : 'erase';
 };
@@ -259,44 +449,120 @@ const loadImage = (src: string): Promise<HTMLImageElement> =>
     img.src = src;
   });
 
-export default function TouchupStudioModal({
-  isOpen,
-  currentSrc,
-  originalSrc,
-  initialBgColor,
-  initialTool,
-  onApply,
-  onClose,
-}: TouchupStudioModalProps) {
+export default function TouchupStudioModal(props: TouchupStudioModalProps) {
+  const {
+    mode = 'passport',
+    isOpen,
+    currentSrc,
+    originalSrc,
+    initialBgColor,
+    initialTool,
+    initialStep = 'touchup',
+    hasCutoutSubject = true,
+    onCommitTouchup,
+    onApply,
+    onClose,
+    presets = [],
+    selectedPreset = { id: 'india', name: 'India (35x45 mm)', width: 35, height: 45 },
+    onSelectPreset,
+    colors = [],
+    bgColor = 'transparent',
+    customColor = '#ffffff',
+    customBgImage = null,
+    onSelectBgColor,
+    onChangeCustomColor,
+    onUploadCustomBg,
+    onClearCustomBg,
+    onRerunBgRemoval,
+    isRemovingBg = false,
+    brightness = 100,
+    contrast = 100,
+    saturation = 100,
+    onChangeBrightness,
+    onChangeContrast,
+    onChangeSaturation,
+    onResetAdjustments,
+    hasBorder = true,
+    borderThickness = 3,
+    onToggleBorder,
+    onChangeBorderThickness,
+    dpi = 300,
+    onChangeDpi,
+    suitCategory = 'all',
+    onChangeSuitCategory,
+    selectedSuitId = null,
+    onSelectSuit,
+    customSuitSrc = null,
+    onUploadCustomSuit,
+    processedSuit = null,
+    isLoadingSuit = false,
+    suitThumbs = {},
+    suitTransform = DEFAULT_SUIT_SAFE,
+    onUpdateSuitTransform,
+    onAutoFitSuit,
+    onResetSuit,
+    onNudgeSuit,
+    suitEraseMaskRef,
+    paperSizes = [],
+    paperSize = { id: 'a4', name: 'A4 (210 x 297 mm)', width: 210, height: 297 },
+    onSelectPaperSize,
+    customPaper = { width: 210, height: 297 },
+    onChangeCustomPaper,
+    customGrid = { rows: 2, cols: 6 },
+    onChangeCustomGrid,
+    computePrintLayout,
+    onDownloadSingle,
+    onDownloadSheet,
+    onDownloadPdf,
+    onPrintSheet,
+    printError,
+    printNotice,
+    isProcessingExport = false,
+  } = props;
+
+  const isPassportMode = mode === 'passport';
   const viewportRef = useRef<HTMLDivElement>(null);
   const workCanvasRef = useRef<HTMLCanvasElement>(null);
+  const compositePreviewRef = useRef<HTMLCanvasElement>(null);
+  const compositeStageRef = useRef<HTMLDivElement>(null);
+  const sheetPreviewRef = useRef<HTMLCanvasElement>(null);
+  const customBgImgElRef = useRef<HTMLImageElement | null>(null);
   const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const origPatternRef = useRef<CanvasPattern | null>(null);
   const initialImageDataRef = useRef<ImageData | null>(null);
+  const customSuitInputRef = useRef<HTMLInputElement>(null);
+  const customBgInputRef = useRef<HTMLInputElement>(null);
 
-  // History stack of native ImageData snapshots (lossless)
+  const lastCommittedSrcRef = useRef<string | null>(null);
+  const isDirtyTouchupRef = useRef(false);
+
+  // Lossless Undo/Redo history stack (for Step 1 Touchup)
   const historyRef = useRef<ImageData[]>([]);
   const historyIdxRef = useRef(-1);
   const maxHistoryRef = useRef(8);
   const [historyMeta, setHistoryMeta] = useState({ idx: -1, len: 0 });
 
-  // Canvas state
+  // Active workflow step inside full-view window
+  const [activeStep, setActiveStep] = useState<StudioStep>(isPassportMode ? initialStep : 'touchup');
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Canvas & image loading state
   const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [workVersion, setWorkVersion] = useState(0);
 
-  // Tool & brush settings
+  // Touchup tool settings (supports micro 2px brush for tiny specks!)
   const [activeTool, setActiveTool] = useState<StudioToolId>(() => mapInitialTool(initialTool));
-  const [brushSize, setBrushSize] = useState(28);
-  const [brushSoftness, setBrushSoftness] = useState(35);
-  const [brushStrength, setBrushStrength] = useState(85);
-  const [magicTolerance, setMagicTolerance] = useState(28);
+  const [brushSize, setBrushSize] = useState(20);
+  const [brushSoftness, setBrushSoftness] = useState(30);
+  const [brushStrength, setBrushStrength] = useState(100);
+  const [magicTolerance, setMagicTolerance] = useState(24);
   const [cloneHeal, setCloneHeal] = useState(true);
   const [isPickingClone, setIsPickingClone] = useState(false);
   const [cloneSource, setCloneSource] = useState<{ x: number; y: number } | null>(null);
   const cloneOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
 
-  // Viewport transform (zoom/pan)
+  // Viewport transform (zoom 15% - 800% for microscopic speck removal)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const zoomRef = useRef(1);
@@ -309,9 +575,10 @@ export default function TouchupStudioModal({
   }, [pan]);
 
   // Preview options
-  const [previewBg, setPreviewBg] = useState<string>(() => {
-    if (initialBgColor && initialBgColor !== 'transparent' && initialBgColor !== 'custom-image') {
-      return initialBgColor;
+  const [touchupBackdrop, setTouchupBackdrop] = useState<string>(() => {
+    const raw = initialBgColor || bgColor;
+    if (raw && raw !== 'transparent' && raw !== 'custom-image') {
+      return raw === 'custom' ? customColor : raw;
     }
     return 'checker';
   });
@@ -319,21 +586,54 @@ export default function TouchupStudioModal({
   const [isSpaceDown, setIsSpaceDown] = useState(false);
   const [showMobileOptions, setShowMobileOptions] = useState(false);
   const [isModified, setIsModified] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [cursorInfo, setCursorInfo] = useState<{
+    x: number;
+    y: number;
+    imgX: number;
+    imgY: number;
+    isTouch: boolean;
+  } | null>(null);
 
-  // Cursor indicator in screen coordinates relative to viewport
-  const [cursorInfo, setCursorInfo] = useState<{ x: number; y: number; imgX: number; imgY: number } | null>(null);
+  // Interactive 1mm Hairline Suit Handler Show Box state
+  const [showSuitBox, setShowSuitBox] = useState(true);
+  const [showSuitGhostInTouchup, setShowSuitGhostInTouchup] = useState(true);
+  const [activeSuitDrag, setActiveSuitDrag] = useState<SuitDragHandleMode | null>(null);
+  const [compositeBoxSize, setCompositeBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const [previewPan, setPreviewPan] = useState({ x: 0, y: 0 });
+  const previewZoomRef = useRef(1);
+  const previewPanRef = useRef({ x: 0, y: 0 });
+  const previewPanStartRef = useRef<{ cx: number; cy: number; px: number; py: number } | null>(null);
+  const isPreviewPanningRef = useRef(false);
+  const touchupSuitBackRef = useRef<HTMLCanvasElement | null>(null);
+  const touchupSuitFrontRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    previewZoomRef.current = previewZoom;
+  }, [previewZoom]);
+  useEffect(() => {
+    previewPanRef.current = previewPan;
+  }, [previewPan]);
 
-  // Pointer gesture refs
+  const suitDragRef = useRef<{
+    mode: SuitDragHandleMode;
+    startClientX: number;
+    startClientY: number;
+    frameW: number;
+    frameH: number;
+    anchorClientX: number;
+    anchorClientY: number;
+    startDist: number;
+    startAngleDeg: number;
+    initial: SuitTransform;
+  } | null>(null);
+
+  // Touchup pointer gesture refs
   const isDrawingRef = useRef(false);
   const isPanningRef = useRef(false);
   const panStartRef = useRef<{ cx: number; cy: number; px: number; py: number } | null>(null);
   const lastImgPosRef = useRef<{ x: number; y: number } | null>(null);
   const lastStampPosRef = useRef<{ x: number; y: number } | null>(null);
   const strokeModifiedRef = useRef(false);
-  const preStrokeDataRef = useRef<ImageData | null>(null);
-
-  // Multi-touch pinch zoom state
   const pinchRef = useRef<{
     active: boolean;
     dist: number;
@@ -346,17 +646,140 @@ export default function TouchupStudioModal({
   const activeToolMeta = STUDIO_TOOLS.find((t) => t.id === activeTool) || STUDIO_TOOLS[0];
   const effectivePanMode = activeTool === 'pan' || isSpaceDown;
 
+  // Measure UNSCALED composite canvas layout size accurately so 1mm suit handler box matches pixels 1:1 at every zoom level
+  useEffect(() => {
+    if (!isOpen || !isPassportMode || (activeStep !== 'suit' && activeStep !== 'background')) return;
+    const el = compositePreviewRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const w = el.offsetWidth || el.clientWidth;
+      const h = el.offsetHeight || el.clientHeight;
+      if (w > 0 && h > 0) {
+        setCompositeBoxSize({ w, h });
+      }
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    window.addEventListener('resize', updateSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
+  }, [isOpen, isPassportMode, activeStep, natSize, processedSuit]);
+
+  // Turn OFF the suit handler box when clicking anywhere outside the photo preview
+  useEffect(() => {
+    if (!isOpen || !isPassportMode || activeStep !== 'suit' || !showSuitBox) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-studio-suit-frame="true"]') || target.closest('[data-studio-suit-keep-open="true"]')) {
+        return;
+      }
+      setShowSuitBox(false);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+  }, [isOpen, isPassportMode, activeStep, showSuitBox]);
+
+  // Cache custom background image for instant 60fps preview
+  useEffect(() => {
+    if (!customBgImage) {
+      customBgImgElRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    loadImage(customBgImage)
+      .then((img) => {
+        if (!cancelled) {
+          customBgImgElRef.current = img;
+          setWorkVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) customBgImgElRef.current = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [customBgImage]);
+
+  // Flush dirty full-res touchup canvas cleanly into parent app state
+  const commitTouchupIfDirty = useCallback(() => {
+    const canvas = workCanvasRef.current;
+    if (!canvas || !isDirtyTouchupRef.current) return null;
+    const pngDataUrl = canvas.toDataURL('image/png', 1.0);
+    lastCommittedSrcRef.current = pngDataUrl;
+    isDirtyTouchupRef.current = false;
+    onCommitTouchup?.(pngDataUrl);
+    return pngDataUrl;
+  }, [onCommitTouchup]);
+
+  const handleStepChange = useCallback(
+    (nextStep: StudioStep) => {
+      if (!isPassportMode || nextStep === activeStep) return;
+      if (activeStep === 'touchup' && isDirtyTouchupRef.current) {
+        commitTouchupIfDirty();
+      }
+      setShowCompare(false);
+      setIsPickingClone(false);
+      setActiveStep(nextStep);
+    },
+    [isPassportMode, activeStep, commitTouchupIfDirty]
+  );
+
+  const handleDoneAndClose = useCallback(() => {
+    if (isSaving) return;
+    if (!isPassportMode && onApply) {
+      const canvas = workCanvasRef.current;
+      if (canvas && !loadError) {
+        setIsSaving(true);
+        requestAnimationFrame(() => {
+          try {
+            const pngDataUrl = canvas.toDataURL('image/png', 1.0);
+            onApply(pngDataUrl);
+          } finally {
+            setIsSaving(false);
+          }
+        });
+        return;
+      }
+    }
+    if (isDirtyTouchupRef.current) {
+      setIsSaving(true);
+      requestAnimationFrame(() => {
+        try {
+          commitTouchupIfDirty();
+        } finally {
+          setIsSaving(false);
+          onClose();
+        }
+      });
+      return;
+    }
+    onClose();
+  }, [isSaving, isPassportMode, onApply, loadError, commitTouchupIfDirty, onClose]);
+
+  const handleStandaloneDownloadPng = useCallback(() => {
+    const canvas = workCanvasRef.current;
+    if (!canvas) return;
+    const url = canvas.toDataURL('image/png', 1.0);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `touchup-cutout-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }, []);
+
   const fitToViewport = useCallback((w: number, h: number) => {
     const vp = viewportRef.current;
     if (!vp || w <= 0 || h <= 0) return;
     const rect = vp.getBoundingClientRect();
     const padX = rect.width < 640 ? 24 : 56;
     const padY = rect.height < 500 ? 24 : 56;
-    const fitZ = clamp(
-      Math.min((rect.width - padX) / w, (rect.height - padY) / h),
-      0.15,
-      3.5
-    );
+    const fitZ = clamp(Math.min((rect.width - padX) / w, (rect.height - padY) / h), 0.15, 3.5);
     setZoom(fitZ);
     setPan({ x: 0, y: 0 });
   }, []);
@@ -364,21 +787,17 @@ export default function TouchupStudioModal({
   // Load images at EXACT FULL NATIVE RESOLUTION when modal opens
   useEffect(() => {
     if (!isOpen) return;
+    if (lastCommittedSrcRef.current && currentSrc === lastCommittedSrcRef.current) return;
     let cancelled = false;
 
     setIsLoading(true);
     setLoadError(null);
     setIsModified(false);
+    isDirtyTouchupRef.current = false;
     setShowCompare(false);
     setCloneSource(null);
     cloneOffsetRef.current = null;
     setIsPickingClone(false);
-    setActiveTool(mapInitialTool(initialTool));
-    setPreviewBg(
-      initialBgColor && initialBgColor !== 'transparent' && initialBgColor !== 'custom-image'
-        ? initialBgColor
-        : 'checker'
-    );
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -394,7 +813,6 @@ export default function TouchupStudioModal({
         const w = Math.max(1, curImg.naturalWidth || curImg.width);
         const h = Math.max(1, curImg.naturalHeight || curImg.height);
 
-        // Build full native-res original reference canvas (for 1:1 Restore & Before/After compare)
         const origCanvas = document.createElement('canvas');
         origCanvas.width = w;
         origCanvas.height = h;
@@ -406,10 +824,8 @@ export default function TouchupStudioModal({
         }
         origCanvasRef.current = origCanvas;
 
-        // Assign size so <canvas> is mounted at exact native pixels
         setNatSize({ w, h });
 
-        // Next frame guarantees workCanvasRef is attached with exact width/height
         requestAnimationFrame(() => {
           if (cancelled) return;
           const workCanvas = workCanvasRef.current;
@@ -420,10 +836,8 @@ export default function TouchupStudioModal({
           if (!wCtx) return;
 
           wCtx.clearRect(0, 0, w, h);
-          wCtx.imageSmoothingEnabled = false; // 1:1 exact pixel copy, zero blur!
+          wCtx.imageSmoothingEnabled = false;
           wCtx.drawImage(curImg, 0, 0, w, h);
-
-          origPatternRef.current = wCtx.createPattern(origCanvas, 'no-repeat');
 
           const pixels = w * h;
           maxHistoryRef.current = pixels > 3_500_000 ? 6 : 10;
@@ -433,6 +847,7 @@ export default function TouchupStudioModal({
           historyRef.current = [baseData];
           historyIdxRef.current = 0;
           setHistoryMeta({ idx: 0, len: 1 });
+          setWorkVersion((v) => v + 1);
 
           fitToViewport(w, h);
           setIsLoading(false);
@@ -448,24 +863,255 @@ export default function TouchupStudioModal({
     return () => {
       cancelled = true;
       document.body.style.overflow = prevOverflow;
-      historyRef.current = [];
-      historyIdxRef.current = -1;
-      initialImageDataRef.current = null;
-      origCanvasRef.current = null;
-      origPatternRef.current = null;
-      preStrokeDataRef.current = null;
     };
-  }, [isOpen, currentSrc, originalSrc, initialBgColor, initialTool, fitToViewport]);
+  }, [isOpen, currentSrc, originalSrc, fitToViewport]);
 
-  // Refit on window resize when user hasn't heavily zoomed
+  // Reset modal transient state cleanly on open/close
   useEffect(() => {
-    if (!isOpen || !natSize) return;
-    const onResize = () => {
-      fitToViewport(natSize.w, natSize.h);
-    };
+    if (isOpen) {
+      setActiveStep(isPassportMode ? initialStep : 'touchup');
+      setActiveTool(mapInitialTool(initialTool));
+      const raw = initialBgColor || bgColor;
+      setTouchupBackdrop(
+        raw && raw !== 'transparent' && raw !== 'custom-image'
+          ? raw === 'custom'
+            ? customColor
+            : raw
+          : 'checker'
+      );
+      setShowSuitBox(true);
+      setShowSuitGhostInTouchup(true);
+      setPreviewZoom(1);
+      setPreviewPan({ x: 0, y: 0 });
+      lastCommittedSrcRef.current = null;
+      return;
+    }
+    historyRef.current = [];
+    historyIdxRef.current = -1;
+    initialImageDataRef.current = null;
+    origCanvasRef.current = null;
+    isDirtyTouchupRef.current = false;
+    lastCommittedSrcRef.current = null;
+  }, [isOpen]);
+
+  // Refit touchup canvas on window resize
+  useEffect(() => {
+    if (!isOpen || !natSize || activeStep !== 'touchup') return;
+    const onResize = () => fitToViewport(natSize.w, natSize.h);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [isOpen, natSize, fitToViewport]);
+  }, [isOpen, natSize, activeStep, fitToViewport]);
+
+  // Render live composite preview canvas for Steps 2 (Suit), 3 (Background), and source for 4 (Print)
+  const renderLiveComposite = useCallback(() => {
+    if (!isPassportMode) return;
+    const workCanvas = workCanvasRef.current;
+    const compCanvas = compositePreviewRef.current;
+    if (!workCanvas || !compCanvas || workCanvas.width <= 0 || workCanvas.height <= 0) return;
+
+    const w = workCanvas.width;
+    const h = workCanvas.height;
+    if (compCanvas.width !== w || compCanvas.height !== h) {
+      compCanvas.width = w;
+      compCanvas.height = h;
+    }
+    const ctx = compCanvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, w, h);
+
+    if (bgColor === 'custom-image' && customBgImgElRef.current) {
+      const bgImg = customBgImgElRef.current;
+      const imgRatio = bgImg.width / Math.max(1, bgImg.height);
+      const targetRatio = w / Math.max(1, h);
+      let drawW = w;
+      let drawH = h;
+      let offX = 0;
+      let offY = 0;
+      if (imgRatio > targetRatio) {
+        drawH = h;
+        drawW = h * imgRatio;
+        offX = (w - drawW) / 2;
+      } else {
+        drawW = w;
+        drawH = w / imgRatio;
+        offY = (h - drawH) / 2;
+      }
+      ctx.drawImage(bgImg, offX, offY, drawW, drawH);
+    } else if (bgColor !== 'transparent') {
+      ctx.fillStyle = bgColor === 'custom' ? customColor : bgColor;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    const adjCanvas = document.createElement('canvas');
+    adjCanvas.width = w;
+    adjCanvas.height = h;
+    const aCtx = adjCanvas.getContext('2d');
+    if (aCtx) {
+      aCtx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
+      aCtx.drawImage(workCanvas, 0, 0);
+      aCtx.filter = 'none';
+    }
+
+    compositeSubjectWithSuit(
+      ctx,
+      w,
+      h,
+      adjCanvas,
+      processedSuit,
+      suitTransform,
+      hasCutoutSubject || isModified,
+      suitEraseMaskRef?.current || null
+    );
+  }, [
+    isPassportMode,
+    bgColor,
+    customColor,
+    brightness,
+    contrast,
+    saturation,
+    processedSuit,
+    suitTransform,
+    hasCutoutSubject,
+    isModified,
+    suitEraseMaskRef,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen || !isPassportMode || !natSize || isLoading) return;
+    if (activeStep === 'suit' || activeStep === 'background' || activeStep === 'print') {
+      renderLiveComposite();
+      const el = compositePreviewRef.current;
+      if (el) {
+        const w = el.offsetWidth || el.clientWidth;
+        const h = el.offsetHeight || el.clientHeight;
+        if (w > 0 && h > 0) {
+          setCompositeBoxSize({ w, h });
+        }
+      }
+    }
+  }, [
+    isOpen,
+    isPassportMode,
+    natSize,
+    isLoading,
+    activeStep,
+    workVersion,
+    renderLiveComposite,
+    bgColor,
+    customColor,
+    customBgImage,
+    brightness,
+    contrast,
+    saturation,
+    processedSuit,
+    suitTransform,
+    hasBorder,
+    borderThickness,
+  ]);
+
+  const printLayout = computePrintLayout ? computePrintLayout(paperSize) : EMPTY_PRINT_LAYOUT;
+
+  useEffect(() => {
+    if (!isOpen || !isPassportMode || activeStep !== 'print' || isLoading) return;
+    renderLiveComposite();
+    const srcCanvas = compositePreviewRef.current;
+    const sheetCanvas = sheetPreviewRef.current;
+    if (!srcCanvas || !sheetCanvas || srcCanvas.width <= 0 || !printLayout.isValid) return;
+
+    if (printLayout.isSingle) {
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(srcCanvas.width, srcCanvas.height));
+      const sw = Math.max(1, Math.round(srcCanvas.width * scale));
+      const sh = Math.max(1, Math.round(srcCanvas.height * scale));
+      sheetCanvas.width = sw;
+      sheetCanvas.height = sh;
+      const ctx = sheetCanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sw, sh);
+      ctx.drawImage(srcCanvas, 0, 0, sw, sh);
+      if (hasBorder) {
+        const bp = Math.max(1, Math.round((borderThickness * sw) / 400));
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = bp;
+        ctx.strokeRect(bp / 2, bp / 2, sw - bp, sh - bp);
+      }
+      return;
+    }
+
+    const maxSheetPx = 1000;
+    const pxPerMm = Math.min(
+      maxSheetPx / Math.max(1, printLayout.sheetWidthMm),
+      maxSheetPx / Math.max(1, printLayout.sheetHeightMm)
+    );
+    const sw = Math.max(1, Math.round(printLayout.sheetWidthMm * pxPerMm));
+    const sh = Math.max(1, Math.round(printLayout.sheetHeightMm * pxPerMm));
+    sheetCanvas.width = sw;
+    sheetCanvas.height = sh;
+
+    const ctx = sheetCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, sw, sh);
+
+    const photoW = printLayout.photoWidthMm * pxPerMm;
+    const photoH = printLayout.photoHeightMm * pxPerMm;
+    const gapPx = printLayout.gapMm * pxPerMm;
+
+    const srcRatio = srcCanvas.width / Math.max(1, srcCanvas.height);
+    const dstRatio = photoW / Math.max(1, photoH);
+    let sx = 0;
+    let sy = 0;
+    let sW = srcCanvas.width;
+    let sH = srcCanvas.height;
+    if (srcRatio > dstRatio) {
+      sW = srcCanvas.height * dstRatio;
+      sx = (srcCanvas.width - sW) / 2;
+    } else if (srcRatio < dstRatio) {
+      sH = srcCanvas.width / dstRatio;
+      sy = (srcCanvas.height - sH) / 2;
+    }
+
+    for (const slot of printLayout.slots) {
+      const dx = slot.xMm * pxPerMm;
+      const dy = slot.yMm * pxPerMm;
+      ctx.drawImage(srcCanvas, sx, sy, sW, sH, dx, dy, photoW, photoH);
+
+      if (hasBorder) {
+        const bp = Math.max(1, Math.round((borderThickness * photoW) / 400));
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = bp;
+        ctx.strokeRect(dx + bp / 2, dy + bp / 2, photoW - bp, photoH - bp);
+      }
+
+      if (gapPx > 0.5) {
+        ctx.strokeStyle = 'rgba(148,163,184,0.65)';
+        ctx.lineWidth = 0.75;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(dx - gapPx / 2, dy - gapPx / 2, photoW + gapPx, photoH + gapPx);
+        ctx.setLineDash([]);
+      }
+    }
+  }, [
+    isOpen,
+    isPassportMode,
+    activeStep,
+    isLoading,
+    workVersion,
+    renderLiveComposite,
+    printLayout,
+    hasBorder,
+    borderThickness,
+    bgColor,
+    customColor,
+    customBgImage,
+    brightness,
+    contrast,
+    saturation,
+    processedSuit,
+    suitTransform,
+  ]);
 
   const pushSnapshot = useCallback((snapshot: ImageData) => {
     const idx = historyIdxRef.current;
@@ -479,6 +1125,8 @@ export default function TouchupStudioModal({
     historyIdxRef.current = next.length - 1;
     setHistoryMeta({ idx: historyIdxRef.current, len: next.length });
     setIsModified(true);
+    isDirtyTouchupRef.current = true;
+    setWorkVersion((v) => v + 1);
   }, []);
 
   const handleUndo = useCallback(() => {
@@ -491,6 +1139,8 @@ export default function TouchupStudioModal({
     ctx.putImageData(historyRef.current[nextIdx], 0, 0);
     setHistoryMeta({ idx: nextIdx, len: historyRef.current.length });
     setIsModified(nextIdx > 0);
+    isDirtyTouchupRef.current = true;
+    setWorkVersion((v) => v + 1);
   }, []);
 
   const handleRedo = useCallback(() => {
@@ -503,6 +1153,8 @@ export default function TouchupStudioModal({
     ctx.putImageData(historyRef.current[nextIdx], 0, 0);
     setHistoryMeta({ idx: nextIdx, len: historyRef.current.length });
     setIsModified(nextIdx > 0);
+    isDirtyTouchupRef.current = true;
+    setWorkVersion((v) => v + 1);
   }, []);
 
   const handleReset = useCallback(() => {
@@ -515,70 +1167,61 @@ export default function TouchupStudioModal({
     pushSnapshot(new ImageData(new Uint8ClampedArray(base.data), base.width, base.height));
   }, [pushSnapshot]);
 
-  const handleApply = useCallback(() => {
-    const canvas = workCanvasRef.current;
-    if (!canvas || isSaving) return;
-    setIsSaving(true);
-    // Defer slightly so button shows busy state cleanly
-    requestAnimationFrame(() => {
-      try {
-        const pngDataUrl = canvas.toDataURL('image/png', 1.0);
-        onApply(pngDataUrl);
-      } finally {
-        setIsSaving(false);
+  const selectTool = useCallback(
+    (id: StudioToolId) => {
+      setActiveTool(id);
+      const meta = STUDIO_TOOLS.find((t) => t.id === id);
+      if (meta && id !== 'pan' && id !== 'magic-erase') {
+        const minDim = natSize ? Math.min(natSize.w, natSize.h) : 800;
+        const scaleFactor = clamp(minDim / 750, 0.5, 2.4);
+        setBrushSize(Math.round(clamp(meta.defaultSize * scaleFactor, 2, 180)));
+        setBrushStrength(meta.defaultStrength);
       }
-    });
-  }, [isSaving, onApply]);
-
-  const selectTool = useCallback((id: StudioToolId) => {
-    setActiveTool(id);
-    const meta = STUDIO_TOOLS.find((t) => t.id === id);
-    if (meta && id !== 'pan' && id !== 'magic-erase') {
-      // Scale sensible default brush relative to native image size
-      const minDim = natSize ? Math.min(natSize.w, natSize.h) : 800;
-      const scaleFactor = clamp(minDim / 700, 0.65, 2.8);
-      setBrushSize(Math.round(clamp(meta.defaultSize * scaleFactor, 8, 180)));
-      setBrushStrength(meta.defaultStrength);
-    }
-    if (id !== 'clone') {
-      setIsPickingClone(false);
-    }
-  }, [natSize]);
+      if (id !== 'clone') setIsPickingClone(false);
+    },
+    [natSize]
+  );
 
   // Keyboard shortcuts
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault();
-        setIsSpaceDown(true);
-        return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (activeStep === 'touchup') {
+        if (e.code === 'Space' && !e.repeat) {
+          e.preventDefault();
+          setIsSpaceDown(true);
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) handleRedo();
+          else handleUndo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
+        if (e.key === '[') {
+          setBrushSize((s) => Math.max(2, Math.round(s - (s > 40 ? 6 : s > 10 ? 2 : 1))));
+        } else if (e.key === ']') {
+          setBrushSize((s) => Math.min(200, Math.round(s + (s >= 40 ? 6 : s >= 10 ? 2 : 1))));
+        } else if (e.key === '0' && natSize) {
+          fitToViewport(natSize.w, natSize.h);
+        } else if (e.key === '1') {
+          setZoom(1);
+          setPan({ x: 0, y: 0 });
+        }
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) handleRedo();
-        else handleUndo();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        handleRedo();
-        return;
-      }
-      if (e.key === '[') {
-        setBrushSize((s) => Math.max(4, Math.round(s - (s > 40 ? 6 : 3))));
-      } else if (e.key === ']') {
-        setBrushSize((s) => Math.min(200, Math.round(s + (s >= 40 ? 6 : 3))));
-      } else if (e.key === '0' && natSize) {
-        fitToViewport(natSize.w, natSize.h);
-      } else if (e.key === '1') {
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-      } else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         if (isPickingClone) {
           setIsPickingClone(false);
-        } else if (!isDrawingRef.current) {
-          onClose();
+        } else if (!isDrawingRef.current && !suitDragRef.current) {
+          handleDoneAndClose();
         }
       }
     };
@@ -591,20 +1234,19 @@ export default function TouchupStudioModal({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [isOpen, handleUndo, handleRedo, fitToViewport, natSize, isPickingClone, onClose]);
+  }, [isOpen, activeStep, handleUndo, handleRedo, fitToViewport, natSize, isPickingClone, handleDoneAndClose]);
 
-  // Convert client pointer to exact native canvas pixel coordinates
   const clientToImagePos = useCallback((clientX: number, clientY: number) => {
     const canvas = workCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const x = ((clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((clientY - rect.top) / rect.height) * canvas.height;
-    return { x, y };
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
   }, []);
 
-  // Native-res feathered erase / 1:1 restore stamp
   const stampNativeBrushDot = useCallback(
     (
       ctx: CanvasRenderingContext2D,
@@ -615,17 +1257,17 @@ export default function TouchupStudioModal({
       softnessPct: number,
       strengthPct: number
     ) => {
-      const r = Math.max(1.5, radius);
+      const r = Math.max(0.85, radius);
       const alpha = clamp(strengthPct / 100, 0.05, 1);
       const soft = clamp(softnessPct, 0, 100) / 100;
 
       ctx.save();
       if (mode === 'erase') {
         ctx.globalCompositeOperation = 'destination-out';
-        if (soft <= 0.03 && alpha >= 0.98) {
+        if (r <= 2 || (soft <= 0.03 && alpha >= 0.98)) {
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0,0,0,1)';
+          ctx.fillStyle = `rgba(0,0,0,${r <= 2 ? Math.max(0.75, alpha) : 1})`;
           ctx.fill();
         } else {
           const innerR = Math.max(0, r * (1 - soft));
@@ -638,14 +1280,13 @@ export default function TouchupStudioModal({
           ctx.fill();
         }
       } else {
-        // Restore: exact 1:1 native original pixels clipped with feathered mask
         const origCanvas = origCanvasRef.current;
         if (!origCanvas) {
           ctx.restore();
           return;
         }
         ctx.globalCompositeOperation = 'source-over';
-        if (soft <= 0.03 && alpha >= 0.98) {
+        if (r <= 2 || (soft <= 0.03 && alpha >= 0.98)) {
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.clip();
@@ -676,38 +1317,44 @@ export default function TouchupStudioModal({
     []
   );
 
-  // Apply one brush dab for pixel-level retouch tools
   const applyRetouchDab = useCallback(
     (x: number, y: number): boolean => {
       const canvas = workCanvasRef.current;
       if (!canvas) return false;
-      const radius = Math.max(3, brushSize / 2);
+      const radius = Math.max(1, brushSize / 2);
 
       switch (activeTool) {
         case 'acne-remove':
-          return applyAcneHealAt(canvas, x, y, radius, brushStrength);
+          return applyAcneHealAt(canvas, x, y, Math.max(3, radius), brushStrength);
         case 'smooth':
-          return applyFrequencySkinSmoothAt(canvas, x, y, radius, brushStrength);
+          return applyFrequencySkinSmoothAt(canvas, x, y, Math.max(4, radius), brushStrength);
         case 'skin-glow':
-          return applySkinGlowAt(canvas, x, y, radius, brushStrength);
+          return applySkinGlowAt(canvas, x, y, Math.max(4, radius), brushStrength);
         case 'brighten':
-          return applyDodgeBurnAt(canvas, x, y, radius, brushStrength, 'brighten');
+          return applyDodgeBurnAt(canvas, x, y, Math.max(3, radius), brushStrength, 'brighten');
         case 'darken':
-          return applyDodgeBurnAt(canvas, x, y, radius, brushStrength, 'darken');
+          return applyDodgeBurnAt(canvas, x, y, Math.max(3, radius), brushStrength, 'darken');
         case 'sharpen':
-          return applySharpenAt(canvas, x, y, radius, brushStrength);
+          return applySharpenAt(canvas, x, y, Math.max(3, radius), brushStrength);
         case 'dehalo':
-          return applyEdgeDehaloAt(canvas, x, y, radius, brushStrength);
+          return applyEdgeDehaloAt(canvas, x, y, Math.max(3, radius), brushStrength);
         case 'edge-smooth':
-          return applyEdgeSmoothAt(canvas, x, y, radius, brushStrength);
+          return applyEdgeSmoothAt(canvas, x, y, Math.max(3, radius), brushStrength);
         case 'clone': {
           if (!cloneSource) return false;
           if (!cloneOffsetRef.current) {
             cloneOffsetRef.current = { dx: cloneSource.x - x, dy: cloneSource.y - y };
           }
-          const srcX = x + cloneOffsetRef.current.dx;
-          const srcY = y + cloneOffsetRef.current.dy;
-          return applyCloneHealAt(canvas, srcX, srcY, x, y, radius, brushStrength, cloneHeal);
+          return applyCloneHealAt(
+            canvas,
+            x + cloneOffsetRef.current.dx,
+            y + cloneOffsetRef.current.dy,
+            x,
+            y,
+            Math.max(3, radius),
+            brushStrength,
+            cloneHeal
+          );
         }
         case 'magic-erase':
           return applyMagicEraseFloodAt(canvas, x, y, magicTolerance);
@@ -734,29 +1381,74 @@ export default function TouchupStudioModal({
     ]
   );
 
-  // Wheel zoom anchored smoothly around the mouse cursor
-  const handleWheel = (e: React.WheelEvent) => {
-    if (!natSize) return;
-    e.preventDefault();
+  // Native non-passive wheel zoom so desktop mouse scroll & trackpad pinch zoom smoothly on ALL 4 steps
+  useEffect(() => {
+    if (!isOpen) return;
     const vp = viewportRef.current;
     if (!vp) return;
-    const rect = vp.getBoundingClientRect();
-    const curZ = zoomRef.current;
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    const nextZ = clamp(curZ * factor, 0.15, 6);
-    if (nextZ === curZ) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (!natSize) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = vp.getBoundingClientRect();
+      const mx = e.clientX - (rect.left + rect.width / 2);
+      const my = e.clientY - (rect.top + rect.height / 2);
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
 
-    const mx = e.clientX - (rect.left + rect.width / 2);
-    const my = e.clientY - (rect.top + rect.height / 2);
-    const ratio = nextZ / curZ;
-    setPan((prev) => ({
-      x: mx - (mx - prev.x) * ratio,
-      y: my - (my - prev.y) * ratio,
-    }));
-    setZoom(nextZ);
-  };
+      if (activeStep === 'touchup') {
+        const curZ = zoomRef.current;
+        const nextZ = clamp(curZ * factor, 0.15, 8);
+        if (nextZ === curZ) return;
+        const ratio = nextZ / curZ;
+        setPan((prev) => ({
+          x: mx - (mx - prev.x) * ratio,
+          y: my - (my - prev.y) * ratio,
+        }));
+        setZoom(nextZ);
+      } else {
+        const curZ = previewZoomRef.current;
+        const nextZ = clamp(curZ * factor, 0.15, 8);
+        if (nextZ === curZ) return;
+        const ratio = nextZ / curZ;
+        setPreviewPan((prev) => {
+          if (nextZ <= 1.02) return { x: 0, y: 0 };
+          return {
+            x: mx - (mx - prev.x) * ratio,
+            y: my - (my - prev.y) * ratio,
+          };
+        });
+        setPreviewZoom(nextZ);
+      }
+    };
+    vp.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => vp.removeEventListener('wheel', onNativeWheel);
+  }, [isOpen, natSize, activeStep]);
 
-  const updateCursorFromClient = (clientX: number, clientY: number) => {
+  // Render accurate non-destructive back collar + front suit layers in Touchup step so the selected suit stays cleanly visible around the subject
+  useEffect(() => {
+    if (!isOpen || !isPassportMode || activeStep !== 'touchup' || !natSize || !processedSuit || !showSuitGhostInTouchup) return;
+    const backCanvas = touchupSuitBackRef.current;
+    const frontCanvas = touchupSuitFrontRef.current;
+    const w = natSize.w;
+    const h = natSize.h;
+    const mask = suitEraseMaskRef?.current || null;
+    if (backCanvas) {
+      if (backCanvas.width !== w || backCanvas.height !== h) {
+        backCanvas.width = w;
+        backCanvas.height = h;
+      }
+      renderSuitLayerToCanvas(backCanvas, processedSuit, suitTransform, 'back', mask);
+    }
+    if (frontCanvas) {
+      if (frontCanvas.width !== w || frontCanvas.height !== h) {
+        frontCanvas.width = w;
+        frontCanvas.height = h;
+      }
+      renderSuitLayerToCanvas(frontCanvas, processedSuit, suitTransform, 'front', mask);
+    }
+  }, [isOpen, isPassportMode, activeStep, natSize, processedSuit, suitTransform, showSuitGhostInTouchup, suitEraseMaskRef]);
+
+  const updateCursorFromClient = (clientX: number, clientY: number, isTouch = false) => {
     const vp = viewportRef.current;
     if (!vp) return;
     const rect = vp.getBoundingClientRect();
@@ -766,6 +1458,7 @@ export default function TouchupStudioModal({
       y: clientY - rect.top,
       imgX: imgPos ? imgPos.x : 0,
       imgY: imgPos ? imgPos.y : 0,
+      isTouch,
     });
   };
 
@@ -775,12 +1468,9 @@ export default function TouchupStudioModal({
       const canvas = workCanvasRef.current;
       if (canvas && strokeModifiedRef.current) {
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          pushSnapshot(ctx.getImageData(0, 0, canvas.width, canvas.height));
-        }
+        if (ctx) pushSnapshot(ctx.getImageData(0, 0, canvas.width, canvas.height));
       }
       strokeModifiedRef.current = false;
-      preStrokeDataRef.current = null;
       lastImgPosRef.current = null;
       lastStampPosRef.current = null;
     }
@@ -790,31 +1480,25 @@ export default function TouchupStudioModal({
     }
   }, [pushSnapshot]);
 
-  const handlePointerDown = (clientX: number, clientY: number, altKey: boolean, button: number) => {
-    if (isLoading || loadError || showCompare) return;
-
-    // Middle-click, Spacebar, or Pan tool => Pan canvas
+  const handleTouchupPointerDown = (clientX: number, clientY: number, altKey: boolean, button: number, isTouch = false) => {
+    if (activeStep !== 'touchup' || isLoading || loadError || showCompare) return;
     if (effectivePanMode || button === 1) {
       isPanningRef.current = true;
       panStartRef.current = { cx: clientX, cy: clientY, px: panRef.current.x, py: panRef.current.y };
       return;
     }
-
     const pos = clientToImagePos(clientX, clientY);
     const canvas = workCanvasRef.current;
     if (!pos || !canvas) return;
     if (pos.x < 0 || pos.y < 0 || pos.x > canvas.width || pos.y > canvas.height) return;
 
-    // Clone source pick (Alt+Click OR Pick Source button active)
     if (activeTool === 'clone' && (altKey || isPickingClone)) {
       setCloneSource({ x: pos.x, y: pos.y });
       cloneOffsetRef.current = null;
       setIsPickingClone(false);
       return;
     }
-
     if (activeTool === 'clone' && !cloneSource) {
-      // Prompt user to tap source first gracefully by setting picking mode
       setIsPickingClone(true);
       return;
     }
@@ -826,34 +1510,32 @@ export default function TouchupStudioModal({
     if (activeTool === 'clone' && cloneSource) {
       cloneOffsetRef.current = { dx: cloneSource.x - pos.x, dy: cloneSource.y - pos.y };
     }
-
-    const modified = applyRetouchDab(pos.x, pos.y);
-    if (modified) strokeModifiedRef.current = true;
+    updateCursorFromClient(clientX, clientY, isTouch);
+    if (applyRetouchDab(pos.x, pos.y)) strokeModifiedRef.current = true;
   };
 
-  const handlePointerMove = (clientX: number, clientY: number) => {
-    updateCursorFromClient(clientX, clientY);
+  const handleTouchupPointerMove = (clientX: number, clientY: number, isTouch = false) => {
+    if (activeStep !== 'touchup') return;
+    updateCursorFromClient(clientX, clientY, isTouch);
 
     if (isPanningRef.current && panStartRef.current) {
-      const dx = clientX - panStartRef.current.cx;
-      const dy = clientY - panStartRef.current.cy;
-      setPan({ x: panStartRef.current.px + dx, y: panStartRef.current.py + dy });
+      setPan({
+        x: panStartRef.current.px + (clientX - panStartRef.current.cx),
+        y: panStartRef.current.py + (clientY - panStartRef.current.cy),
+      });
       return;
     }
 
     if (!isDrawingRef.current || activeTool === 'magic-erase') return;
     const pos = clientToImagePos(clientX, clientY);
     if (!pos) return;
-
-    const last = lastImgPosRef.current || pos;
-    const anchor = lastStampPosRef.current || last;
+    const anchor = lastStampPosRef.current || lastImgPosRef.current || pos;
     const dist = Math.hypot(pos.x - anchor.x, pos.y - anchor.y);
 
     if (activeTool === 'erase' || activeTool === 'restore') {
-      const step = Math.max(1.5, brushSize * (brushSoftness > 5 ? 0.16 : 0.22));
+      const step = Math.max(0.75, brushSize * (brushSoftness > 5 ? 0.14 : 0.2));
       const steps = Math.max(1, Math.ceil(dist / step));
-      const canvas = workCanvasRef.current;
-      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+      const ctx = workCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       if (ctx) {
         const effStrength = steps > 1 && brushStrength < 98 ? Math.max(8, brushStrength * 0.45) : brushStrength;
         for (let i = 1; i <= steps; i++) {
@@ -862,7 +1544,7 @@ export default function TouchupStudioModal({
             ctx,
             anchor.x + (pos.x - anchor.x) * t,
             anchor.y + (pos.y - anchor.y) * t,
-            brushSize / 2,
+            Math.max(1, brushSize / 2),
             activeTool,
             brushSoftness,
             effStrength
@@ -873,39 +1555,54 @@ export default function TouchupStudioModal({
       }
     } else {
       const minStep = Math.max(
-        2.5,
-        brushSize * (activeTool === 'acne-remove' ? 0.36 : activeTool === 'clone' ? 0.22 : 0.24)
+        1.5,
+        brushSize * (activeTool === 'acne-remove' ? 0.34 : activeTool === 'clone' ? 0.2 : 0.22)
       );
       if (dist >= minStep) {
-        const modified = applyRetouchDab(pos.x, pos.y);
-        if (modified) strokeModifiedRef.current = true;
+        if (applyRetouchDab(pos.x, pos.y)) strokeModifiedRef.current = true;
         lastStampPosRef.current = pos;
       }
     }
     lastImgPosRef.current = pos;
   };
 
-  // Touch handlers (1 finger draw/pan, 2 fingers pinch-zoom + pan)
   const onTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
       e.preventDefault();
-      finishStroke();
+      if (activeStep === 'touchup') {
+        finishStroke();
+      } else {
+        isPreviewPanningRef.current = false;
+        previewPanStartRef.current = null;
+      }
       const [t0, t1] = [e.touches[0], e.touches[1]];
-      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const isTouchup = activeStep === 'touchup';
       pinchRef.current = {
         active: true,
-        dist: Math.max(1, dist),
+        dist: Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
         midX: (t0.clientX + t1.clientX) / 2,
         midY: (t0.clientY + t1.clientY) / 2,
-        startZoom: zoomRef.current,
-        startPan: { ...panRef.current },
+        startZoom: isTouchup ? zoomRef.current : previewZoomRef.current,
+        startPan: isTouchup ? { ...panRef.current } : { ...previewPanRef.current },
       };
       return;
     }
     if (e.touches.length === 1 && !pinchRef.current?.active) {
       const t = e.touches[0];
-      updateCursorFromClient(t.clientX, t.clientY);
-      handlePointerDown(t.clientX, t.clientY, false, 0);
+      if (activeStep === 'touchup') {
+        handleTouchupPointerDown(t.clientX, t.clientY, false, 0, true);
+      } else if (previewZoomRef.current > 1.02) {
+        const target = e.target as HTMLElement | null;
+        if (!target?.closest('[data-studio-suit-box="true"]')) {
+          isPreviewPanningRef.current = true;
+          previewPanStartRef.current = {
+            cx: t.clientX,
+            cy: t.clientY,
+            px: previewPanRef.current.x,
+            py: previewPanRef.current.y,
+          };
+        }
+      }
     }
   };
 
@@ -916,36 +1613,177 @@ export default function TouchupStudioModal({
       const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
       const midX = (t0.clientX + t1.clientX) / 2;
       const midY = (t0.clientY + t1.clientY) / 2;
-      const scale = dist / pinchRef.current.dist;
-      const nextZ = clamp(pinchRef.current.startZoom * scale, 0.15, 6);
-      setZoom(nextZ);
-      setPan({
-        x: pinchRef.current.startPan.x + (midX - pinchRef.current.midX),
-        y: pinchRef.current.startPan.y + (midY - pinchRef.current.midY),
-      });
+      if (activeStep === 'touchup') {
+        setZoom(clamp(pinchRef.current.startZoom * (dist / pinchRef.current.dist), 0.15, 8));
+        setPan({
+          x: pinchRef.current.startPan.x + (midX - pinchRef.current.midX),
+          y: pinchRef.current.startPan.y + (midY - pinchRef.current.midY),
+        });
+      } else {
+        const nextZ = clamp(pinchRef.current.startZoom * (dist / pinchRef.current.dist), 0.15, 8);
+        setPreviewZoom(nextZ);
+        if (nextZ <= 1.02) {
+          setPreviewPan({ x: 0, y: 0 });
+        } else {
+          setPreviewPan({
+            x: pinchRef.current.startPan.x + (midX - pinchRef.current.midX),
+            y: pinchRef.current.startPan.y + (midY - pinchRef.current.midY),
+          });
+        }
+      }
       return;
     }
     if (e.touches.length === 1 && !pinchRef.current?.active) {
-      e.preventDefault();
       const t = e.touches[0];
-      handlePointerMove(t.clientX, t.clientY);
+      if (activeStep === 'touchup') {
+        e.preventDefault();
+        handleTouchupPointerMove(t.clientX, t.clientY, true);
+      } else if (isPreviewPanningRef.current && previewPanStartRef.current) {
+        e.preventDefault();
+        setPreviewPan({
+          x: previewPanStartRef.current.px + (t.clientX - previewPanStartRef.current.cx),
+          y: previewPanStartRef.current.py + (t.clientY - previewPanStartRef.current.cy),
+        });
+      }
     }
   };
 
   const onTouchEnd = (e: React.TouchEvent) => {
-    if (e.touches.length < 2 && pinchRef.current?.active) {
-      pinchRef.current = null;
-    }
+    if (e.touches.length < 2 && pinchRef.current?.active) pinchRef.current = null;
     if (e.touches.length === 0) {
-      finishStroke();
-      setCursorInfo(null);
+      if (activeStep === 'touchup') {
+        finishStroke();
+        setCursorInfo(null);
+      }
+      isPreviewPanningRef.current = false;
+      previewPanStartRef.current = null;
     }
   };
 
+  // ==================== 1MM HAIRLINE SUIT HANDLER BOX DRAG LOGIC ====================
+  const startSuitHandleDrag = useCallback(
+    (e: React.PointerEvent, mode: SuitDragHandleMode) => {
+      if (activeStep !== 'suit' || !processedSuit || !onUpdateSuitTransform) return;
+      const stageEl = compositeStageRef.current;
+      const canvasEl = compositePreviewRef.current;
+      if (!stageEl || !canvasEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const box = getSuitFrameBox(rect.width, rect.height, processedSuit, suitTransform);
+      const anchorClientX = rect.left + box.anchorX;
+      const anchorClientY = rect.top + box.anchorY;
+      const startDist = Math.max(8, Math.hypot(e.clientX - anchorClientX, e.clientY - anchorClientY));
+      const startAngleDeg = (Math.atan2(e.clientY - anchorClientY, e.clientX - anchorClientX) * 180) / Math.PI;
+
+      suitDragRef.current = {
+        mode,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        frameW: rect.width,
+        frameH: rect.height,
+        anchorClientX,
+        anchorClientY,
+        startDist,
+        startAngleDeg,
+        initial: { ...suitTransform },
+      };
+      setActiveSuitDrag(mode);
+
+      const handleMove = (ev: PointerEvent) => {
+        const drag = suitDragRef.current;
+        if (!drag || !onUpdateSuitTransform) return;
+
+        if (drag.mode === 'move') {
+          const dxPct = ((ev.clientX - drag.startClientX) / drag.frameW) * 100;
+          const dyPct = ((ev.clientY - drag.startClientY) / drag.frameH) * 100;
+          onUpdateSuitTransform((prev) => ({
+            ...prev,
+            x: clamp(Math.round((drag.initial.x + dxPct) * 10) / 10, -45, 45),
+            y: clamp(Math.round((drag.initial.y + dyPct) * 10) / 10, 25, 110),
+          }));
+          return;
+        }
+
+        if (drag.mode === 'rotate') {
+          const curAngleDeg =
+            (Math.atan2(ev.clientY - drag.anchorClientY, ev.clientX - drag.anchorClientX) * 180) / Math.PI;
+          let delta = curAngleDeg - drag.startAngleDeg;
+          if (delta > 180) delta -= 360;
+          if (delta < -180) delta += 360;
+          onUpdateSuitTransform((prev) => ({
+            ...prev,
+            rotation: clamp(Math.round((drag.initial.rotation + delta) * 10) / 10, -25, 25),
+          }));
+          return;
+        }
+
+        if (
+          drag.mode === 'scale-nw' ||
+          drag.mode === 'scale-ne' ||
+          drag.mode === 'scale-sw' ||
+          drag.mode === 'scale-se'
+        ) {
+          const dist = Math.max(8, Math.hypot(ev.clientX - drag.anchorClientX, ev.clientY - drag.anchorClientY));
+          const ratio = dist / drag.startDist;
+          onUpdateSuitTransform((prev) => ({
+            ...prev,
+            scale: clamp(Math.round(drag.initial.scale * ratio * 100) / 100, 0.45, 1.85),
+          }));
+          return;
+        }
+
+        // Convert pointer delta into suit local rotated coordinates for crisp W/E/S resizing
+        const rad = (-drag.initial.rotation * Math.PI) / 180;
+        const rawDx = ev.clientX - drag.startClientX;
+        const rawDy = ev.clientY - drag.startClientY;
+        const localDx = rawDx * Math.cos(rad) - rawDy * Math.sin(rad);
+        const localDy = rawDx * Math.sin(rad) + rawDy * Math.cos(rad);
+        const baseBox = getSuitFrameBox(drag.frameW, drag.frameH, processedSuit, {
+          ...drag.initial,
+          scaleX: 1,
+          scaleY: 1,
+        });
+
+        if (drag.mode === 'width-e' || drag.mode === 'width-w') {
+          const sign = drag.mode === 'width-e' ? 1 : -1;
+          const nextScaleX = drag.initial.scaleX + (sign * localDx * 2) / Math.max(20, baseBox.width);
+          onUpdateSuitTransform((prev) => ({
+            ...prev,
+            scaleX: clamp(Math.round(nextScaleX * 100) / 100, 0.7, 1.45),
+          }));
+        } else if (drag.mode === 'height-s') {
+          const nextScaleY = drag.initial.scaleY + localDy / Math.max(20, baseBox.height * (1 - processedSuit.collarAnchorNormY));
+          onUpdateSuitTransform((prev) => ({
+            ...prev,
+            scaleY: clamp(Math.round(nextScaleY * 100) / 100, 0.7, 1.5),
+          }));
+        }
+      };
+
+      const handleUp = () => {
+        suitDragRef.current = null;
+        setActiveSuitDrag(null);
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+        window.removeEventListener('pointercancel', handleUp);
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUp);
+      window.addEventListener('pointercancel', handleUp);
+    },
+    [activeStep, processedSuit, onUpdateSuitTransform, suitTransform]
+  );
+
   if (!isOpen) return null;
 
-  const cursorDiameterPx = Math.max(8, brushSize * zoom);
+  const cursorDiameterPx = Math.max(6, brushSize * zoom);
   const showBrushRing =
+    activeStep === 'touchup' &&
     !isLoading &&
     !loadError &&
     !effectivePanMode &&
@@ -954,7 +1792,13 @@ export default function TouchupStudioModal({
     cursorInfo !== null;
 
   const cloneScreenPos = (() => {
-    if (!cloneSource || !workCanvasRef.current || !viewportRef.current || activeTool !== 'clone') {
+    if (
+      activeStep !== 'touchup' ||
+      !cloneSource ||
+      !workCanvasRef.current ||
+      !viewportRef.current ||
+      activeTool !== 'clone'
+    ) {
       return null;
     }
     const cRect = workCanvasRef.current.getBoundingClientRect();
@@ -972,11 +1816,95 @@ export default function TouchupStudioModal({
     };
   })();
 
-  const bgStyle: React.CSSProperties =
-    previewBg === 'checker' ? CHECKER_STYLE : { backgroundColor: previewBg };
+  const touchupBgStyle: React.CSSProperties =
+    touchupBackdrop === 'checker' ? CHECKER_STYLE : { backgroundColor: touchupBackdrop };
 
   const cutoutTools = STUDIO_TOOLS.filter((t) => t.category === 'cutout');
   const retouchTools = STUDIO_TOOLS.filter((t) => t.category === 'retouch');
+  const filteredSuits =
+    suitCategory === 'all' ? SUIT_CATALOG : SUIT_CATALOG.filter((s) => s.category === suitCategory);
+
+  const stepIndex = STUDIO_STEPS.findIndex((s) => s.id === activeStep);
+  const prevStep = stepIndex > 0 ? STUDIO_STEPS[stepIndex - 1] : null;
+  const nextStep = stepIndex < STUDIO_STEPS.length - 1 ? STUDIO_STEPS[stepIndex + 1] : null;
+
+  const triggerExportWithSync = (fn?: () => void) => {
+    if (!fn) return;
+    if (isDirtyTouchupRef.current) {
+      commitTouchupIfDirty();
+      setTimeout(fn, 220);
+      return;
+    }
+    fn();
+  };
+
+  // Live 1mm hairline suit handler box geometry CLAMPED cleanly inside the photo preview bounds
+  const rawSuitBox =
+    isPassportMode &&
+    activeStep === 'suit' &&
+    showSuitBox &&
+    processedSuit &&
+    compositeBoxSize.w > 0 &&
+    compositeBoxSize.h > 0
+      ? getSuitFrameBox(compositeBoxSize.w, compositeBoxSize.h, processedSuit, suitTransform)
+      : null;
+
+  const suitOverlayBox = (() => {
+    if (!rawSuitBox) return null;
+    const frameW = compositeBoxSize.w;
+    const frameH = compositeBoxSize.h;
+    // Generous inner margin so the 1mm hairline box and every drag handle stay visibly INSIDE the photo preview (never merged into the outer photo border or clipped)
+    const pad = Math.min(14, Math.max(8, Math.round(Math.min(frameW, frameH) * 0.035)));
+    const minBox = 36;
+    const rad = (rawSuitBox.rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const halfRotW = (rawSuitBox.width * cos + rawSuitBox.height * sin) / 2;
+    const halfRotH = (rawSuitBox.width * sin + rawSuitBox.height * cos) / 2;
+
+    const fitsInside =
+      rawSuitBox.cx - halfRotW >= pad &&
+      rawSuitBox.cx + halfRotW <= frameW - pad &&
+      rawSuitBox.cy - halfRotH >= pad &&
+      rawSuitBox.cy + halfRotH <= frameH - pad;
+
+    if (fitsInside) {
+      return {
+        left: rawSuitBox.cx - rawSuitBox.width / 2,
+        top: rawSuitBox.cy - rawSuitBox.height / 2,
+        width: Math.max(minBox, rawSuitBox.width),
+        height: Math.max(minBox, rawSuitBox.height),
+        rotation: rawSuitBox.rotation,
+        collarTopPct: clamp(processedSuit ? processedSuit.collarAnchorNormY * 100 : 12, 8, 84),
+        collarLeftPct: 50,
+      };
+    }
+
+    const rawLeft = rawSuitBox.cx - halfRotW;
+    const rawTop = rawSuitBox.cy - halfRotH;
+    const rawRight = rawSuitBox.cx + halfRotW;
+    const rawBottom = rawSuitBox.cy + halfRotH;
+    const left = clamp(rawLeft, pad, Math.max(pad, frameW - pad - minBox));
+    const top = clamp(rawTop, pad, Math.max(pad, frameH - pad - minBox));
+    const right = clamp(rawRight, Math.min(frameW - pad, left + minBox), frameW - pad);
+    const bottom = clamp(rawBottom, Math.min(frameH - pad, top + minBox), frameH - pad);
+    const width = Math.max(minBox, right - left);
+    const height = Math.max(minBox, bottom - top);
+    const collarLeftPct = clamp(((rawSuitBox.anchorX - left) / width) * 100, 10, 90);
+    const collarTopPct = clamp(((rawSuitBox.anchorY - top) / height) * 100, 8, 84);
+
+    return {
+      left,
+      top,
+      width,
+      height,
+      rotation: 0,
+      collarTopPct,
+      collarLeftPct,
+    };
+  })();
+
+  const suitHandleScale = clamp(1 / Math.max(0.5, previewZoom), 0.2, 1.25);
 
   return (
     <div
@@ -984,336 +1912,1047 @@ export default function TouchupStudioModal({
       data-touchup-keep-open="true"
       role="dialog"
       aria-modal="true"
-      aria-label="Full-View Touchup Studio"
+      aria-label={isPassportMode ? 'Full-View Passport Studio' : 'Full-View Precision Touchup Studio'}
       className="fixed inset-0 z-[9999] bg-slate-950 text-slate-100 flex flex-col select-none overflow-hidden"
     >
-      {/* Top Studio Header */}
-      <header className="shrink-0 h-[52px] px-2.5 sm:px-4 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Hidden reusable file inputs */}
+      {isPassportMode && (
+        <>
+          <input
+            ref={customSuitInputRef}
+            type="file"
+            accept="image/png,image/webp,image/jpeg"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file || !onUploadCustomSuit) return;
+              const reader = new FileReader();
+              reader.onload = (ev) => {
+                const src = ev.target?.result as string;
+                if (src) onUploadCustomSuit(src);
+              };
+              reader.readAsDataURL(file);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={customBgInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file || !onUploadCustomBg) return;
+              const reader = new FileReader();
+              reader.onload = (ev) => {
+                const src = ev.target?.result as string;
+                if (!src) return;
+                const img = new Image();
+                img.onload = () => onUploadCustomBg(src, img);
+                img.src = src;
+              };
+              reader.readAsDataURL(file);
+              e.target.value = '';
+            }}
+          />
+        </>
+      )}
+
+      {/* ==================== TOP HEADER ==================== */}
+      <header className="shrink-0 min-h-[54px] px-2.5 sm:px-4 py-1.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
+        {/* Left: Close + Title */}
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={isPassportMode ? handleDoneAndClose : onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            title="Close (Esc)"
-            aria-label="Close Touchup Studio"
+            title={isPassportMode ? 'Save & Exit Full View (Esc)' : 'Close without applying (Esc)'}
+            aria-label="Close Full-View Studio"
           >
             <X className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs sm:text-sm font-bold text-white truncate">Touchup Studio</h2>
-              {natSize && (
-                <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-emerald-300 shrink-0">
-                  {natSize.w} × {natSize.h} px · Original
-                </span>
-              )}
-            </div>
-            <p className="hidden sm:block text-[10px] text-slate-400 truncate">
-              Full native resolution · zero blur editing
-            </p>
+          <div className={`${isPassportMode ? 'hidden xl:block' : 'block'} min-w-0`}>
+            <h2 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
+              {isPassportMode ? 'Passport Studio' : 'Precision Touchup Studio'}
+            </h2>
+            {natSize && (
+              <p className="text-[10px] font-mono text-emerald-300 leading-tight">
+                {natSize.w}×{natSize.h} px · Original
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Center Undo/Redo/Compare */}
-        <div className="flex items-center gap-1 sm:gap-1.5">
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={historyMeta.idx <= 0}
-            className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            title="Undo (Ctrl+Z)"
-            aria-label="Undo"
+        {/* Center: 4-Step Stepper (Passport Mode) OR Undo/Redo/Compare (Touchup-Only Mode) */}
+        {isPassportMode ? (
+          <nav
+            aria-label="Studio workflow steps"
+            className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1 overflow-x-auto max-w-full"
           >
-            <Undo className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={historyMeta.idx >= historyMeta.len - 1}
-            className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            title="Redo (Ctrl+Y)"
-            aria-label="Redo"
-          >
-            <Redo className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={!isModified}
-            className="hidden sm:inline-flex p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            title="Reset to start of studio session"
-            aria-label="Reset changes"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCompare((v) => !v)}
-            className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer ${
-              showCompare
-                ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-800/80 text-slate-200 border-slate-700 hover:bg-slate-700'
-            }`}
-            title="Compare original vs touched-up photo"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{showCompare ? 'Original' : 'Compare'}</span>
-          </button>
-        </div>
+            {STUDIO_STEPS.map((st, idx) => {
+              const Icon = st.icon;
+              const active = activeStep === st.id;
+              const done = idx < stepIndex;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => handleStepChange(st.id)}
+                  className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#F97316] text-white shadow-sm'
+                      : done
+                        ? 'bg-slate-800/80 text-emerald-300 hover:bg-slate-800'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{st.label}</span>
+                  <span className="sm:hidden">{st.shortLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+        ) : (
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={historyMeta.idx <= 0}
+              className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+            >
+              <Undo className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={historyMeta.idx >= historyMeta.len - 1}
+              className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+            >
+              <Redo className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={!isModified}
+              className="hidden sm:inline-flex p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+              title="Reset changes"
+              aria-label="Reset changes"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCompare((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                showCompare
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-800/80 text-slate-200 border-slate-700 hover:bg-slate-700'
+              }`}
+              title="Compare before vs after"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{showCompare ? 'Original' : 'Compare'}</span>
+            </button>
+          </div>
+        )}
 
-        {/* Right Cancel / Apply */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            disabled={isLoading || !!loadError || isSaving}
-            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white flex items-center gap-1 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>{isSaving ? 'Saving…' : 'Apply'}</span>
-          </button>
+        {/* Right Actions */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {isPassportMode ? (
+            <>
+              {activeStep === 'touchup' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    disabled={historyMeta.idx <= 0}
+                    className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                    title="Undo (Ctrl+Z)"
+                    aria-label="Undo"
+                  >
+                    <Undo className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRedo}
+                    disabled={historyMeta.idx >= historyMeta.len - 1}
+                    className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                    title="Redo (Ctrl+Y)"
+                    aria-label="Redo"
+                  >
+                    <Redo className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCompare((v) => !v)}
+                    className={`hidden md:inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                      showCompare
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-800/80 text-slate-200 border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{showCompare ? 'Original' : 'Compare'}</span>
+                  </button>
+                  {isPassportMode && selectedSuitId && processedSuit && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSuitGhostInTouchup((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                        showSuitGhostInTouchup
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                          : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700'
+                      }`}
+                      title="Your selected suit is safely kept. Toggle live suit preview while touching up."
+                    >
+                      <Shirt className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{showSuitGhostInTouchup ? 'Suit Kept' : 'Show Suit'}</span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {prevStep && (
+                <button
+                  type="button"
+                  onClick={() => handleStepChange(prevStep.id)}
+                  className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+              )}
+
+              {nextStep ? (
+                <button
+                  type="button"
+                  onClick={() => handleStepChange(nextStep.id)}
+                  disabled={isLoading || !!loadError}
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white flex items-center gap-1 shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  <span className="hidden sm:inline">Next: {nextStep.shortLabel}</span>
+                  <span className="sm:hidden">Next</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleDoneAndClose}
+                  disabled={isSaving}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1 shadow-sm cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{isSaving ? 'Saving…' : 'Done'}</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleStandaloneDownloadPng}
+                disabled={isLoading || !!loadError}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-50 cursor-pointer"
+                title="Download lossless PNG"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                <span>PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDoneAndClose}
+                disabled={isLoading || !!loadError || isSaving}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white flex items-center gap-1 shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{isSaving ? 'Applying…' : 'Apply'}</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      {/* Main Studio Body */}
+      {/* ==================== MAIN STUDIO BODY ==================== */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        {/* Desktop Left Tool Dock */}
-        <aside className="hidden lg:flex w-[228px] shrink-0 bg-slate-900 border-r border-slate-800 flex-col overflow-y-auto p-3 gap-4">
-          {/* Retouch Section */}
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-1">
-              Skin & Detail Retouch
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {retouchTools.map((tool) => {
-                const Icon = tool.icon;
-                const active = activeTool === tool.id;
-                return (
+        {/* DESKTOP LEFT CONTROL DOCK */}
+        <aside className="hidden lg:flex w-[274px] shrink-0 bg-slate-900 border-r border-slate-800 flex-col overflow-y-auto p-3 gap-3.5">
+          {/* STEP 1: TOUCHUP PANEL */}
+          {activeStep === 'touchup' && (
+            <>
+              <div>
+                <div className="flex items-center justify-between px-1 mb-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Remove & Edge Precision
+                  </span>
+                  {isModified && (
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="text-[10px] font-semibold text-red-300 hover:text-red-200 flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {cutoutTools.map((tool) => {
+                    const Icon = tool.icon;
+                    const active = activeTool === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => selectTool(tool.id)}
+                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300'
+                            : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
+                        }`}
+                        title={tool.hint}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="leading-tight text-center">{tool.shortLabel}</span>
+                      </button>
+                    );
+                  })}
                   <button
-                    key={tool.id}
                     type="button"
-                    onClick={() => selectTool(tool.id)}
-                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300 shadow-inner'
+                    onClick={() => selectTool('pan')}
+                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      activeTool === 'pan'
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
                         : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
                     }`}
-                    title={tool.hint}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span className="leading-tight text-center">{tool.shortLabel}</span>
+                    <Hand className="w-3.5 h-3.5" />
+                    <span className="leading-tight">Pan</span>
                   </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Cutout & Edge Section */}
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-1">
-              Cutout & Edge Tools
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {cutoutTools.map((tool) => {
-                const Icon = tool.icon;
-                const active = activeTool === tool.id;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => selectTool(tool.id)}
-                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300 shadow-inner'
-                        : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
-                    }`}
-                    title={tool.hint}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span className="leading-tight text-center">{tool.shortLabel}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => selectTool('pan')}
-                className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                  activeTool === 'pan'
-                    ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                    : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
-                }`}
-                title="Move / Pan canvas"
-              >
-                <Hand className="w-4 h-4" />
-                <span className="leading-tight">Pan</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Active Tool Settings */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-3">
-            <div>
-              <div className="text-xs font-bold text-white">{activeToolMeta.label}</div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-snug">{activeToolMeta.hint}</p>
-            </div>
-
-            {activeTool !== 'pan' && activeTool !== 'magic-erase' && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300 font-medium">Brush Size</span>
-                  <span className="font-mono text-orange-300">{brushSize} px</span>
                 </div>
-                <input
-                  type="range"
-                  min={4}
-                  max={200}
-                  value={brushSize}
-                  onChange={(e) => setBrushSize(Number(e.target.value))}
-                  className="w-full accent-[#F97316] cursor-pointer"
-                />
               </div>
-            )}
 
-            {activeToolMeta.usesSoftness && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300 font-medium">Edge Softness</span>
-                  <span className="font-mono text-slate-200">{brushSoftness}%</span>
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-1">
+                  Fine Retouch & Healing
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={brushSoftness}
-                  onChange={(e) => setBrushSoftness(Number(e.target.value))}
-                  className="w-full accent-[#F97316] cursor-pointer"
-                />
-              </div>
-            )}
-
-            {activeToolMeta.usesStrength && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300 font-medium">Strength</span>
-                  <span className="font-mono text-slate-200">{brushStrength}%</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {retouchTools.map((tool) => {
+                    const Icon = tool.icon;
+                    const active = activeTool === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => selectTool(tool.id)}
+                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300'
+                            : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
+                        }`}
+                        title={tool.hint}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="leading-tight text-center">{tool.shortLabel}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <input
-                  type="range"
-                  min={10}
-                  max={100}
-                  value={brushStrength}
-                  onChange={(e) => setBrushStrength(Number(e.target.value))}
-                  className="w-full accent-[#F97316] cursor-pointer"
-                />
               </div>
-            )}
 
-            {activeToolMeta.usesTolerance && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300 font-medium">Color Tolerance</span>
-                  <span className="font-mono text-slate-200">{magicTolerance}</span>
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-3">
+                <div>
+                  <div className="text-xs font-bold text-white">{activeToolMeta.label}</div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{activeToolMeta.hint}</p>
                 </div>
-                <input
-                  type="range"
-                  min={6}
-                  max={80}
-                  value={magicTolerance}
-                  onChange={(e) => setMagicTolerance(Number(e.target.value))}
-                  className="w-full accent-[#F97316] cursor-pointer"
-                />
-              </div>
-            )}
 
-            {activeToolMeta.usesClone && (
-              <div className="space-y-2 pt-1 border-t border-slate-800">
+                {activeTool !== 'pan' && activeTool !== 'magic-erase' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-300 font-medium">Brush Size</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setBrushSize((s) => Math.max(2, s - (s > 20 ? 5 : 1)))}
+                          className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold leading-none cursor-pointer"
+                          title="Decrease brush size ([)"
+                        >
+                          -
+                        </button>
+                        <span className="font-mono text-orange-300 min-w-[36px] text-center">{brushSize}px</span>
+                        <button
+                          type="button"
+                          onClick={() => setBrushSize((s) => Math.min(200, s + (s >= 20 ? 5 : 1)))}
+                          className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold leading-none cursor-pointer"
+                          title="Increase brush size (])"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={2}
+                      max={200}
+                      value={brushSize}
+                      onChange={(e) => setBrushSize(Number(e.target.value))}
+                      className="w-full accent-[#F97316] cursor-pointer"
+                    />
+                    <div className="flex items-center justify-between gap-1">
+                      {MICRO_BRUSH_PRESETS.map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setBrushSize(sz)}
+                          className={`flex-1 py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer ${
+                            brushSize === sz
+                              ? 'bg-[#F97316] text-white border-[#F97316]'
+                              : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeToolMeta.usesSoftness && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-300 font-medium">Edge Softness</span>
+                      <span className="font-mono text-slate-200">{brushSoftness}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={brushSoftness}
+                      onChange={(e) => setBrushSoftness(Number(e.target.value))}
+                      className="w-full accent-[#F97316] cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                {activeToolMeta.usesStrength && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-300 font-medium">Strength</span>
+                      <span className="font-mono text-slate-200">{brushStrength}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={brushStrength}
+                      onChange={(e) => setBrushStrength(Number(e.target.value))}
+                      className="w-full accent-[#F97316] cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                {activeToolMeta.usesTolerance && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-300 font-medium">Color Tolerance</span>
+                      <span className="font-mono text-slate-200">{magicTolerance}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={2}
+                      max={80}
+                      value={magicTolerance}
+                      onChange={(e) => setMagicTolerance(Number(e.target.value))}
+                      className="w-full accent-[#F97316] cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                {activeToolMeta.usesClone && (
+                  <div className="space-y-2 pt-1 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setIsPickingClone((v) => !v)}
+                      className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        isPickingClone
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      {isPickingClone ? 'Tap Photo to Set Source…' : cloneSource ? 'Change Source Point' : 'Pick Source Point'}
+                    </button>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={cloneHeal}
+                        onChange={(e) => setCloneHeal(e.target.checked)}
+                        className="accent-[#F97316]"
+                      />
+                      Auto tone-match (Heal)
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                  Inspect Backdrop
+                </div>
+                <div className="flex flex-wrap gap-1.5 px-1">
+                  {BG_SWATCHES.map((sw) => (
+                    <button
+                      key={sw.id}
+                      type="button"
+                      onClick={() => setTouchupBackdrop(sw.id)}
+                      title={sw.label}
+                      className={`w-7 h-7 rounded-md border-2 cursor-pointer ${
+                        touchupBackdrop === sw.id ? 'border-[#F97316] scale-105' : 'border-slate-700 hover:border-slate-400'
+                      }`}
+                      style={sw.color === 'checker' ? CHECKER_STYLE : { backgroundColor: sw.color }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {isPassportMode && (
                 <button
                   type="button"
-                  onClick={() => setIsPickingClone((v) => !v)}
-                  className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                    isPickingClone
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  onClick={handleDoneAndClose}
+                  className="mt-auto w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+                >
+                  Save & Return to Page
+                </button>
+              )}
+            </>
+          )}
+
+          {/* STEP 2: SUIT & OUTFIT PANEL */}
+          {isPassportMode && activeStep === 'suit' && (
+            <div data-studio-suit-keep-open="true" className="contents">
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+                  {(['all', 'men', 'women'] as SuitCategory[]).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => onChangeSuitCategory?.(cat)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold capitalize cursor-pointer ${
+                        suitCategory === cat ? 'bg-[#F97316] text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => customSuitInputRef.current?.click()}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+                >
+                  <Upload className="w-3 h-3 text-[#F97316]" />
+                  Upload
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectSuit?.(null)}
+                  className={`flex flex-col items-center justify-center p-1.5 rounded-lg border text-[10px] font-semibold h-[74px] cursor-pointer ${
+                    !selectedSuitId
+                      ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300'
+                      : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:border-slate-600'
                   }`}
                 >
-                  {isPickingClone ? 'Tap Photo to Set Source…' : cloneSource ? 'Change Source Point' : 'Pick Source Point'}
+                  <Trash2 className="w-4 h-4 mb-1" />
+                  <span>None</span>
                 </button>
-                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={cloneHeal}
-                    onChange={(e) => setCloneHeal(e.target.checked)}
-                    className="accent-[#F97316] rounded"
-                  />
-                  Auto tone-match (Heal)
-                </label>
+
+                {customSuitSrc && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSuit?.('custom')}
+                    className={`flex flex-col items-center justify-between p-1 rounded-lg border text-[9px] font-semibold h-[74px] overflow-hidden cursor-pointer ${
+                      selectedSuitId === 'custom'
+                        ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300'
+                        : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <img src={customSuitSrc} alt="Custom suit" className="w-full h-11 object-contain" />
+                    <span className="truncate w-full text-center">Custom</span>
+                  </button>
+                )}
+
+                {filteredSuits.map((item) => {
+                  const thumb = suitThumbs[item.id] || item.src;
+                  const active = selectedSuitId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectSuit?.(item.id)}
+                      className={`flex flex-col items-center justify-between p-1 rounded-lg border text-[9px] font-semibold h-[74px] overflow-hidden cursor-pointer ${
+                        active
+                          ? 'bg-[#F97316]/15 border-[#F97316] text-orange-300 ring-1 ring-[#F97316]/40'
+                          : 'bg-slate-800/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                      }`}
+                      title={`${item.name} — ${item.subtitle}`}
+                    >
+                      <div className="w-full h-11 bg-white/95 rounded flex items-center justify-center overflow-hidden p-0.5">
+                        <img src={thumb} alt={item.name} className="w-full h-full object-contain" />
+                      </div>
+                      <span className="truncate w-full text-center">{item.name}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-          </div>
 
-          {/* Preview Backdrop Swatches */}
-          <div className="space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
-              Preview Backdrop
-            </div>
-            <div className="flex flex-wrap gap-1.5 px-1">
-              {BG_SWATCHES.map((sw) => (
-                <button
-                  key={sw.id}
-                  type="button"
-                  onClick={() => setPreviewBg(sw.id)}
-                  title={sw.label}
-                  aria-label={sw.label}
-                  className={`w-7 h-7 rounded-md border-2 transition-transform cursor-pointer ${
-                    previewBg === sw.id ? 'border-[#F97316] scale-105' : 'border-slate-700 hover:border-slate-400'
-                  }`}
-                  style={sw.color === 'checker' ? CHECKER_STYLE : { backgroundColor: sw.color }}
-                />
-              ))}
-            </div>
-          </div>
+              {selectedSuitId && (
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-white">Suit Fit & Handler</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowSuitBox((v) => !v)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          showSuitBox
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            : 'bg-slate-800 border-slate-700 text-slate-400'
+                        }`}
+                        title="Toggle 1mm hairline handler box"
+                      >
+                        {showSuitBox ? 'Box On' : 'Box Off'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onAutoFitSuit?.()}
+                        className="px-2 py-0.5 rounded bg-[#F97316] hover:bg-[#EA580C] text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Auto Fit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onResetSuit?.()}
+                        className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                        title="Reset suit position"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
 
-          {/* Shortcuts Hint */}
-          <div className="mt-auto text-[10px] text-slate-500 leading-relaxed px-1">
-            Wheel: Zoom · Space+Drag: Pan · [ ] Brush · Ctrl+Z/Y Undo/Redo · 0 Fit · 1 100%
-          </div>
+                  {/* Quick Nudge D-Pad + Flip */}
+                  <div className="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-lg p-1.5">
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => onNudgeSuit?.(-0.5, 0)} className="p-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Nudge Left"><ChevronLeft className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => onNudgeSuit?.(0, -0.5)} className="p-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Nudge Up"><ChevronUp className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => onNudgeSuit?.(0, 0.5)} className="p-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Nudge Down"><ChevronDown className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => onNudgeSuit?.(0.5, 0)} className="p-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Nudge Right"><ChevronRight className="w-3.5 h-3.5" /></button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSuitTransform?.((p) => ({ ...p, flipX: !p.flipX }))}
+                      className={`px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 border cursor-pointer ${
+                        suitTransform.flipX
+                          ? 'bg-[#F97316]/20 border-[#F97316] text-orange-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <FlipHorizontal2 className="w-3 h-3" />
+                      Flip
+                    </button>
+                  </div>
+
+                  {[
+                    { label: 'Scale', val: Math.round(suitTransform.scale * 100), min: 45, max: 185, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, scale: v / 100 })) },
+                    { label: 'Width', val: Math.round(suitTransform.scaleX * 100), min: 70, max: 145, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, scaleX: v / 100 })) },
+                    { label: 'Height', val: Math.round(suitTransform.scaleY * 100), min: 70, max: 150, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, scaleY: v / 100 })) },
+                    { label: 'Rotate', val: Math.round(suitTransform.rotation), min: -25, max: 25, suffix: '°', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, rotation: v })) },
+                    { label: 'Neck Cut', val: Math.round(suitTransform.neckCutOffset), min: -15, max: 15, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, neckCutOffset: v })) },
+                    { label: 'Suit Light', val: Math.round(suitTransform.brightness), min: 60, max: 140, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, brightness: v })) },
+                    { label: 'Suit Contrast', val: Math.round(suitTransform.contrast), min: 60, max: 140, suffix: '%', set: (v: number) => onUpdateSuitTransform?.((p) => ({ ...p, contrast: v })) },
+                  ].map((sl) => (
+                    <div key={sl.label} className="space-y-0.5">
+                      <div className="flex justify-between text-[10px]">
+                        <span className="text-slate-300">{sl.label}</span>
+                        <span className="font-mono text-orange-300">{sl.val}{sl.suffix}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={sl.min}
+                        max={sl.max}
+                        value={sl.val}
+                        onChange={(e) => sl.set(Number(e.target.value))}
+                        className="w-full accent-[#F97316] cursor-pointer"
+                      />
+                    </div>
+                  ))}
+
+                  <label className="flex items-center gap-2 text-[11px] text-slate-300 pt-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={suitTransform.hideOldClothes}
+                      onChange={(e) => onUpdateSuitTransform?.((p) => ({ ...p, hideOldClothes: e.target.checked }))}
+                      className="accent-[#F97316]"
+                    />
+                    Hide old shoulders/clothes
+                  </label>
+                </div>
+              )}
+              <p className="text-[10px] text-slate-500 px-1 leading-snug">
+                Drag inside the hairline box to move, corners to scale, sides for width, bottom for height, or inner top dot to tilt. Click outside the photo to hide the box.
+              </p>
+            </div>
+          )}
+
+          {/* STEP 3: BACKGROUND, ADJUSTMENTS & BORDER PANEL */}
+          {isPassportMode && activeStep === 'background' && (
+            <>
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white">Background</span>
+                  {onRerunBgRemoval && (
+                    <button
+                      type="button"
+                      onClick={onRerunBgRemoval}
+                      disabled={isRemovingBg}
+                      className="text-[10px] font-bold text-orange-300 hover:text-orange-200 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isRemovingBg ? 'animate-spin' : ''}`} />
+                      {isRemovingBg ? 'Removing…' : 'AI Cutout'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {colors.map((c) => {
+                    const active = bgColor === c.value;
+                    return (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => onSelectBgColor?.(c.value)}
+                        title={c.name}
+                        className={`h-9 rounded-lg border-2 flex items-center justify-center text-[9px] font-bold cursor-pointer ${
+                          active ? 'border-[#F97316] ring-2 ring-[#F97316]/30 scale-[1.03]' : 'border-slate-700 hover:border-slate-400'
+                        }`}
+                        style={c.value === 'transparent' ? CHECKER_STYLE : { backgroundColor: c.value }}
+                      >
+                        {c.value === 'transparent' && (
+                          <span className="bg-slate-950/70 text-white px-1 rounded text-[8px]">None</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <label
+                    className={`h-9 rounded-lg border-2 cursor-pointer flex items-center justify-center relative overflow-hidden ${
+                      bgColor === 'custom' ? 'border-[#F97316]' : 'border-slate-700 hover:border-slate-400'
+                    }`}
+                    style={{ backgroundColor: customColor }}
+                  >
+                    <input
+                      type="color"
+                      value={customColor}
+                      onChange={(e) => {
+                        onChangeCustomColor?.(e.target.value);
+                        onSelectBgColor?.('custom');
+                      }}
+                      className="opacity-0 absolute inset-0 cursor-pointer"
+                    />
+                    <span className="text-[8px] font-bold bg-slate-950/70 text-white px-1 rounded">Pick</span>
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => customBgInputRef.current?.click()}
+                    className="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#F97316]" />
+                    Custom BG Image
+                  </button>
+                  {customBgImage && (
+                    <button
+                      type="button"
+                      onClick={() => onClearCustomBg?.()}
+                      className="p-1.5 rounded-lg bg-red-950/60 border border-red-800 text-red-300 hover:bg-red-900/60 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white">Photo Lighting</span>
+                  <button type="button" onClick={() => onResetAdjustments?.()} className="text-[10px] font-semibold text-slate-400 hover:text-white cursor-pointer">
+                    Reset
+                  </button>
+                </div>
+                {[
+                  { label: 'Brightness', val: brightness, min: 50, max: 150, set: onChangeBrightness },
+                  { label: 'Contrast', val: contrast, min: 50, max: 150, set: onChangeContrast },
+                  { label: 'Saturation', val: saturation, min: 0, max: 200, set: onChangeSaturation },
+                ].map((sl) => (
+                  <div key={sl.label} className="space-y-0.5">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-300">{sl.label}</span>
+                      <span className="font-mono text-orange-300">{sl.val}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={sl.min}
+                      max={sl.max}
+                      value={sl.val}
+                      onChange={(e) => sl.set?.(Number(e.target.value))}
+                      className="w-full accent-[#F97316] cursor-pointer"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-white block">Photo Size Preset</label>
+                  <select
+                    value={selectedPreset.id}
+                    onChange={(e) => {
+                      const p = presets.find((item) => item.id === e.target.value);
+                      if (p) onSelectPreset?.(p);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-[#F97316]"
+                  >
+                    {presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <label className="flex items-center justify-between text-[11px] font-bold text-white cursor-pointer">
+                  <span className="flex items-center gap-1.5">
+                    <Square className="w-3.5 h-3.5 text-[#F97316]" />
+                    Black Frame Border
+                  </span>
+                  <input type="checkbox" checked={hasBorder} onChange={(e) => onToggleBorder?.(e.target.checked)} className="accent-[#F97316]" />
+                </label>
+                {hasBorder && (
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between text-[10px] text-slate-300">
+                      <span>Border Thickness</span>
+                      <span className="font-mono text-orange-300">{borderThickness} px</span>
+                    </div>
+                    <input type="range" min={1} max={10} value={borderThickness} onChange={(e) => onChangeBorderThickness?.(Number(e.target.value))} className="w-full accent-[#F97316] cursor-pointer" />
+                  </div>
+                )}
+
+                <div className="space-y-1 pt-1 border-t border-slate-800">
+                  <div className="text-[10px] font-bold text-slate-300">Output Resolution (DPI)</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[150, 300, 600].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => onChangeDpi?.(d)}
+                        className={`py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          dpi === d ? 'bg-[#F97316] text-white border-[#F97316]' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        {d} DPI
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* STEP 4: PRINT & EXPORT PANEL */}
+          {isPassportMode && activeStep === 'print' && (
+            <>
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <label className="text-xs font-bold text-white block">Paper / Sheet Size</label>
+                <select
+                  value={paperSize.id}
+                  onChange={(e) => {
+                    const p = paperSizes.find((item) => item.id === e.target.value);
+                    if (p) onSelectPaperSize?.(p);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-[#F97316]"
+                >
+                  {paperSizes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+
+                {paperSize.id === 'custom' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-400">Width (mm)</label>
+                      <input type="number" min={30} max={600} value={customPaper.width} onChange={(e) => onChangeCustomPaper?.({ ...customPaper, width: Number(e.target.value) || 210 })} className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400">Height (mm)</label>
+                      <input type="number" min={30} max={600} value={customPaper.height} onChange={(e) => onChangeCustomPaper?.({ ...customPaper, height: Number(e.target.value) || 297 })} className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white" />
+                    </div>
+                  </div>
+                )}
+
+                {paperSize.id === 'custom-grid' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-400">Rows</label>
+                      <input type="number" min={1} max={12} value={customGrid.rows} onChange={(e) => onChangeCustomGrid?.({ ...customGrid, rows: Number(e.target.value) || 1 })} className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400">Columns</label>
+                      <input type="number" min={1} max={12} value={customGrid.cols} onChange={(e) => onChangeCustomGrid?.({ ...customGrid, cols: Number(e.target.value) || 1 })} className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white" />
+                    </div>
+                  </div>
+                )}
+
+                <label className="flex items-center justify-between text-[11px] font-semibold text-slate-200 cursor-pointer pt-1">
+                  <span>Black Frame Border</span>
+                  <input type="checkbox" checked={hasBorder} onChange={(e) => onToggleBorder?.(e.target.checked)} className="accent-[#F97316]" />
+                </label>
+
+                <div className="grid grid-cols-3 gap-1">
+                  {[150, 300, 600].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => onChangeDpi?.(d)}
+                      className={`py-1 rounded text-[10px] font-bold border cursor-pointer ${
+                        dpi === d ? 'bg-[#F97316] text-white border-[#F97316]' : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {d} DPI
+                    </button>
+                  ))}
+                </div>
+
+                {printLayout.isValid && (
+                  <div className="text-[10px] font-mono text-emerald-300 bg-slate-900 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                    {printLayout.isSingle
+                      ? `Single · ${Math.round(selectedPreset.width || 35)}×${Math.round(selectedPreset.height || 45)} mm · ${dpi} DPI`
+                      : `${printLayout.photoCount} photos · ${Math.round(printLayout.sheetWidthMm)}×${Math.round(printLayout.sheetHeightMm)} mm · ${dpi} DPI`}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <button type="button" onClick={() => triggerExportWithSync(onPrintSheet)} disabled={isProcessingExport || !printLayout.isValid} className="w-full py-2.5 px-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer">
+                  <Printer className="w-4 h-4" />
+                  Print Sheet Now
+                </button>
+                <button type="button" onClick={() => triggerExportWithSync(onDownloadPdf)} disabled={isProcessingExport || !printLayout.isValid} className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer">
+                  <FileText className="w-4 h-4" />
+                  Download Print PDF
+                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" onClick={() => triggerExportWithSync(() => onDownloadSheet?.('jpg'))} disabled={isProcessingExport || !printLayout.isValid} className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer">
+                    <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                    Sheet JPG
+                  </button>
+                  <button type="button" onClick={() => triggerExportWithSync(() => onDownloadSheet?.('png'))} disabled={isProcessingExport || !printLayout.isValid} className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer">
+                    <Download className="w-3.5 h-3.5 text-emerald-400" />
+                    Sheet PNG
+                  </button>
+                </div>
+                <button type="button" onClick={() => triggerExportWithSync(onDownloadSingle)} disabled={isProcessingExport} className="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer">
+                  <ImageDown className="w-3.5 h-3.5 text-sky-400" />
+                  Download Single Photo (PNG)
+                </button>
+                {printError && (
+                  <p className="text-[11px] text-red-300 bg-red-950/60 border border-red-800 rounded-lg px-2.5 py-1.5">
+                    {printError}
+                  </p>
+                )}
+                {printNotice && (
+                  <p className="text-[11px] text-emerald-300 bg-emerald-950/50 border border-emerald-800 rounded-lg px-2.5 py-1.5">
+                    {printNotice}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </aside>
 
-        {/* Center High-Resolution Canvas Viewport */}
+        {/* ==================== CENTER FULL-VIEW LIVE CANVAS ==================== */}
         <main
           ref={viewportRef}
-          onWheel={handleWheel}
-          onMouseDown={(e) => handlePointerDown(e.clientX, e.clientY, e.altKey, e.button)}
-          onMouseMove={(e) => handlePointerMove(e.clientX, e.clientY)}
-          onMouseUp={finishStroke}
+          onMouseDown={(e) => {
+            if (activeStep === 'touchup') {
+              handleTouchupPointerDown(e.clientX, e.clientY, e.altKey, e.button, false);
+              return;
+            }
+            if (previewZoomRef.current > 1.02 && e.button === 0) {
+              const target = e.target as HTMLElement | null;
+              if (!target?.closest('[data-studio-suit-box="true"]')) {
+                isPreviewPanningRef.current = true;
+                previewPanStartRef.current = {
+                  cx: e.clientX,
+                  cy: e.clientY,
+                  px: previewPanRef.current.x,
+                  py: previewPanRef.current.y,
+                };
+              }
+            }
+          }}
+          onMouseMove={(e) => {
+            if (activeStep === 'touchup') {
+              handleTouchupPointerMove(e.clientX, e.clientY, false);
+              return;
+            }
+            if (isPreviewPanningRef.current && previewPanStartRef.current) {
+              setPreviewPan({
+                x: previewPanStartRef.current.px + (e.clientX - previewPanStartRef.current.cx),
+                y: previewPanStartRef.current.py + (e.clientY - previewPanStartRef.current.cy),
+              });
+            }
+          }}
+          onMouseUp={() => {
+            finishStroke();
+            isPreviewPanningRef.current = false;
+            previewPanStartRef.current = null;
+          }}
           onMouseLeave={() => {
             finishStroke();
             setCursorInfo(null);
+            isPreviewPanningRef.current = false;
+            previewPanStartRef.current = null;
           }}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           onTouchCancel={onTouchEnd}
-          className={`relative flex-1 min-h-0 overflow-hidden touch-none flex items-center justify-center bg-[radial-gradient(circle_at_center,#1e293b_0%,#020617_100%)] ${
-            effectivePanMode
-              ? 'cursor-grab active:cursor-grabbing'
-              : isPickingClone || activeTool === 'magic-erase'
-                ? 'cursor-crosshair'
-                : showCompare
-                  ? 'cursor-default'
-                  : 'cursor-none'
+          className={`relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-[radial-gradient(circle_at_center,#1e293b_0%,#020617_100%)] touch-none ${
+            activeStep === 'touchup'
+              ? effectivePanMode
+                ? 'cursor-grab active:cursor-grabbing'
+                : isPickingClone || activeTool === 'magic-erase'
+                  ? 'cursor-crosshair'
+                  : showCompare
+                    ? 'cursor-default'
+                    : 'cursor-none'
+              : previewZoom > 1.02
+                ? 'p-3 sm:p-6 cursor-grab active:cursor-grabbing'
+                : 'p-3 sm:p-6'
           }`}
         >
           {isLoading && (
             <div className="flex flex-col items-center gap-2 text-slate-300 text-xs">
-              <div className="w-7 h-7 rounded-full border-2 border-slate-700 border-t-[#F97316] animate-spin" />
+              <Loader2 className="w-7 h-7 text-[#F97316] animate-spin" />
               <span>Loading original full-resolution image…</span>
             </div>
           )}
@@ -1324,55 +2963,276 @@ export default function TouchupStudioModal({
             </div>
           )}
 
-          {/* Transformed native-resolution stage */}
+          {/* STEP 1 STAGE: Full native-resolution editable canvas (kept mounted across all steps!) */}
           {natSize && !loadError && (
             <div
-              className="relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] ring-1 ring-white/10 will-change-transform origin-center"
+              className={`relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] ring-1 ring-white/10 will-change-transform origin-center overflow-hidden ${
+                activeStep === 'touchup' ? 'block' : 'hidden'
+              }`}
               style={{
                 width: natSize.w,
                 height: natSize.h,
                 transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
                 opacity: isLoading ? 0 : 1,
-                ...bgStyle,
+                ...touchupBgStyle,
               }}
             >
-              {/* True native-resolution editable canvas */}
+              {/* Rear collar layer BEHIND the editable subject cutout */}
+              {isPassportMode && selectedSuitId && processedSuit && showSuitGhostInTouchup && !showCompare && (
+                <canvas
+                  ref={touchupSuitBackRef}
+                  width={natSize.w}
+                  height={natSize.h}
+                  className="pointer-events-none absolute inset-0 w-full h-full z-0"
+                  style={{ imageRendering: zoom >= 2.2 ? 'pixelated' : 'auto' }}
+                />
+              )}
               <canvas
                 ref={workCanvasRef}
                 width={natSize.w}
                 height={natSize.h}
-                className="block w-full h-full"
+                className="block w-full h-full relative z-10"
                 style={{
-                  imageRendering: zoom >= 2.5 ? 'pixelated' : 'auto',
+                  imageRendering: zoom >= 2.2 ? 'pixelated' : 'auto',
                   display: showCompare ? 'none' : 'block',
                 }}
               />
-              {/* Original Before/After comparison overlay */}
+              {/* Front jacket/lapels layer IN FRONT of the subject cutout so suit stays cleanly intact while touching up */}
+              {isPassportMode && selectedSuitId && processedSuit && showSuitGhostInTouchup && !showCompare && (
+                <canvas
+                  ref={touchupSuitFrontRef}
+                  width={natSize.w}
+                  height={natSize.h}
+                  className="pointer-events-none absolute inset-0 w-full h-full z-20"
+                  style={{ imageRendering: zoom >= 2.2 ? 'pixelated' : 'auto' }}
+                />
+              )}
               {showCompare && (
                 <img
                   src={originalSrc || currentSrc}
                   alt="Original before touchup"
                   draggable={false}
                   className="block w-full h-full object-fill pointer-events-none"
-                  style={{ imageRendering: zoom >= 2.5 ? 'pixelated' : 'auto' }}
+                  style={{ imageRendering: zoom >= 2.2 ? 'pixelated' : 'auto' }}
                 />
               )}
             </div>
           )}
 
-          {/* Status Banner Pills */}
-          {showCompare && (
-            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] font-bold shadow-lg">
-              Viewing Original (Before) — Click Compare to resume editing
+          {/* STEP 2 & STEP 3 STAGE: Live Composite + Crisp 1mm Hairline Adjustable Suit Handler Box */}
+          {isPassportMode && natSize && !loadError && (
+            <div
+              className={`relative max-w-full max-h-full items-center justify-center ${
+                activeStep === 'suit' || activeStep === 'background' ? 'flex' : 'hidden'
+              }`}
+            >
+              <div
+                ref={compositeStageRef}
+                data-studio-suit-frame="true"
+                onClick={() => {
+                  if (activeStep === 'suit' && selectedSuitId && !showSuitBox) {
+                    setShowSuitBox(true);
+                  }
+                }}
+                className="relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] rounded-sm overflow-hidden will-change-transform origin-center"
+                style={{
+                  ...(bgColor === 'transparent' ? CHECKER_STYLE : undefined),
+                  transform: `translate3d(${previewPan.x}px, ${previewPan.y}px, 0) scale(${previewZoom})`,
+                }}
+              >
+                <canvas
+                  ref={compositePreviewRef}
+                  className="block max-w-full max-h-[calc(100vh-225px)] lg:max-h-[calc(100vh-118px)] w-auto h-auto object-contain rounded-sm"
+                  style={{ imageRendering: previewZoom >= 2.2 ? 'pixelated' : 'auto' }}
+                />
+
+                {hasBorder && (
+                  <div
+                    className="pointer-events-none absolute inset-0 rounded-sm"
+                    style={{
+                      boxShadow: `inset 0 0 0 ${Math.max(1, borderThickness)}px #000000`,
+                    }}
+                  />
+                )}
+
+                {/* ====== CRISP 1mm HAIRLINE SUIT HANDLER SHOW BOX (STRICTLY INSIDE PHOTO PREVIEW) ====== */}
+                {suitOverlayBox && (
+                  <div
+                    data-studio-suit-box="true"
+                    className="absolute z-20 touch-none"
+                    style={{
+                      left: `${suitOverlayBox.left}px`,
+                      top: `${suitOverlayBox.top}px`,
+                      width: `${suitOverlayBox.width}px`,
+                      height: `${suitOverlayBox.height}px`,
+                      transform: `rotate(${suitOverlayBox.rotation}deg)`,
+                      transformOrigin: 'center center',
+                    }}
+                  >
+                    {/* Draggable interior + razor-thin 1mm hairline border (1px outer orange + subtle white inner line) */}
+                    <div
+                      onPointerDown={(e) => startSuitHandleDrag(e, 'move')}
+                      className={`absolute inset-0 ${
+                        activeSuitDrag === 'move' ? 'cursor-grabbing' : 'cursor-move'
+                      }`}
+                      style={{
+                        border: '1px solid #F97316',
+                        boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.65), 0 0 0 1px rgba(15,23,42,0.45)',
+                      }}
+                    />
+
+                    {/* Subtle center vertical alignment hairline for easy collar centering */}
+                    <div
+                      className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2"
+                      style={{ width: '1px', backgroundColor: 'rgba(249,115,22,0.35)' }}
+                    />
+
+                    {/* Collar anchor dot */}
+                    {processedSuit && (
+                      <div
+                        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#F97316] bg-white shadow-sm"
+                        style={{
+                          left: `${suitOverlayBox.collarLeftPct}%`,
+                          top: `${suitOverlayBox.collarTopPct}%`,
+                        }}
+                      />
+                    )}
+
+                    {/* Top rotation handle cleanly INSIDE the box border so it never spills outside the photo */}
+                    <button
+                      type="button"
+                      onPointerDown={(e) => startSuitHandleDrag(e, 'rotate')}
+                      aria-label="Rotate suit"
+                      title="Drag to tilt/rotate suit"
+                      className="absolute top-1.5 left-1/2 -translate-x-1/2 w-6 h-6 flex items-center justify-center cursor-grab active:cursor-grabbing"
+                      style={{ transform: `translateX(-50%) scale(${suitHandleScale})` }}
+                    >
+                      <span className="w-3.5 h-3.5 rounded-full bg-white/95 border-[1.5px] border-[#F97316] shadow flex items-center justify-center">
+                        <span className="w-1 h-1 rounded-full bg-[#F97316]" />
+                      </span>
+                    </button>
+
+                    {/* 4 Corner Scale Handles inset neatly inside photo preview bounds */}
+                    {(
+                      [
+                        { mode: 'scale-nw', cls: 'top-0 left-0 cursor-nwse-resize', label: 'Scale top-left' },
+                        { mode: 'scale-ne', cls: 'top-0 right-0 cursor-nesw-resize', label: 'Scale top-right' },
+                        { mode: 'scale-sw', cls: 'bottom-0 left-0 cursor-nesw-resize', label: 'Scale bottom-left' },
+                        { mode: 'scale-se', cls: 'bottom-0 right-0 cursor-nwse-resize', label: 'Scale bottom-right' },
+                      ] as Array<{ mode: SuitDragHandleMode; cls: string; label: string }>
+                    ).map((h) => (
+                      <button
+                        key={h.mode}
+                        type="button"
+                        onPointerDown={(e) => startSuitHandleDrag(e, h.mode)}
+                        aria-label={h.label}
+                        title="Drag corner to scale suit"
+                        className={`absolute ${h.cls} w-5 h-5 flex items-center justify-center`}
+                        style={{ transform: `scale(${suitHandleScale})` }}
+                      >
+                        <span className="w-2.5 h-2.5 bg-white border-[1.5px] border-[#F97316] rounded-[2px] shadow" />
+                      </button>
+                    ))}
+
+                    {/* Left & Right Shoulder Width Handles flush inside border */}
+                    <button
+                      type="button"
+                      onPointerDown={(e) => startSuitHandleDrag(e, 'width-w')}
+                      aria-label="Adjust suit width left"
+                      title="Drag to adjust shoulder width"
+                      className="absolute top-1/2 left-0 w-5 h-7 flex items-center justify-center cursor-ew-resize"
+                      style={{ transform: `translateY(-50%) scale(${suitHandleScale})` }}
+                    >
+                      <span className="w-1.5 h-5 bg-white border border-[#F97316] rounded-full shadow" />
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => startSuitHandleDrag(e, 'width-e')}
+                      aria-label="Adjust suit width right"
+                      title="Drag to adjust shoulder width"
+                      className="absolute top-1/2 right-0 w-5 h-7 flex items-center justify-center cursor-ew-resize"
+                      style={{ transform: `translateY(-50%) scale(${suitHandleScale})` }}
+                    >
+                      <span className="w-1.5 h-5 bg-white border border-[#F97316] rounded-full shadow" />
+                    </button>
+
+                    {/* Bottom Torso Height Handle flush inside border */}
+                    <button
+                      type="button"
+                      onPointerDown={(e) => startSuitHandleDrag(e, 'height-s')}
+                      aria-label="Adjust suit height"
+                      title="Drag to adjust suit height"
+                      className="absolute bottom-0 left-1/2 w-7 h-5 flex items-center justify-center cursor-ns-resize"
+                      style={{ transform: `translateX(-50%) scale(${suitHandleScale})` }}
+                    >
+                      <span className="w-5 h-1.5 bg-white border border-[#F97316] rounded-full shadow" />
+                    </button>
+                  </div>
+                )}
+
+                {isLoadingSuit && activeStep === 'suit' && (
+                  <div className="absolute inset-0 bg-slate-950/35 flex items-center justify-center rounded-sm">
+                    <Loader2 className="w-7 h-7 text-[#F97316] animate-spin" />
+                  </div>
+                )}
+                {isRemovingBg && <AiScannerOverlay />}
+              </div>
+
+              {/* Live numeric transform readout while adjusting suit */}
+              {activeStep === 'suit' && activeSuitDrag && (
+                <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-full bg-slate-950/90 border border-[#F97316]/60 text-[10px] font-mono font-bold text-orange-200 whitespace-nowrap shadow-lg">
+                  {activeSuitDrag === 'move'
+                    ? `X ${suitTransform.x.toFixed(1)}% · Y ${suitTransform.y.toFixed(1)}%`
+                    : activeSuitDrag === 'rotate'
+                      ? `Tilt ${suitTransform.rotation.toFixed(1)}°`
+                      : `Scale ${Math.round(suitTransform.scale * 100)}% · W ${Math.round(suitTransform.scaleX * 100)}% · H ${Math.round(suitTransform.scaleY * 100)}%`}
+                </div>
+              )}
             </div>
           )}
-          {!showCompare && activeTool === 'clone' && (isPickingClone || !cloneSource) && (
+
+          {/* STEP 4 STAGE: Live Print Sheet Preview */}
+          {isPassportMode && activeStep === 'print' && !loadError && (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-2 overflow-hidden">
+              {printLayout.isValid ? (
+                <div
+                  className="will-change-transform origin-center"
+                  style={{
+                    transform: `translate3d(${previewPan.x}px, ${previewPan.y}px, 0) scale(${previewZoom})`,
+                  }}
+                >
+                  <canvas
+                    ref={sheetPreviewRef}
+                    className="block max-w-full max-h-[calc(100vh-225px)] lg:max-h-[calc(100vh-120px)] w-auto h-auto shadow-[0_24px_64px_rgba(0,0,0,0.65)] rounded bg-white"
+                  />
+                </div>
+              ) : (
+                <div className="max-w-xs text-center p-4 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-xs">
+                  Paper size is too small for even one photo at this preset size.
+                </div>
+              )}
+              {printLayout.isValid && (
+                <div className="text-[11px] font-mono text-slate-300 bg-slate-900/90 border border-slate-700 rounded-full px-3 py-1">
+                  {printLayout.isSingle
+                    ? `Single Passport Photo · ${dpi} DPI`
+                    : `${paperSize.name} · ${printLayout.photoCount} Photos (${printLayout.cols}×${printLayout.rows}) · ${dpi} DPI`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Touchup overlays */}
+          {activeStep === 'touchup' && showCompare && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] font-bold shadow-lg">
+              Viewing Original (Before)
+            </div>
+          )}
+          {activeStep === 'touchup' && !showCompare && activeTool === 'clone' && (isPickingClone || !cloneSource) && (
             <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-bold shadow-lg">
               Tap a clean area on the photo to set Clone source
             </div>
           )}
 
-          {/* Live Clone Source Marker */}
           {cloneScreenPos && !showCompare && (
             <div
               className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-emerald-400 shadow-[0_0_0_1px_rgba(0,0,0,0.65)]"
@@ -1390,7 +3250,6 @@ export default function TouchupStudioModal({
             </div>
           )}
 
-          {/* Live Zoom-Accurate Brush Cursor Ring */}
           {showBrushRing && cursorInfo && (
             <div
               className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white shadow-[0_0_0_1px_rgba(15,23,42,0.85)]"
@@ -1411,218 +3270,392 @@ export default function TouchupStudioModal({
                 />
               )}
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 rounded-full bg-orange-400 shadow-[0_0_0_1px_rgba(0,0,0,0.7)]" />
+              {cursorInfo.isTouch && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/90 border border-white/25 text-[9px] font-mono text-white whitespace-nowrap">
+                  {brushSize}px
+                </div>
+              )}
             </div>
           )}
 
-          {/* Floating Bottom Zoom Control Bar */}
+          {/* Floating Zoom Bar on ALL 4 STEPS (mouse scroll + pinch zoom + slider) */}
           {natSize && !loadError && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 shadow-xl backdrop-blur-sm">
+            <div
+              data-studio-suit-keep-open="true"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 shadow-xl backdrop-blur-sm"
+            >
               <button
                 type="button"
-                onClick={() => setZoom((z) => clamp(z / 1.25, 0.15, 6))}
+                onClick={() => {
+                  if (activeStep === 'touchup') {
+                    setZoom((z) => clamp(z / 1.25, 0.15, 8));
+                  } else {
+                    setPreviewZoom((z) => {
+                      const next = clamp(z / 1.25, 0.15, 8);
+                      if (next <= 1.02) setPreviewPan({ x: 0, y: 0 });
+                      return next;
+                    });
+                  }
+                }}
                 className="p-1 rounded-full hover:bg-slate-800 text-slate-200 cursor-pointer"
                 title="Zoom Out"
-                aria-label="Zoom Out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
               <input
                 type="range"
                 min={15}
-                max={500}
-                value={Math.round(zoom * 100)}
-                onChange={(e) => setZoom(Number(e.target.value) / 100)}
+                max={800}
+                value={Math.round((activeStep === 'touchup' ? zoom : previewZoom) * 100)}
+                onChange={(e) => {
+                  const val = Number(e.target.value) / 100;
+                  if (activeStep === 'touchup') {
+                    setZoom(val);
+                  } else {
+                    setPreviewZoom(val);
+                    if (val <= 1.02) setPreviewPan({ x: 0, y: 0 });
+                  }
+                }}
                 className="w-16 sm:w-24 accent-[#F97316] cursor-pointer"
-                aria-label="Zoom percentage"
               />
-              <span className="text-[11px] font-mono text-slate-200 min-w-[38px] text-center">
-                {Math.round(zoom * 100)}%
+              <span className="text-[11px] font-mono text-slate-200 min-w-[40px] text-center">
+                {Math.round((activeStep === 'touchup' ? zoom : previewZoom) * 100)}%
               </span>
               <button
                 type="button"
-                onClick={() => setZoom((z) => clamp(z * 1.25, 0.15, 6))}
+                onClick={() => {
+                  if (activeStep === 'touchup') {
+                    setZoom((z) => clamp(z * 1.25, 0.15, 8));
+                  } else {
+                    setPreviewZoom((z) => clamp(z * 1.25, 0.15, 8));
+                  }
+                }}
                 className="p-1 rounded-full hover:bg-slate-800 text-slate-200 cursor-pointer"
                 title="Zoom In"
-                aria-label="Zoom In"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
               <div className="w-px h-4 bg-slate-700 mx-0.5" />
               <button
                 type="button"
-                onClick={() => fitToViewport(natSize.w, natSize.h)}
-                className="px-2 py-0.5 rounded-full text-[10px] font-bold hover:bg-slate-800 text-slate-200 cursor-pointer flex items-center gap-0.5"
-                title="Fit to screen (0)"
+                onClick={() => {
+                  if (activeStep === 'touchup') {
+                    fitToViewport(natSize.w, natSize.h);
+                  } else {
+                    setPreviewZoom(1);
+                    setPreviewPan({ x: 0, y: 0 });
+                  }
+                }}
+                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold hover:bg-slate-800 text-slate-200 cursor-pointer flex items-center gap-0.5"
               >
                 <Maximize2 className="w-3 h-3" />
-                <span>Fit</span>
+                Fit
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
+                  if (activeStep === 'touchup') {
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                  } else {
+                    setPreviewZoom(1);
+                    setPreviewPan({ x: 0, y: 0 });
+                  }
                 }}
-                className="px-2 py-0.5 rounded-full text-[10px] font-bold hover:bg-slate-800 text-slate-200 cursor-pointer"
-                title="Actual 1:1 Pixels (1)"
+                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold hover:bg-slate-800 text-slate-200 cursor-pointer"
               >
                 100%
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeStep === 'touchup') {
+                    setZoom(4);
+                  } else {
+                    setPreviewZoom(2);
+                  }
+                }}
+                className="hidden sm:inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-bold hover:bg-slate-800 text-orange-300 cursor-pointer"
+                title={activeStep === 'touchup' ? '400% zoom for fine edge & speck removal' : '200% zoom for precise suit alignment'}
+              >
+                {activeStep === 'touchup' ? '400%' : '200%'}
               </button>
             </div>
           )}
         </main>
 
-        {/* Mobile Bottom Toolbar + Collapsible Brush Options */}
-        <div className="lg:hidden shrink-0 bg-slate-900 border-t border-slate-800">
-          {showMobileOptions && (
-            <div className="px-3 py-2.5 border-b border-slate-800 space-y-2.5 bg-slate-950/60">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-white">{activeToolMeta.label}</span>
-                <div className="flex items-center gap-1">
-                  {BG_SWATCHES.map((sw) => (
+        {/* ==================== MOBILE BOTTOM CONTROLS ==================== */}
+        <div className="lg:hidden shrink-0 bg-slate-900 border-t border-slate-800 max-h-[42vh] overflow-y-auto">
+          {activeStep === 'touchup' && (
+            <>
+              {showMobileOptions && (
+                <div className="px-3 py-2 border-b border-slate-800 space-y-2 bg-slate-950/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-white">{activeToolMeta.label}</span>
+                    <div className="flex items-center gap-1">
+                      {BG_SWATCHES.map((sw) => (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => setTouchupBackdrop(sw.id)}
+                          className={`w-5 h-5 rounded border cursor-pointer ${
+                            touchupBackdrop === sw.id ? 'border-[#F97316] ring-1 ring-[#F97316]' : 'border-slate-600'
+                          }`}
+                          style={sw.color === 'checker' ? CHECKER_STYLE : { backgroundColor: sw.color }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {activeTool !== 'pan' && activeTool !== 'magic-erase' && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-slate-300">
+                          <span>Size</span>
+                          <span className="font-mono text-orange-300">{brushSize}px</span>
+                        </div>
+                        <input type="range" min={2} max={200} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                      </div>
+                    )}
+                    {activeToolMeta.usesStrength && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-slate-300">
+                          <span>Strength</span>
+                          <span className="font-mono">{brushStrength}%</span>
+                        </div>
+                        <input type="range" min={10} max={100} value={brushStrength} onChange={(e) => setBrushStrength(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                      </div>
+                    )}
+                    {activeToolMeta.usesSoftness && (
+                      <div className="col-span-2">
+                        <div className="flex justify-between text-[10px] text-slate-300">
+                          <span>Softness</span>
+                          <span className="font-mono">{brushSoftness}%</span>
+                        </div>
+                        <input type="range" min={0} max={100} value={brushSoftness} onChange={(e) => setBrushSoftness(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                      </div>
+                    )}
+                    {activeToolMeta.usesTolerance && (
+                      <div className="col-span-2">
+                        <div className="flex justify-between text-[10px] text-slate-300">
+                          <span>Tolerance</span>
+                          <span className="font-mono">{magicTolerance}</span>
+                        </div>
+                        <input type="range" min={2} max={80} value={magicTolerance} onChange={(e) => setMagicTolerance(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                      </div>
+                    )}
+                  </div>
+
+                  {activeTool !== 'pan' && activeTool !== 'magic-erase' && (
+                    <div className="flex items-center gap-1">
+                      {MICRO_BRUSH_PRESETS.map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setBrushSize(sz)}
+                          className={`flex-1 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                            brushSize === sz
+                              ? 'bg-[#F97316] text-white border-[#F97316]'
+                              : 'bg-slate-800 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {sz}px
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeToolMeta.usesClone && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsPickingClone((v) => !v)}
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          isPickingClone
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                            : 'bg-slate-800 text-slate-200 border-slate-700'
+                        }`}
+                      >
+                        {isPickingClone ? 'Tap Photo…' : cloneSource ? 'Change Source' : 'Pick Source'}
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                        <input type="checkbox" checked={cloneHeal} onChange={(e) => setCloneHeal(e.target.checked)} className="accent-[#F97316]" />
+                        Heal
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center gap-1.5 px-2 py-2 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileOptions((v) => !v)}
+                  className={`shrink-0 flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                    showMobileOptions ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-[#F97316]" />
+                  <span>Options</span>
+                </button>
+                <div className="w-px h-7 bg-slate-700 shrink-0" />
+                {STUDIO_TOOLS.map((tool) => {
+                  const Icon = tool.icon;
+                  const active = activeTool === tool.id;
+                  return (
                     <button
-                      key={sw.id}
+                      key={tool.id}
                       type="button"
-                      onClick={() => setPreviewBg(sw.id)}
-                      aria-label={sw.label}
-                      className={`w-5 h-5 rounded border cursor-pointer ${
-                        previewBg === sw.id ? 'border-[#F97316] ring-1 ring-[#F97316]' : 'border-slate-600'
+                      onClick={() => selectTool(tool.id)}
+                      className={`shrink-0 flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border cursor-pointer ${
+                        active ? 'bg-[#F97316]/20 border-[#F97316] text-orange-300' : 'bg-slate-800/70 border-slate-800 text-slate-300'
                       }`}
-                      style={sw.color === 'checker' ? CHECKER_STYLE : { backgroundColor: sw.color }}
-                    />
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{tool.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {isPassportMode && activeStep === 'suit' && (
+            <div data-studio-suit-keep-open="true" className="p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+                  {(['all', 'men', 'women'] as SuitCategory[]).map((cat) => (
+                    <button key={cat} type="button" onClick={() => onChangeSuitCategory?.(cat)} className={`px-2 py-1 rounded text-[10px] font-bold capitalize cursor-pointer ${suitCategory === cat ? 'bg-[#F97316] text-white' : 'text-slate-400'}`}>
+                      {cat}
+                    </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                {activeTool !== 'pan' && activeTool !== 'magic-erase' && (
-                  <div className="space-y-0.5">
-                    <div className="flex justify-between text-[10px] text-slate-300">
-                      <span>Size</span>
-                      <span className="font-mono text-orange-300">{brushSize}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={4}
-                      max={200}
-                      value={brushSize}
-                      onChange={(e) => setBrushSize(Number(e.target.value))}
-                      className="w-full accent-[#F97316]"
-                    />
-                  </div>
-                )}
-                {activeToolMeta.usesStrength && (
-                  <div className="space-y-0.5">
-                    <div className="flex justify-between text-[10px] text-slate-300">
-                      <span>Strength</span>
-                      <span className="font-mono">{brushStrength}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={10}
-                      max={100}
-                      value={brushStrength}
-                      onChange={(e) => setBrushStrength(Number(e.target.value))}
-                      className="w-full accent-[#F97316]"
-                    />
-                  </div>
-                )}
-                {activeToolMeta.usesSoftness && (
-                  <div className="space-y-0.5 col-span-2">
-                    <div className="flex justify-between text-[10px] text-slate-300">
-                      <span>Softness</span>
-                      <span className="font-mono">{brushSoftness}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={brushSoftness}
-                      onChange={(e) => setBrushSoftness(Number(e.target.value))}
-                      className="w-full accent-[#F97316]"
-                    />
-                  </div>
-                )}
-                {activeToolMeta.usesTolerance && (
-                  <div className="space-y-0.5 col-span-2">
-                    <div className="flex justify-between text-[10px] text-slate-300">
-                      <span>Tolerance</span>
-                      <span className="font-mono">{magicTolerance}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={6}
-                      max={80}
-                      value={magicTolerance}
-                      onChange={(e) => setMagicTolerance(Number(e.target.value))}
-                      className="w-full accent-[#F97316]"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {activeToolMeta.usesClone && (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsPickingClone((v) => !v)}
-                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                      isPickingClone
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                        : 'bg-slate-800 text-slate-200 border-slate-700'
-                    }`}
-                  >
-                    {isPickingClone ? 'Tap Photo…' : cloneSource ? 'Change Source' : 'Pick Source'}
+                <div className="flex items-center gap-1.5">
+                  {selectedSuitId && (
+                    <>
+                      <button type="button" onClick={() => setShowSuitBox((v) => !v)} className={`px-2 py-1 rounded text-[10px] font-bold border cursor-pointer ${showSuitBox ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-300'}`}>
+                        {showSuitBox ? 'Box On' : 'Box Off'}
+                      </button>
+                      <button type="button" onClick={() => onAutoFitSuit?.()} className="px-2 py-1 rounded bg-[#F97316] text-white text-[10px] font-bold cursor-pointer">
+                        Auto Fit
+                      </button>
+                    </>
+                  )}
+                  <button type="button" onClick={() => customSuitInputRef.current?.click()} className="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    Upload
                   </button>
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={cloneHeal}
-                      onChange={(e) => setCloneHeal(e.target.checked)}
-                      className="accent-[#F97316]"
-                    />
-                    Heal
-                  </label>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button type="button" onClick={() => onSelectSuit?.(null)} className={`shrink-0 w-14 h-16 rounded-lg border flex flex-col items-center justify-center text-[9px] font-semibold cursor-pointer ${!selectedSuitId ? 'bg-[#F97316]/20 border-[#F97316] text-orange-300' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
+                  <Trash2 className="w-3.5 h-3.5 mb-0.5" />
+                  None
+                </button>
+                {filteredSuits.map((item) => (
+                  <button key={item.id} type="button" onClick={() => onSelectSuit?.(item.id)} className={`shrink-0 w-14 h-16 p-1 rounded-lg border flex flex-col items-center justify-between text-[8px] cursor-pointer ${selectedSuitId === item.id ? 'bg-[#F97316]/20 border-[#F97316] text-orange-200' : 'bg-slate-800 border-slate-700 text-slate-300'}`}>
+                    <div className="w-full h-10 bg-white rounded overflow-hidden flex items-center justify-center">
+                      <img src={suitThumbs[item.id] || item.src} alt={item.name} className="w-full h-full object-contain" />
+                    </div>
+                    <span className="truncate w-full text-center">{item.name.split(' ')[0]}</span>
+                  </button>
+                ))}
+              </div>
+              {selectedSuitId && (
+                <div className="grid grid-cols-3 gap-2 pt-0.5">
+                  <div>
+                    <div className="flex justify-between text-[9px] text-slate-300"><span>Scale</span><span>{Math.round(suitTransform.scale * 100)}%</span></div>
+                    <input type="range" min={45} max={185} value={Math.round(suitTransform.scale * 100)} onChange={(e) => onUpdateSuitTransform?.((p) => ({ ...p, scale: Number(e.target.value) / 100 }))} className="w-full accent-[#F97316]" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[9px] text-slate-300"><span>Width</span><span>{Math.round(suitTransform.scaleX * 100)}%</span></div>
+                    <input type="range" min={70} max={145} value={Math.round(suitTransform.scaleX * 100)} onChange={(e) => onUpdateSuitTransform?.((p) => ({ ...p, scaleX: Number(e.target.value) / 100 }))} className="w-full accent-[#F97316]" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[9px] text-slate-300"><span>Tilt</span><span>{Math.round(suitTransform.rotation)}°</span></div>
+                    <input type="range" min={-25} max={25} value={Math.round(suitTransform.rotation)} onChange={(e) => onUpdateSuitTransform?.((p) => ({ ...p, rotation: Number(e.target.value) }))} className="w-full accent-[#F97316]" />
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* Compact mobile quick row: Brush Settings toggle + horizontally scrollable tools */}
-          <div className="flex items-center gap-1.5 px-2 py-2 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setShowMobileOptions((v) => !v)}
-              className={`shrink-0 flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
-                showMobileOptions
-                  ? 'bg-slate-700 border-slate-500 text-white'
-                  : 'bg-slate-800 border-slate-700 text-slate-200'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4 text-[#F97316]" />
-              <span>Options</span>
-            </button>
-            <div className="w-px h-7 bg-slate-700 shrink-0" />
-            {STUDIO_TOOLS.map((tool) => {
-              const Icon = tool.icon;
-              const active = activeTool === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => selectTool(tool.id)}
-                  className={`shrink-0 flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border cursor-pointer ${
-                    active
-                      ? 'bg-[#F97316]/20 border-[#F97316] text-orange-300'
-                      : 'bg-slate-800/70 border-slate-800 text-slate-300'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{tool.shortLabel}</span>
+          {isPassportMode && activeStep === 'background' && (
+            <div className="p-2.5 space-y-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {colors.map((c) => (
+                  <button key={c.value} type="button" onClick={() => onSelectBgColor?.(c.value)} className={`shrink-0 w-9 h-9 rounded-lg border-2 cursor-pointer ${bgColor === c.value ? 'border-[#F97316] scale-105' : 'border-slate-700'}`} style={c.value === 'transparent' ? CHECKER_STYLE : { backgroundColor: c.value }} title={c.name} />
+                ))}
+                <label className="shrink-0 w-9 h-9 rounded-lg border-2 border-slate-700 flex items-center justify-center relative overflow-hidden cursor-pointer" style={{ backgroundColor: customColor }}>
+                  <input type="color" value={customColor} onChange={(e) => { onChangeCustomColor?.(e.target.value); onSelectBgColor?.('custom'); }} className="opacity-0 absolute inset-0" />
+                  <span className="text-[8px] font-bold bg-slate-950/70 px-1 rounded text-white">Pick</span>
+                </label>
+                <button type="button" onClick={() => customBgInputRef.current?.click()} className="shrink-0 px-2.5 h-9 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center gap-1 cursor-pointer">
+                  <Upload className="w-3 h-3 text-[#F97316]" />
+                  BG
                 </button>
-              );
-            })}
-          </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <div className="flex justify-between text-[9px] text-slate-300"><span>Light</span><span>{brightness}%</span></div>
+                  <input type="range" min={50} max={150} value={brightness} onChange={(e) => onChangeBrightness?.(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[9px] text-slate-300"><span>Contrast</span><span>{contrast}%</span></div>
+                  <input type="range" min={50} max={150} value={contrast} onChange={(e) => onChangeContrast?.(Number(e.target.value))} className="w-full accent-[#F97316]" />
+                </div>
+                <label className="flex flex-col items-center justify-center text-[9px] text-slate-300">
+                  <span>Border</span>
+                  <input type="checkbox" checked={hasBorder} onChange={(e) => onToggleBorder?.(e.target.checked)} className="accent-[#F97316] mt-0.5" />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {isPassportMode && activeStep === 'print' && (
+            <div className="p-2.5 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={paperSize.id}
+                  onChange={(e) => {
+                    const p = paperSizes.find((item) => item.id === e.target.value);
+                    if (p) onSelectPaperSize?.(p);
+                  }}
+                  className="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                >
+                  {paperSizes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-3 gap-1">
+                  {[150, 300, 600].map((d) => (
+                    <button key={d} type="button" onClick={() => onChangeDpi?.(d)} className={`rounded text-[10px] font-bold border cursor-pointer ${dpi === d ? 'bg-[#F97316] text-white border-[#F97316]' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" onClick={() => triggerExportWithSync(onPrintSheet)} className="py-2 rounded-lg bg-[#F97316] text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
+                  <Printer className="w-3.5 h-3.5" />
+                  Print
+                </button>
+                <button type="button" onClick={() => triggerExportWithSync(onDownloadPdf)} className="py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
+                  <FileText className="w-3.5 h-3.5" />
+                  PDF
+                </button>
+                <button type="button" onClick={() => triggerExportWithSync(() => onDownloadSheet?.('jpg'))} className="py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer">
+                  <Download className="w-3.5 h-3.5" />
+                  Sheet JPG
+                </button>
+                <button type="button" onClick={() => triggerExportWithSync(onDownloadSingle)} className="py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer">
+                  <ImageDown className="w-3.5 h-3.5" />
+                  Single PNG
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
