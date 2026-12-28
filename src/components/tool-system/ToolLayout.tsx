@@ -87,7 +87,7 @@ export default function ToolLayout({
   const fileName = Array.isArray(file) ? `${file.length} files` : file?.name || '';
 
   return (
-    <div className="flex flex-col flex-1 w-full min-h-0">
+    <div className="flex flex-col flex-1 w-full h-full min-h-0">
       <AnimatePresence mode="wait">
         {state === 'BEFORE' && (
           <motion.div

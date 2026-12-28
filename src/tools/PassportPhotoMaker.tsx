@@ -6984,6 +6984,32 @@ export default function PassportPhotoMaker() {
             nudgeSuit(dx, dy);
           }}
           suitEraseMaskRef={suitEraseMaskRef}
+          suitMaskVersion={suitMaskVersion}
+          canUndoSuitMask={suitMaskHistoryIndex > 0}
+          canRedoSuitMask={suitMaskHistoryIndex < suitMaskHistory.length - 1}
+          onCommitSuitMask={(maskUrl) => {
+            addToSuitMaskHistory(maskUrl);
+            setSuitMaskVersion((v) => v + 1);
+            syncTouchupSuitOverlays();
+          }}
+          onUndoSuitMask={() => {
+            if (suitMaskHistoryIndex > 0) {
+              const prevIndex = suitMaskHistoryIndex - 1;
+              setSuitMaskHistoryIndex(prevIndex);
+              restoreSuitMaskFromDataUrl(suitMaskHistory[prevIndex] || '');
+            }
+          }}
+          onRedoSuitMask={() => {
+            if (suitMaskHistoryIndex < suitMaskHistory.length - 1) {
+              const nextIndex = suitMaskHistoryIndex + 1;
+              setSuitMaskHistoryIndex(nextIndex);
+              restoreSuitMaskFromDataUrl(suitMaskHistory[nextIndex] || '');
+            }
+          }}
+          onResetSuitMask={() => {
+            clearSuitEraseMask();
+            syncTouchupSuitOverlays();
+          }}
           paperSizes={PAPER_SIZES}
           paperSize={paperSize}
           onSelectPaperSize={(p) => {

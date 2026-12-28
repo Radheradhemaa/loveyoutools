@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2, Eraser, Paintbrush, Sliders, Sparkles, RefreshCw, Undo, Redo, Maximize2, Crop as CropIcon, RotateCcw, RotateCw, ZoomIn, ZoomOut, Target, MousePointerClick } from 'lucide-react';
+import { Upload, Download, Loader2, X, Wand2, Image as ImageIcon, Check, Trash2, Eraser, Paintbrush, Sliders, Sparkles, RefreshCw, Undo, Redo, Maximize2, Crop as CropIcon, RotateCcw, RotateCw, ZoomIn, ZoomOut, Target, MousePointerClick, Plus } from 'lucide-react';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import ToolLayout from '../components/tool-system/ToolLayout';
@@ -8,6 +8,15 @@ import TouchupStudioModal from '../components/TouchupStudioModal';
 import { removeBackground as runBgRemoval, ensurePreloaded, magicEraseObjectAtPoint, BgRemovalOptions } from '../lib/bgRemoval';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
 import { drawSteppedHighQuality } from '../lib/touchupCanvas';
+import {
+  BACKGROUND_COLOR_PRESETS,
+  STOCK_BACKGROUND_CATEGORIES,
+  STOCK_BACKGROUNDS,
+  DEFAULT_BG_IMAGE_SETTINGS,
+  computeBackgroundDrawRect,
+  type StockBgCategory,
+  type BgImageSettings,
+} from '../lib/stockBackgrounds';
 
 function ToolFileSync({
   file,
@@ -40,9 +49,118 @@ export default function BackgroundRemover() {
   const [bgColor, setBgColor] = useState('transparent');
   const [customColor, setCustomColor] = useState('#ffffff');
   const [customBgImage, setCustomBgImage] = useState<string | null>(null);
+  const [bgPanelTab, setBgPanelTab] = useState<'colors' | 'blur' | 'stock' | 'uploads'>('colors');
+  const [stockCategory, setStockCategory] = useState<StockBgCategory>('all');
+  const [selectedStockBgId, setSelectedStockBgId] = useState<string | null>(null);
+  const [uploadedBgItems, setUploadedBgItems] = useState<Array<{ id: string; name: string; dataUrl: string }>>([]);
+  const [activeUploadedBgId, setActiveUploadedBgId] = useState<string | null>(null);
+  const [bgImageSettings, setBgImageSettings] = useState<BgImageSettings>(DEFAULT_BG_IMAGE_SETTINGS);
   const customBgImgRef = useRef<HTMLImageElement | null>(null);
   const bgUploadInputRef = useRef<HTMLInputElement>(null);
   const [blurAmount, setBlurAmount] = useState(10);
+
+  // Keep export image ref synced whenever active stock or custom background changes
+  useEffect(() => {
+    if (!customBgImage) {
+      customBgImgRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) customBgImgRef.current = img;
+    };
+    img.src = customBgImage;
+    return () => {
+      cancelled = true;
+    };
+  }, [customBgImage]);
+
+  const applyStockBackground = useCallback((stockId: string, dataUrl: string) => {
+    setSelectedStockBgId(stockId);
+    setActiveUploadedBgId(null);
+    setCustomBgImage(dataUrl);
+    setBgColor('custom-image');
+    const img = new Image();
+    img.onload = () => {
+      customBgImgRef.current = img;
+    };
+    img.src = dataUrl;
+  }, []);
+
+  const applyUploadedBackground = useCallback((item: { id: string; dataUrl: string }) => {
+    setActiveUploadedBgId(item.id);
+    setSelectedStockBgId(null);
+    setCustomBgImage(item.dataUrl);
+    setBgColor('custom-image');
+    const img = new Image();
+    img.onload = () => {
+      customBgImgRef.current = img;
+    };
+    img.src = item.dataUrl;
+  }, []);
+
+  const clearActiveBgImage = useCallback(() => {
+    setCustomBgImage(null);
+    setSelectedStockBgId(null);
+    setActiveUploadedBgId(null);
+    customBgImgRef.current = null;
+    setBgColor('transparent');
+  }, []);
+
+  const handleUploadBgFiles = useCallback((fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (files.length === 0) return;
+    files.forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target?.result as string;
+        if (!dataUrl) return;
+        const item = {
+          id: `up-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name.replace(/\.[^.]+$/, '').slice(0, 22) || 'Custom BG',
+          dataUrl,
+        };
+        setUploadedBgItems((prev) => [item, ...prev].slice(0, 18));
+        if (idx === 0) {
+          applyUploadedBackground(item);
+          setBgPanelTab('uploads');
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }, [applyUploadedBackground]);
+
+  const removeUploadedBgItem = useCallback((id: string) => {
+    setUploadedBgItems((prev) => prev.filter((item) => item.id !== id));
+    if (activeUploadedBgId === id) {
+      setActiveUploadedBgId(null);
+      setCustomBgImage(null);
+      customBgImgRef.current = null;
+      setBgColor('transparent');
+    }
+  }, [activeUploadedBgId]);
+
+  const renderPreviewBgImageStyle = useCallback((): React.CSSProperties => {
+    const zoomScale = Math.max(1, bgImageSettings.scale / 100);
+    const objectFit: React.CSSProperties['objectFit'] = bgImageSettings.fit === 'fill' ? 'fill' : bgImageSettings.fit;
+    const filterParts: string[] = [];
+    if (bgImageSettings.blur > 0) filterParts.push(`blur(${bgImageSettings.blur}px)`);
+    if (bgImageSettings.brightness !== 100) filterParts.push(`brightness(${bgImageSettings.brightness}%)`);
+    return {
+      width: '100%',
+      height: '100%',
+      maxWidth: 'none',
+      maxHeight: 'none',
+      borderRadius: 0,
+      boxShadow: 'none',
+      objectFit,
+      objectPosition: 'center',
+      transform: `translate(${bgImageSettings.offsetX}%, ${bgImageSettings.offsetY}%) scale(${zoomScale})`,
+      filter: filterParts.length > 0 ? filterParts.join(' ') : 'none',
+    };
+  }, [bgImageSettings]);
   
   // MODNet AI Matting Options
   const [objectStrictness, setObjectStrictness] = useState(82);
@@ -445,9 +563,9 @@ export default function BackgroundRemover() {
 
   const getManualDisplayDims = (dims: { width: number; height: number } | null) => {
     const d = dims || { width: 500, height: 500 };
-    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
-    const maxW = isNarrow ? Math.max(180, window.innerWidth - 48) : 640;
-    const maxH = isNarrow ? Math.max(170, Math.min(280, Math.round(window.innerHeight * 0.28))) : 460;
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    const maxW = isNarrow ? Math.max(180, window.innerWidth - 40) : Math.max(360, Math.min(620, window.innerWidth - 440));
+    const maxH = isNarrow ? Math.max(150, Math.min(240, Math.round(window.innerHeight * 0.27))) : Math.max(300, Math.min(500, window.innerHeight - 210));
     const baseScale = Math.min(maxH / d.height, maxW / d.width, 1);
     const displayW = Math.max(40, Math.round(d.width * baseScale * zoom));
     const displayH = Math.max(40, Math.round(d.height * baseScale * zoom));
@@ -508,6 +626,8 @@ export default function BackgroundRemover() {
     setResultImage(null);
     setBgColor('transparent');
     setCustomBgImage(null);
+    setSelectedStockBgId(null);
+    setActiveUploadedBgId(null);
     customBgImgRef.current = null;
     setHistory([]);
     historyLenRef.current = 0;
@@ -571,6 +691,8 @@ export default function BackgroundRemover() {
     if (!customOptions) {
       setBgColor('transparent');
       setCustomBgImage(null);
+      setSelectedStockBgId(null);
+      setActiveUploadedBgId(null);
       customBgImgRef.current = null;
     }
 
@@ -641,6 +763,8 @@ export default function BackgroundRemover() {
     if (!imageSrc) return;
     setBgColor('transparent');
     setCustomBgImage(null);
+    setSelectedStockBgId(null);
+    setActiveUploadedBgId(null);
     customBgImgRef.current = null;
     removeBackground(imageSrc, {
       engine: 'modnet',
@@ -1159,21 +1283,36 @@ export default function BackgroundRemover() {
           ctx.drawImage(bgCanvas, 0, 0);
         }
       }
-    } else if (bgColor === 'custom-image' && customBgImgRef.current) {
+    } else if (bgColor === 'custom-image' && (customBgImgRef.current || customBgImage)) {
       const bgImg = customBgImgRef.current;
-      const imgRatio = bgImg.width / Math.max(1, bgImg.height);
-      const targetRatio = canvas.width / Math.max(1, canvas.height);
-      let drawW = canvas.width, drawH = canvas.height, offsetX = 0, offsetY = 0;
-      if (imgRatio > targetRatio) {
-        drawH = canvas.height;
-        drawW = canvas.height * imgRatio;
-        offsetX = (canvas.width - drawW) / 2;
-      } else {
-        drawW = canvas.width;
-        drawH = canvas.width / imgRatio;
-        offsetY = (canvas.height - drawH) / 2;
+      if (bgImg && (bgImg.naturalWidth || bgImg.width) > 0) {
+        const iw = bgImg.naturalWidth || bgImg.width;
+        const ih = bgImg.naturalHeight || bgImg.height;
+        const rect = computeBackgroundDrawRect(iw, ih, canvas.width, canvas.height, bgImageSettings);
+        const bgCanvas = document.createElement('canvas');
+        bgCanvas.width = canvas.width;
+        bgCanvas.height = canvas.height;
+        const bgCtx = bgCanvas.getContext('2d');
+        if (bgCtx) {
+          const filterParts: string[] = [];
+          if (bgImageSettings.blur > 0) {
+            // Scale blur proportionally from preview (~400px) to full-res export
+            const blurScaled = bgImageSettings.blur * Math.max(1, Math.min(canvas.width, canvas.height) / 420);
+            filterParts.push(`blur(${blurScaled.toFixed(1)}px)`);
+          }
+          if (bgImageSettings.brightness !== 100) {
+            filterParts.push(`brightness(${bgImageSettings.brightness}%)`);
+          }
+          bgCtx.filter = filterParts.length > 0 ? filterParts.join(' ') : 'none';
+          bgCtx.drawImage(bgImg, rect.x, rect.y, rect.w, rect.h);
+          bgCtx.filter = 'none';
+          if (bgImageSettings.dim > 0) {
+            bgCtx.fillStyle = `rgba(0,0,0,${Math.min(0.8, bgImageSettings.dim / 100)})`;
+            bgCtx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(bgCanvas, 0, 0);
+        }
       }
-      ctx.drawImage(bgImg, offsetX, offsetY, drawW, drawH);
     } else if (bgColor !== 'transparent') {
       ctx.fillStyle = bgColor === 'custom' ? customColor : bgColor;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1225,6 +1364,8 @@ export default function BackgroundRemover() {
       setResultImage(null);
       setBgColor('transparent');
       setCustomBgImage(null);
+      setSelectedStockBgId(null);
+      setActiveUploadedBgId(null);
       customBgImgRef.current = null;
       setProcessingError(null);
       setHistory([]);
@@ -1249,6 +1390,8 @@ export default function BackgroundRemover() {
       setResultImage(null);
       setBgColor('transparent');
       setCustomBgImage(null);
+      setSelectedStockBgId(null);
+      setActiveUploadedBgId(null);
       customBgImgRef.current = null;
       setProcessingError(null);
       setHistory([]);
@@ -1286,11 +1429,11 @@ export default function BackgroundRemover() {
         <>
           <ToolFileSync file={file} onFileChange={handleSelectedFile} />
           {imageSrc && (
-          <div className="tool-layout-container">
-            {/* --- SIDEBAR (CONTROLS) --- */}
-            <aside className="tool-sidebar">
-              <div className="sidebar-content">
-                <div className="space-y-4 sm:space-y-6">
+          <div className="tool-layout-container h-full min-h-0">
+            {/* --- SIDEBAR (SCROLLABLE RIGHT CONTROLS) --- */}
+            <aside className="tool-sidebar lg:!w-[332px] xl:!w-[368px] h-full min-h-0 flex flex-col overflow-hidden">
+              <div className="sidebar-content flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-3.5 sm:py-3.5 pb-6">
+                <div className="space-y-4">
                   {isCropping ? (
                     <div className="space-y-4 animate-in fade-in slide-in-from-left-4">
                       <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
@@ -1724,142 +1867,424 @@ export default function BackgroundRemover() {
                             </div>
                           </div>
 
-                          <h3 className="font-bold text-lg flex items-center gap-2 text-text-primary">
-                            <ImageIcon className="w-5 h-5 text-accent" /> Background
-                          </h3>
-
-                            <div className="grid grid-cols-5 gap-2.5">
-                              {[
-                                { color: 'transparent', label: 'Transparent' },
-                                { color: '#ffffff', label: 'Pure White' },
-                                { color: '#0000ff', label: 'Blue' },
-                                { color: '#eeeeee', label: 'Light Grey' },
-                                { color: 'portrait', label: 'Blur BG' },
-                                { color: '#1e3a8a', label: 'Navy' },
-                                { color: '#dc2626', label: 'Red' },
-                                { color: '#000000', label: 'Black' },
-                              ].map(item => (
+                          <div className="space-y-3 pt-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="font-bold text-sm flex items-center gap-1.5 text-text-primary">
+                                <ImageIcon className="w-4 h-4 text-accent" /> Background Studio
+                              </h3>
+                              {bgColor !== 'transparent' && (
                                 <button
-                                  key={item.color}
-                                  onClick={() => setBgColor(item.color)}
-                                  title={item.label}
-                                  className={`w-full aspect-square rounded-xl border-2 transition-all relative group flex items-center justify-center ${bgColor === item.color ? 'border-accent scale-105 shadow-md' : 'border-border/50 hover:border-border'}`}
-                                  style={{ 
-                                    backgroundColor: item.color === 'transparent' || item.color === 'portrait' ? 'transparent' : item.color,
-                                    backgroundImage: item.color === 'transparent' ? 'linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc 100%), linear-gradient(45deg, #ccc 25%, white 25%, white 75%, #ccc 75%, #ccc 100%)' : item.color === 'portrait' ? `url(${imageSrc})` : 'none',
-                                    backgroundSize: item.color === 'transparent' ? '10px 10px' : 'cover',
-                                    backgroundPosition: 'center'
-                                  }}
+                                  type="button"
+                                  onClick={clearActiveBgImage}
+                                  className="text-[10px] font-bold text-text-muted hover:text-red-500 transition-colors cursor-pointer"
                                 >
-                                  {item.color === 'portrait' && <Sparkles className="w-4 h-4 text-white drop-shadow-md" />}
-                                  <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[8px] font-bold opacity-0 group-hover:opacity-100 transition-opacity bg-bg-primary px-1 rounded border border-border whitespace-nowrap z-10">
-                                    {item.label}
-                                  </span>
+                                  Clear BG
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Source Tabs */}
+                            <div className="grid grid-cols-4 gap-1 p-1 bg-bg-secondary rounded-xl border border-border/60">
+                              {(
+                                [
+                                  { id: 'colors', label: 'Colors' },
+                                  { id: 'blur', label: 'Blur BG' },
+                                  { id: 'stock', label: 'Stock' },
+                                  { id: 'uploads', label: 'Upload' },
+                                ] as const
+                              ).map((tab) => (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setBgPanelTab(tab.id);
+                                    if (tab.id === 'blur') setBgColor('portrait');
+                                  }}
+                                  className={`py-1.5 px-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                    bgPanelTab === tab.id
+                                      ? 'bg-accent text-white shadow-xs'
+                                      : 'text-text-secondary hover:text-text-primary'
+                                  }`}
+                                >
+                                  {tab.label}
                                 </button>
                               ))}
-                              <button
-                                onClick={() => setBgColor('custom')}
-                                title="Custom Color"
-                                className={`w-full aspect-square rounded-xl border-2 flex items-center justify-center bg-gradient-to-br from-red-500 via-green-500 to-blue-500 transition-all relative group ${bgColor === 'custom' ? 'border-accent scale-105 shadow-md' : 'border-transparent hover:border-border'}`}
-                              >
-                                <div className="w-3.5 h-3.5 rounded-full bg-white/70" />
-                                <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[8px] font-bold opacity-0 group-hover:opacity-100 transition-opacity bg-bg-primary px-1 rounded border border-border whitespace-nowrap z-10">
-                                  Color
-                                </span>
-                              </button>
-                              <button
-                                onClick={() => {
-                                  if (customBgImage) setBgColor('custom-image');
-                                  else bgUploadInputRef.current?.click();
-                                }}
-                                title="Custom Background Image"
-                                className={`w-full aspect-square rounded-xl border-2 flex items-center justify-center bg-bg-secondary transition-all relative group overflow-hidden ${bgColor === 'custom-image' ? 'border-accent scale-105 shadow-md' : 'border-dashed border-border hover:border-accent'}`}
-                                style={customBgImage ? { backgroundImage: `url(${customBgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                              >
-                                {!customBgImage && <Upload className="w-4 h-4 text-text-muted" />}
-                                <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[8px] font-bold opacity-0 group-hover:opacity-100 transition-opacity bg-bg-primary px-1 rounded border border-border whitespace-nowrap z-10">
-                                  Image
-                                </span>
-                              </button>
                             </div>
 
                             <input
                               ref={bgUploadInputRef}
                               type="file"
                               accept="image/jpeg,image/png,image/webp,image/*"
+                              multiple
                               className="hidden"
                               onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  const src = ev.target?.result as string;
-                                  const img = new Image();
-                                  img.onload = () => {
-                                    customBgImgRef.current = img;
-                                    setCustomBgImage(src);
-                                    setBgColor('custom-image');
-                                  };
-                                  img.src = src;
-                                };
-                                reader.readAsDataURL(file);
+                                handleUploadBgFiles(e.target.files);
                                 e.target.value = '';
                               }}
                             />
 
-                          {bgColor === 'portrait' && (
-                            <div className="space-y-3 p-3 bg-accent/5 border border-accent/20 rounded-xl animate-in slide-in-from-top-2">
-                              <div className="flex justify-between items-center text-[10px] font-bold text-accent">
-                                <span className="flex items-center gap-1"><Sparkles className="w-3 h-3" /> Portrait Blur</span>
-                                <span>{blurAmount}px</span>
-                              </div>
-                              <input 
-                                type="range" 
-                                min="0" max="30" 
-                                value={blurAmount} 
-                                onChange={(e) => setBlurAmount(Number(e.target.value))}
-                                className="w-full h-1 bg-accent/20 rounded-lg appearance-none cursor-pointer accent-accent"
-                              />
-                            </div>
-                          )}
+                            {/* TAB 1: Expanded Solid Color Swatches (Transparent + 31 Colors + Custom Picker) */}
+                            {bgPanelTab === 'colors' && (
+                              <div className="space-y-3">
+                                <div className="grid grid-cols-6 gap-1.5">
+                                  {/* Transparent */}
+                                  <button
+                                    type="button"
+                                    onClick={clearActiveBgImage}
+                                    title="Transparent PNG"
+                                    className={`w-full aspect-square rounded-lg border-2 transition-all relative flex items-center justify-center cursor-pointer ${
+                                      bgColor === 'transparent'
+                                        ? 'border-accent ring-2 ring-accent/25 scale-105'
+                                        : 'border-border/60 hover:border-accent/60'
+                                    }`}
+                                    style={{
+                                      backgroundImage:
+                                        'linear-gradient(45deg, #cbd5e1 25%, transparent 25%, transparent 75%, #cbd5e1 75%, #cbd5e1 100%), linear-gradient(45deg, #cbd5e1 25%, #ffffff 25%, #ffffff 75%, #cbd5e1 75%, #cbd5e1 100%)',
+                                      backgroundSize: '8px 8px',
+                                      backgroundPosition: '0 0, 4px 4px',
+                                    }}
+                                  >
+                                    {bgColor === 'transparent' && (
+                                      <Check className="w-3.5 h-3.5 text-accent drop-shadow-sm" strokeWidth={3} />
+                                    )}
+                                  </button>
 
-                          {bgColor === 'custom' && (
-                            <div className="space-y-2">
-                              <label className="text-xs font-bold text-text-muted uppercase">Custom Color</label>
-                              <div className="flex gap-2">
-                                <input type="color" value={customColor} onChange={(e) => setCustomColor(e.target.value)} className="w-12 h-10 rounded-lg cursor-pointer bg-transparent border-none" />
-                                <input type="text" value={customColor} onChange={(e) => setCustomColor(e.target.value)} className="fi flex-1" />
-                              </div>
-                            </div>
-                          )}
+                                  {BACKGROUND_COLOR_PRESETS.map((item) => {
+                                    const active = bgColor === item.color;
+                                    const isLight = ['#ffffff', '#f8fafc', '#f5f0e6', '#e5e7eb', '#dbeafe', '#fce7f3', '#ffedd5', '#fef9c3', '#ecfccb', '#d1fae5', '#e0f2fe', '#ede9fe'].includes(item.color);
+                                    return (
+                                      <button
+                                        key={item.color}
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedStockBgId(null);
+                                          setActiveUploadedBgId(null);
+                                          setBgColor(item.color);
+                                        }}
+                                        title={item.label}
+                                        className={`w-full aspect-square rounded-lg border-2 transition-all relative flex items-center justify-center cursor-pointer ${
+                                          active
+                                            ? 'border-accent ring-2 ring-accent/25 scale-105 shadow-sm'
+                                            : 'border-border/50 hover:border-border hover:scale-105'
+                                        }`}
+                                        style={{ backgroundColor: item.color }}
+                                      >
+                                        {active && (
+                                          <Check
+                                            className={`w-3.5 h-3.5 ${isLight ? 'text-slate-900' : 'text-white'}`}
+                                            strokeWidth={3}
+                                          />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
 
-                          {bgColor === 'custom-image' && (
-                            <div className="space-y-2 p-3 bg-accent/5 border border-accent/20 rounded-xl">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-text-primary">Custom Background Image</span>
-                                {customBgImage && (
+                                  {/* Custom Color Swatch */}
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setCustomBgImage(null);
-                                      customBgImgRef.current = null;
-                                      setBgColor('transparent');
+                                      setSelectedStockBgId(null);
+                                      setActiveUploadedBgId(null);
+                                      setBgColor('custom');
                                     }}
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                    title="Pick any custom color"
+                                    className={`w-full aspect-square rounded-lg border-2 flex items-center justify-center bg-gradient-to-br from-rose-500 via-amber-400 via-emerald-400 to-indigo-500 transition-all cursor-pointer ${
+                                      bgColor === 'custom'
+                                        ? 'border-accent ring-2 ring-accent/25 scale-105 shadow-sm'
+                                        : 'border-transparent hover:border-border hover:scale-105'
+                                    }`}
                                   >
-                                    Remove
+                                    <Plus className="w-3.5 h-3.5 text-white drop-shadow" strokeWidth={3} />
                                   </button>
+                                </div>
+
+                                {/* Compact Custom Color Input */}
+                                <div className="flex items-center gap-2 p-2 bg-bg-secondary/70 border border-border rounded-xl">
+                                  <input
+                                    type="color"
+                                    value={customColor}
+                                    onChange={(e) => {
+                                      setCustomColor(e.target.value);
+                                      setBgColor('custom');
+                                    }}
+                                    className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border border-border shrink-0"
+                                    aria-label="Pick custom background color"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={customColor}
+                                    onChange={(e) => {
+                                      setCustomColor(e.target.value);
+                                      if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(e.target.value.trim())) {
+                                        setBgColor('custom');
+                                      }
+                                    }}
+                                    className="fi flex-1 !py-1.5 !px-2.5 !text-xs font-mono"
+                                    placeholder="#ffffff"
+                                  />
+                                  <span className="text-[10px] font-bold text-text-muted shrink-0">HEX</span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* TAB 2: Portrait Blur BG */}
+                            {bgPanelTab === 'blur' && (
+                              <div className="space-y-3 p-3 bg-accent/5 border border-accent/20 rounded-xl">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                                    <Sparkles className="w-3.5 h-3.5 text-accent" /> Portrait Bokeh Blur
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setBgColor(bgColor === 'portrait' ? 'transparent' : 'portrait')}
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                                      bgColor === 'portrait'
+                                        ? 'bg-accent text-white border-accent'
+                                        : 'bg-surface text-text-secondary border-border hover:border-accent'
+                                    }`}
+                                  >
+                                    {bgColor === 'portrait' ? 'Active' : 'Enable'}
+                                  </button>
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="flex justify-between text-[11px] font-bold text-text-primary">
+                                    <span>Blur Strength</span>
+                                    <span className="text-accent tabular-nums">{blurAmount}px</span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="30"
+                                    value={blurAmount}
+                                    onChange={(e) => {
+                                      setBgColor('portrait');
+                                      setBlurAmount(Number(e.target.value));
+                                    }}
+                                    className="w-full h-1.5 bg-accent/20 rounded-lg appearance-none cursor-pointer accent-accent"
+                                  />
+                                </div>
+                                <p className="text-[10px] text-text-muted leading-relaxed">
+                                  Keeps your original photo background with a smooth DSLR depth-of-field blur.
+                                </p>
+                              </div>
+                            )}
+
+                            {/* TAB 3: Categorized Stock Backgrounds Gallery */}
+                            {bgPanelTab === 'stock' && (
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap gap-1">
+                                  {STOCK_BACKGROUND_CATEGORIES.map((cat) => (
+                                    <button
+                                      key={cat.id}
+                                      type="button"
+                                      onClick={() => setStockCategory(cat.id)}
+                                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                        stockCategory === cat.id
+                                          ? 'bg-accent text-white border-accent'
+                                          : 'bg-bg-secondary text-text-secondary border-border/70 hover:border-accent/60'
+                                      }`}
+                                    >
+                                      {cat.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-1.5 max-h-[248px] overflow-y-auto pr-0.5 overscroll-contain">
+                                  {STOCK_BACKGROUNDS.filter(
+                                    (item) => stockCategory === 'all' || item.category === stockCategory
+                                  ).map((item) => {
+                                    const active = bgColor === 'custom-image' && selectedStockBgId === item.id;
+                                    return (
+                                      <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => applyStockBackground(item.id, item.dataUrl)}
+                                        className={`group relative rounded-lg overflow-hidden border-2 aspect-[4/3] transition-all cursor-pointer ${
+                                          active
+                                            ? 'border-accent ring-2 ring-accent/25 shadow-sm'
+                                            : 'border-border/60 hover:border-accent/70'
+                                        }`}
+                                        title={item.label}
+                                      >
+                                        <img
+                                          src={item.dataUrl}
+                                          alt={item.label}
+                                          className="w-full h-full object-cover"
+                                          loading="lazy"
+                                        />
+                                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-1.5 py-1 flex items-center justify-between">
+                                          <span className="text-[9px] font-semibold text-white truncate">
+                                            {item.label}
+                                          </span>
+                                          {active && (
+                                            <span className="w-3.5 h-3.5 rounded-full bg-accent text-white flex items-center justify-center shrink-0">
+                                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                                            </span>
+                                          )}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* TAB 4: Multi-Upload Custom Background Manager */}
+                            {bgPanelTab === 'uploads' && (
+                              <div className="space-y-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => bgUploadInputRef.current?.click()}
+                                  className="w-full py-2.5 px-3 bg-accent/10 hover:bg-accent/15 border border-dashed border-accent/50 rounded-xl text-xs font-bold text-accent flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  <Upload className="w-3.5 h-3.5" /> Add Background Image(s)
+                                </button>
+
+                                {uploadedBgItems.length === 0 ? (
+                                  <p className="text-[10px] text-text-muted text-center py-3 px-2 bg-bg-secondary/60 rounded-xl border border-border/60">
+                                    Upload one or multiple JPG, PNG, or WebP images to use and manage as custom backgrounds.
+                                  </p>
+                                ) : (
+                                  <div className="grid grid-cols-2 gap-1.5 max-h-[220px] overflow-y-auto pr-0.5 overscroll-contain">
+                                    {uploadedBgItems.map((item) => {
+                                      const active = bgColor === 'custom-image' && activeUploadedBgId === item.id;
+                                      return (
+                                        <div
+                                          key={item.id}
+                                          className={`relative rounded-lg overflow-hidden border-2 aspect-[4/3] group ${
+                                            active
+                                              ? 'border-accent ring-2 ring-accent/25 shadow-sm'
+                                              : 'border-border/60 hover:border-accent/70'
+                                          }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => applyUploadedBackground(item)}
+                                            className="w-full h-full block cursor-pointer"
+                                            title={item.name}
+                                          >
+                                            <img
+                                              src={item.dataUrl}
+                                              alt={item.name}
+                                              className="w-full h-full object-cover"
+                                            />
+                                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-1.5 py-1 flex items-center justify-between">
+                                              <span className="text-[9px] font-semibold text-white truncate">
+                                                {item.name}
+                                              </span>
+                                              {active && (
+                                                <span className="w-3.5 h-3.5 rounded-full bg-accent text-white flex items-center justify-center shrink-0">
+                                                  <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                                                </span>
+                                              )}
+                                            </div>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              removeUploadedBgItem(item.id);
+                                            }}
+                                            aria-label={`Remove ${item.name}`}
+                                            title="Delete background"
+                                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
                                 )}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => bgUploadInputRef.current?.click()}
-                                className="w-full py-2 px-3 bg-surface border border-border hover:border-accent rounded-xl text-xs font-bold text-text-primary flex items-center justify-center gap-1.5 transition-all"
-                              >
-                                <Upload className="w-3.5 h-3.5" /> {customBgImage ? 'Change Background Image' : 'Upload Background Image'}
-                              </button>
-                            </div>
-                          )}
+                            )}
+
+                            {/* Background Image Layout & Look Manager (when any Stock or Uploaded image is active) */}
+                            {bgColor === 'custom-image' && customBgImage && (
+                              <div className="p-2.5 bg-bg-secondary/70 border border-border rounded-xl space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-text-primary flex items-center gap-1.5">
+                                    <Sliders className="w-3.5 h-3.5 text-accent" /> BG Image Layout
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setBgImageSettings(DEFAULT_BG_IMAGE_SETTINGS)}
+                                      className="text-[10px] font-bold text-accent hover:underline cursor-pointer"
+                                    >
+                                      Reset
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={clearActiveBgImage}
+                                      className="text-[10px] font-bold text-red-500 hover:underline cursor-pointer"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Fit Mode */}
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(
+                                    [
+                                      { id: 'cover', label: 'Cover' },
+                                      { id: 'contain', label: 'Contain' },
+                                      { id: 'fill', label: 'Stretch' },
+                                    ] as const
+                                  ).map((fitOpt) => (
+                                    <button
+                                      key={fitOpt.id}
+                                      type="button"
+                                      onClick={() => setBgImageSettings((s) => ({ ...s, fit: fitOpt.id }))}
+                                      className={`py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                        bgImageSettings.fit === fitOpt.id
+                                          ? 'bg-accent text-white border-accent'
+                                          : 'bg-surface text-text-secondary border-border hover:border-accent/60'
+                                      }`}
+                                    >
+                                      {fitOpt.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                {/* Sliders */}
+                                <div className="space-y-2">
+                                  {[
+                                    { label: 'Blur', key: 'blur' as const, min: 0, max: 30, unit: 'px' },
+                                    { label: 'Brightness', key: 'brightness' as const, min: 50, max: 160, unit: '%' },
+                                    { label: 'Zoom', key: 'scale' as const, min: 100, max: 250, unit: '%' },
+                                    { label: 'Position X', key: 'offsetX' as const, min: -50, max: 50, unit: '%' },
+                                    { label: 'Position Y', key: 'offsetY' as const, min: -50, max: 50, unit: '%' },
+                                    { label: 'Dark Dim', key: 'dim' as const, min: 0, max: 60, unit: '%' },
+                                  ].map((ctrl) => (
+                                    <div key={ctrl.key}>
+                                      <div className="flex justify-between text-[10px] font-bold text-text-secondary mb-0.5">
+                                        <span>{ctrl.label}</span>
+                                        <span className="text-text-primary tabular-nums">
+                                          {bgImageSettings[ctrl.key]}
+                                          {ctrl.unit}
+                                        </span>
+                                      </div>
+                                      <input
+                                        type="range"
+                                        min={ctrl.min}
+                                        max={ctrl.max}
+                                        value={bgImageSettings[ctrl.key]}
+                                        onChange={(e) =>
+                                          setBgImageSettings((s) => ({
+                                            ...s,
+                                            [ctrl.key]: Number(e.target.value),
+                                          }))
+                                        }
+                                        className="w-full h-1.5 bg-surface rounded-lg appearance-none cursor-pointer accent-accent"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
 
                           <div className="pt-4 border-t border-border space-y-6">
                             <div className="flex items-center justify-between">
@@ -1985,7 +2410,7 @@ export default function BackgroundRemover() {
 
             {/* --- MAIN PREVIEW --- */}
             <main className={`tool-main-preview ${isCropping ? 'is-cropping-mobile' : ''}`}>
-              <div className="preview-content-wrapper flex flex-col gap-1.5 sm:gap-4 w-full">
+              <div className="preview-content-wrapper flex flex-col gap-1.5 sm:gap-2.5 w-full h-full min-h-0 overflow-hidden !p-2 sm:!p-3">
                 {/* Separate Zoom Controls + Full-View Touchup Button */}
                 <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full">
                   <div className="flex items-center justify-center gap-1 sm:gap-2 bg-surface/85 backdrop-blur-md p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-border shadow-sm w-fit">
@@ -2044,7 +2469,7 @@ export default function BackgroundRemover() {
 
                 <div 
                   ref={previewContainerRef}
-                  className="relative w-full h-[220px] sm:h-[520px] bg-bg-secondary rounded-2xl sm:rounded-3xl overflow-auto border border-border group shadow-inner p-2 sm:p-10"
+                  className="relative flex-1 min-h-0 w-full h-[200px] sm:h-[260px] lg:h-auto bg-bg-secondary rounded-2xl overflow-auto border border-border group shadow-inner p-2 sm:p-5"
                 >
                   <div 
                     className="table mx-auto"
@@ -2101,7 +2526,20 @@ export default function BackgroundRemover() {
                           <img src={imageSrc} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" style={{ filter: `blur(${blurAmount}px)` }} />
                         )}
                         {resultImage && bgColor === 'custom-image' && customBgImage && (
-                          <img src={customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" />
+                          <>
+                            <img
+                              src={customBgImage}
+                              alt=""
+                              className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                              style={renderPreviewBgImageStyle()}
+                            />
+                            {bgImageSettings.dim > 0 && (
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{ backgroundColor: `rgba(0,0,0,${Math.min(0.8, bgImageSettings.dim / 100)})` }}
+                              />
+                            )}
+                          </>
                         )}
                         <canvas
                           ref={canvasRef}
@@ -2143,7 +2581,20 @@ export default function BackgroundRemover() {
                           <img src={imageSrc} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" style={{ filter: `blur(${blurAmount}px)` }} />
                         )}
                         {resultImage && bgColor === 'custom-image' && customBgImage && (
-                          <img src={customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" />
+                          <>
+                            <img
+                              src={customBgImage}
+                              alt=""
+                              className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                              style={renderPreviewBgImageStyle()}
+                            />
+                            {bgImageSettings.dim > 0 && (
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{ backgroundColor: `rgba(0,0,0,${Math.min(0.8, bgImageSettings.dim / 100)})` }}
+                              />
+                            )}
+                          </>
                         )}
                         <img 
                           ref={resultImgElementRef}
