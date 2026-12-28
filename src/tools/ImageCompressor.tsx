@@ -83,8 +83,8 @@ const detectImageTransparency = (img: HTMLImageElement, fileType: string, fileNa
     /\.(png|webp|gif|svg)$/i.test(fileName);
   if (!mightHaveAlpha || img.width === 0 || img.height === 0) return false;
 
-  const probeW = Math.min(160, img.width);
-  const probeH = Math.min(160, img.height);
+  const probeW = Math.min(64, img.width);
+  const probeH = Math.min(64, img.height);
   const probeCanvas = document.createElement('canvas');
   probeCanvas.width = probeW;
   probeCanvas.height = probeH;
@@ -93,6 +93,8 @@ const detectImageTransparency = (img: HTMLImageElement, fileType: string, fileNa
 
   ctx.drawImage(img, 0, 0, probeW, probeH);
   const data = ctx.getImageData(0, 0, probeW, probeH).data;
+  probeCanvas.width = 0;
+  probeCanvas.height = 0;
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] < 250) return true;
   }
@@ -124,6 +126,10 @@ const renderScaledCanvas = (
       stepCtx.imageSmoothingQuality = 'high';
       stepCtx.drawImage(source, 0, 0, stepW, stepH);
     }
+    if (source !== img && source instanceof HTMLCanvasElement) {
+      source.width = 0;
+      source.height = 0;
+    }
     source = stepCanvas;
     curW = stepW;
     curH = stepH;
@@ -142,17 +148,35 @@ const renderScaledCanvas = (
     outCtx.imageSmoothingQuality = 'high';
     outCtx.drawImage(source, 0, 0, targetW, targetH);
   }
+  if (source !== img && source instanceof HTMLCanvasElement) {
+    source.width = 0;
+    source.height = 0;
+  }
   return outCanvas;
 };
 
-const canvasToBlob = (
+const yieldToUI = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+const releaseCanvas = (canvas: HTMLCanvasElement | null) => {
+  if (canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
+const canvasToBlob = async (
   canvas: HTMLCanvasElement,
   format: string,
   quality: number
-): Promise<Blob | null> =>
-  new Promise((resolve) => {
+): Promise<Blob | null> => {
+  await yieldToUI();
+  return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), format, quality);
   });
+};
 
 interface CompressionResult {
   blob: Blob | null;
@@ -185,6 +209,7 @@ const compressImageElement = async (
     const fillWhite = settings.format === 'image/jpeg' && hasAlpha;
     const canvas = renderScaledCanvas(img, 1, fillWhite);
     const blob = await canvasToBlob(canvas, settings.format, settings.quality);
+    releaseCanvas(canvas);
     return {
       blob,
       outputWidth: img.width,
@@ -203,6 +228,7 @@ const compressImageElement = async (
   if (encodeFormat === 'image/png') {
     const pngCanvas = renderScaledCanvas(img, 1, false);
     const pngBlob = await canvasToBlob(pngCanvas, 'image/png', 1);
+    releaseCanvas(pngCanvas);
     if (isCancelled?.()) {
       return {
         blob: null,
@@ -232,6 +258,7 @@ const compressImageElement = async (
   // Stage A: Test highest quality at full 100% resolution
   const highBlob = await canvasToBlob(fullCanvas, encodeFormat, 0.96);
   if (isCancelled?.()) {
+    releaseCanvas(fullCanvas);
     return {
       blob: null,
       outputWidth: img.width,
@@ -244,6 +271,7 @@ const compressImageElement = async (
 
   if (highBlob && highBlob.size <= targetBytes) {
     const maxBlob = await canvasToBlob(fullCanvas, encodeFormat, 0.99);
+    releaseCanvas(fullCanvas);
     if (maxBlob && maxBlob.size <= targetBytes) {
       return {
         blob: maxBlob,
@@ -270,8 +298,9 @@ const compressImageElement = async (
   let low = 0.52;
   let high = 0.96;
 
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 6; i++) {
     if (isCancelled?.()) {
+      releaseCanvas(fullCanvas);
       return {
         blob: null,
         outputWidth: img.width,
@@ -294,6 +323,7 @@ const compressImageElement = async (
   }
 
   if (bestFullBlob) {
+    releaseCanvas(fullCanvas);
     return {
       blob: bestFullBlob,
       outputWidth: img.width,
@@ -307,6 +337,7 @@ const compressImageElement = async (
   // Stage B: Full-res quality floor (0.52) is still above target.
   // Downscale smoothly while preserving quality >= 0.58 instead of causing blocky low-quality artifacts.
   const floorBlob = await canvasToBlob(fullCanvas, encodeFormat, 0.52);
+  releaseCanvas(fullCanvas);
   const refSize = floorBlob ? floorBlob.size : targetBytes * 2;
   let scale = Math.min(0.92, Math.max(0.18, Math.sqrt(targetBytes / refSize) * 0.92));
 
@@ -315,7 +346,7 @@ const compressImageElement = async (
   let closestH = img.height;
   let closestQ = 0.52;
 
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     if (isCancelled?.()) {
       return {
         blob: null,
@@ -328,6 +359,8 @@ const compressImageElement = async (
     }
 
     const scaledCanvas = renderScaledCanvas(img, scale, fillWhite);
+    const outW = scaledCanvas.width;
+    const outH = scaledCanvas.height;
     const probeMid = await canvasToBlob(scaledCanvas, encodeFormat, 0.74);
 
     if (probeMid && probeMid.size <= targetBytes) {
@@ -336,7 +369,7 @@ const compressImageElement = async (
       let qLow = 0.74;
       let qHigh = 0.95;
 
-      for (let j = 0; j < 6; j++) {
+      for (let j = 0; j < 4; j++) {
         if (isCancelled?.()) break;
         const qMid = (qLow + qHigh) / 2;
         const b = await canvasToBlob(scaledCanvas, encodeFormat, qMid);
@@ -350,10 +383,11 @@ const compressImageElement = async (
         }
       }
 
+      releaseCanvas(scaledCanvas);
       return {
         blob: bestScaledBlob,
-        outputWidth: scaledCanvas.width,
-        outputHeight: scaledCanvas.height,
+        outputWidth: outW,
+        outputHeight: outH,
         achievedQuality: bestScaledQ,
         effectiveFormat: encodeFormat,
         targetStatus: 'hit',
@@ -367,7 +401,7 @@ const compressImageElement = async (
       let qLow = 0.56;
       let qHigh = 0.74;
 
-      for (let j = 0; j < 6; j++) {
+      for (let j = 0; j < 4; j++) {
         if (isCancelled?.()) break;
         const qMid = (qLow + qHigh) / 2;
         const b = await canvasToBlob(scaledCanvas, encodeFormat, qMid);
@@ -381,20 +415,22 @@ const compressImageElement = async (
         }
       }
 
+      releaseCanvas(scaledCanvas);
       return {
         blob: bestScaledBlob,
-        outputWidth: scaledCanvas.width,
-        outputHeight: scaledCanvas.height,
+        outputWidth: outW,
+        outputHeight: outH,
         achievedQuality: bestScaledQ,
         effectiveFormat: encodeFormat,
         targetStatus: 'hit',
       };
     }
 
+    releaseCanvas(scaledCanvas);
     if (probeMin && (!closestBlob || probeMin.size < closestBlob.size)) {
       closestBlob = probeMin;
-      closestW = scaledCanvas.width;
-      closestH = scaledCanvas.height;
+      closestW = outW;
+      closestH = outH;
       closestQ = 0.56;
     }
 
@@ -404,25 +440,30 @@ const compressImageElement = async (
 
   // Last-resort quality pass on smallest scale if target is extremely small (e.g. 5 KB)
   const finalCanvas = renderScaledCanvas(img, scale, fillWhite);
+  const finalW = finalCanvas.width;
+  const finalH = finalCanvas.height;
   for (const q of [0.45, 0.35, 0.25]) {
+    if (isCancelled?.()) break;
     const b = await canvasToBlob(finalCanvas, encodeFormat, q);
     if (b && (!closestBlob || b.size < closestBlob.size)) {
       closestBlob = b;
-      closestW = finalCanvas.width;
-      closestH = finalCanvas.height;
+      closestW = finalW;
+      closestH = finalH;
       closestQ = q;
     }
     if (b && b.size <= targetBytes) {
+      releaseCanvas(finalCanvas);
       return {
         blob: b,
-        outputWidth: finalCanvas.width,
-        outputHeight: finalCanvas.height,
+        outputWidth: finalW,
+        outputHeight: finalH,
         achievedQuality: q,
         effectiveFormat: encodeFormat,
         targetStatus: 'hit',
       };
     }
   }
+  releaseCanvas(finalCanvas);
 
   return {
     blob: closestBlob,
@@ -453,6 +494,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
+  const panRafRef = useRef<number | null>(null);
   const latestImagesRef = useRef<ImageItem[]>([]);
 
   useEffect(() => {
@@ -463,6 +505,10 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
   // Clean up all object URLs when workspace unmounts (Back / Reset / Edit Another)
   useEffect(() => {
     return () => {
+      if (panRafRef.current !== null) {
+        cancelAnimationFrame(panRafRef.current);
+        panRafRef.current = null;
+      }
       latestImagesRef.current.forEach((img) => {
         URL.revokeObjectURL(img.originalUrl);
         if (img.finalUrl) URL.revokeObjectURL(img.finalUrl);
@@ -637,6 +683,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
     if (!container) return;
 
     const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) return;
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.25 : -0.25;
       adjustZoom(delta, true, e.clientX, e.clientY);
@@ -646,12 +693,13 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
     return () => {
       container.removeEventListener('wheel', handleWheel);
     };
-  }, [adjustZoom]);
+  }, [adjustZoom, images.length]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    if (zoomStateRef.current.zoom <= 1) return;
     isDragging.current = true;
     dragStart.current = { x: e.clientX - zoomStateRef.current.panX, y: e.clientY - zoomStateRef.current.panY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
   }, []);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
@@ -661,12 +709,19 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
       panX: e.clientX - dragStart.current.x,
       panY: e.clientY - dragStart.current.y,
     };
-    setZoomParams(zoomStateRef.current);
+    if (panRafRef.current === null) {
+      panRafRef.current = requestAnimationFrame(() => {
+        panRafRef.current = null;
+        setZoomParams(zoomStateRef.current);
+      });
+    }
   }, []);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     isDragging.current = false;
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
   }, []);
 
   const removeImage = (index: number) => {
@@ -768,7 +823,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
 
     const timeoutId = setTimeout(() => {
       void processImage();
-    }, 220);
+    }, 260);
 
     return () => {
       isCancelled = true;
@@ -874,7 +929,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
     currentImage.targetStatus === 'already-under';
 
   return (
-    <div className="w-full min-h-full lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
+    <div className="w-full min-h-0 lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
       {/* Hidden file input for Replace */}
       <input
         ref={replaceInputRef}
@@ -889,7 +944,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
       />
 
       {/* Left Preview */}
-      <main className="flex-1 lg:flex-[3] bg-[#f5f5f5] flex flex-col overflow-hidden relative min-h-[42vh] lg:min-h-0">
+      <main className="flex-1 lg:flex-[3] bg-[#f5f5f5] flex flex-col lg:overflow-hidden relative min-h-[340px] sm:min-h-[42vh] lg:min-h-0">
         <div className="p-2 bg-surface border-b border-border flex flex-wrap justify-between items-center gap-2 z-10 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             <div className="bg-bg-secondary/70 px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-bold border border-border flex items-center gap-2 max-w-full">
@@ -992,7 +1047,7 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
 
         <div
           ref={previewContainerRef}
-          className="flex-1 relative overflow-hidden p-2 touch-none"
+          className={`flex-1 relative overflow-hidden p-2 min-h-[260px] ${zoomParams.zoom > 1 ? 'touch-none' : 'touch-pan-y'}`}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -1022,7 +1077,6 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
                 style={{
                   transform: `translate(${zoomParams.panX}px, ${zoomParams.panY}px) scale(${zoomParams.zoom})`,
                   transformOrigin: 'center center',
-                  willChange: 'transform',
                 }}
               />
             )}
@@ -1032,8 +1086,8 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
       </main>
 
       {/* Right Controls (Sidebar) */}
-      <aside className="w-full lg:w-[292px] xl:w-[308px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm overflow-hidden h-auto lg:h-full">
-        <div className="p-3.5 space-y-3.5 overflow-y-auto overscroll-contain flex-1">
+      <aside className="w-full lg:w-[292px] xl:w-[308px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm lg:overflow-hidden h-auto lg:h-full min-h-0">
+        <div className="p-3.5 space-y-3.5 lg:overflow-y-auto overscroll-contain flex-1 lg:min-h-0">
           {/* Compression Mode Switch: Target KB vs Quality % */}
           <div className="space-y-3.5">
             <div>

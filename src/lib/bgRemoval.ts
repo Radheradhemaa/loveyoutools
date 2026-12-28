@@ -287,7 +287,7 @@ function canUseOffscreenWorkers(): boolean {
 
 function getRmbgWorker(): Worker {
   if (rmbgWorker) return rmbgWorker;
-  const worker = new Worker(new URL("./bgRemovalWorker.ts", import.meta.url), {
+  const worker = new Worker("/workers/bgRemovalWorker.js", {
     type: "module",
   });
 
@@ -342,7 +342,7 @@ function getRmbgWorker(): Worker {
 
 function getModnetWorker(): Worker {
   if (modnetWorker) return modnetWorker;
-  const worker = new Worker(new URL("./bgRemovalModnetWorker.ts", import.meta.url), {
+  const worker = new Worker("/workers/bgRemovalModnetWorker.js", {
     type: "module",
   });
 
@@ -381,7 +381,7 @@ function getModnetWorker(): Worker {
 
 function getMpWorker(): Worker {
   if (mpWorker) return mpWorker;
-  const worker = new Worker(new URL("./bgRemovalMpWorker.ts", import.meta.url), {
+  const worker = new Worker("/workers/bgRemovalMpWorker.js", {
     type: "module",
   });
 

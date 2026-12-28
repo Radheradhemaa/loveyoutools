@@ -176,14 +176,14 @@
 
   /* --- UNIVERSAL TOOL LAYOUT SYSTEM --- */
   .tool-layout-container {
-    @apply flex-1 min-h-0 flex flex-col lg:flex-row w-full lg:h-full overflow-hidden bg-bg-secondary/20;
+    @apply flex-1 min-h-0 flex flex-col lg:flex-row w-full lg:h-full lg:overflow-hidden bg-bg-secondary/20;
   }
 
   /* Right Panel - Settings/Controls (Flexible Slim Rail) */
   .tool-sidebar {
     @apply w-full lg:w-[272px] xl:w-[288px] bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col z-10 shadow-xs transition-all duration-200;
     @apply order-2 lg:order-2;
-    @apply flex-1 lg:flex-none min-h-0 overflow-hidden;
+    @apply flex-1 lg:flex-none min-h-0 lg:overflow-hidden;
   }
 
   @media (min-width: 1024px) {

@@ -112,7 +112,7 @@ export default function ToolLayout({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="w-full flex flex-col flex-1 min-h-0 h-full bg-bg border border-border rounded-lg overflow-hidden"
+            className="w-full flex flex-col flex-1 min-h-[100dvh] lg:min-h-0 lg:h-[100dvh] lg:max-h-[100dvh] bg-bg border border-border rounded-lg lg:overflow-hidden"
           >
             {renderToolbar ? (
               <RenderPropWrapper
@@ -128,7 +128,7 @@ export default function ToolLayout({
                 onComplete={handleComplete}
               />
             )}
-            <div className="flex-1 relative overflow-hidden bg-bg-secondary/30 min-h-0 flex flex-col">
+            <div className="flex-1 relative lg:overflow-hidden bg-bg-secondary/30 min-h-0 flex flex-col">
               {children ? (
                 <RenderPropWrapper
                   render={children}

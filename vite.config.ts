@@ -14,9 +14,11 @@ export default defineConfig((): UserConfig => {
     },
     build: {
       sourcemap: false,
+      reportCompressedSize: false,
+      minify: 'esbuild',
       chunkSizeWarningLimit: 5000,
       rollupOptions: {
-        maxParallelFileOps: 2,
+        maxParallelFileOps: 1,
         output: {
           manualChunks: {
             'react-vendor': ['react', 'react-dom', 'react-router-dom', 'react-helmet-async'],

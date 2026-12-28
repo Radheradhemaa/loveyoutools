@@ -906,11 +906,11 @@ export default function ImageTools({ toolId }: { toolId: string }) {
         if (images.length === 0) return null;
 
         return (
-          <div className="max-w-[1280px] mx-auto w-full p-2 sm:p-2.5 flex flex-col gap-2.5 h-full min-h-0 overflow-hidden">
+          <div className="max-w-[1280px] mx-auto w-full p-2 sm:p-2.5 flex flex-col gap-2.5 lg:h-full min-h-0 lg:overflow-hidden">
             <canvas ref={canvasRef} className="hidden" />
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-2.5 flex-1 min-h-0 overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-2.5 flex-1 min-h-0 lg:overflow-hidden">
               {/* Right Controls (Scrollable Sidebar) */}
-              <aside className="bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 overflow-y-auto overscroll-contain min-h-0 lg:h-full">
+              <aside className="bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 lg:overflow-y-auto overscroll-contain min-h-0 lg:h-full">
                 <div className="p-3 space-y-2.5">
                   <h3 className="font-bold text-sm flex items-center gap-1.5">
                     <Settings className="w-4 h-4 text-accent" /> Settings

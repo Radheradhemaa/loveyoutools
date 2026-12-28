@@ -1429,10 +1429,10 @@ export default function BackgroundRemover() {
         <>
           <ToolFileSync file={file} onFileChange={handleSelectedFile} />
           {imageSrc && (
-          <div className="tool-layout-container h-full min-h-0">
+          <div className="tool-layout-container lg:h-full min-h-0">
             {/* --- SIDEBAR (SCROLLABLE RIGHT CONTROLS) --- */}
-            <aside className="tool-sidebar lg:!w-[332px] xl:!w-[368px] h-full min-h-0 flex flex-col overflow-hidden">
-              <div className="sidebar-content flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-3.5 sm:py-3.5 pb-6">
+            <aside className="tool-sidebar lg:!w-[332px] xl:!w-[368px] h-auto lg:h-full min-h-0 flex flex-col lg:overflow-hidden">
+              <div className="sidebar-content flex-1 min-h-0 lg:overflow-y-auto overscroll-contain px-3 py-3 sm:px-3.5 sm:py-3.5 pb-6">
                 <div className="space-y-4">
                   {isCropping ? (
                     <div className="space-y-4 animate-in fade-in slide-in-from-left-4">

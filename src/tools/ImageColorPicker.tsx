@@ -138,11 +138,11 @@ export default function ImageColorPicker() {
         if (images.length === 0) return null;
 
         return (
-          <div className="max-w-[1200px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 h-full">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 h-full overflow-hidden">
+          <div className="max-w-[1200px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 lg:h-full">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 lg:h-full lg:overflow-hidden">
               {/* Right Settings Panel (Scrollable) */}
-              <aside className="lg:col-span-4 xl:col-span-3 bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 overflow-hidden min-h-0 h-auto lg:h-full">
-                <div className="p-3 space-y-3 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <aside className="lg:col-span-4 xl:col-span-3 bg-surface border border-border rounded-xl flex flex-col shadow-sm order-2 lg:order-2 lg:overflow-hidden min-h-0 h-auto lg:h-full">
+                <div className="p-3 space-y-3 lg:overflow-y-auto overscroll-contain flex-1 min-h-0">
                   <div className="space-y-4">
                     <h3 className="font-bold text-sm flex items-center gap-1.5 text-text-primary">
                       <Droplet className="w-4 h-4 text-accent" /> Picked Color

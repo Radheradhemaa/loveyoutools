@@ -207,13 +207,14 @@ export default function PhotoSignResizer() {
     let min = 0.01;
     let max = 1.0;
     
-    const iterations = isFast ? 6 : 15;
-    
+    const iterations = isFast ? 6 : 10;
+
     for (let i = 0; i < iterations; i++) {
       quality = (min + max) / 2;
+      await new Promise<void>((r) => setTimeout(r, 0));
       dataUrl = canvas.toDataURL('image/jpeg', quality);
       size = getDataUrlSize(dataUrl) / 1024;
-      
+
       if (size > targetKB) {
         max = quality;
       } else {
@@ -222,6 +223,7 @@ export default function PhotoSignResizer() {
     }
 
     // Use the highest quality that is still <= targetKB
+    await new Promise<void>((r) => setTimeout(r, 0));
     dataUrl = canvas.toDataURL('image/jpeg', min);
     
     if (isFast) {
@@ -547,9 +549,9 @@ export default function PhotoSignResizer() {
         if (!image) return null;
 
         return (
-          <div className="w-full min-h-full lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
+          <div className="w-full min-h-0 lg:h-full flex flex-col lg:flex-row lg:overflow-hidden bg-bg-primary">
             {/* Left Workspace (Compact Preview) */}
-            <main className="flex-1 bg-[#f5f5f5] flex flex-col order-1 overflow-hidden relative min-h-[240px] lg:min-h-0">
+            <main className="flex-1 bg-[#f5f5f5] flex flex-col order-1 lg:overflow-hidden relative min-h-[240px] lg:min-h-0">
               <div className="px-2 py-1 bg-surface border-b border-border flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-10">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="bg-bg-secondary text-text-primary px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 border border-border tabular-nums">
@@ -595,8 +597,8 @@ export default function PhotoSignResizer() {
             </main>
 
             {/* Right Sidebar (Compact Settings) */}
-            <aside className="w-full lg:w-[272px] xl:w-[288px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm order-2 overflow-hidden h-auto lg:h-full">
-                <div className="p-2.5 space-y-2.5 overflow-y-auto overscroll-contain flex-1">
+            <aside className="w-full lg:w-[272px] xl:w-[288px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm order-2 lg:overflow-hidden h-auto lg:h-full min-h-0">
+                <div className="p-2.5 space-y-2.5 lg:overflow-y-auto overscroll-contain flex-1 lg:min-h-0">
                   <div className="space-y-1.5">
                     <h3 className="font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 text-text-primary">
                       <Settings className="w-3.5 h-3.5 text-accent" /> Presets

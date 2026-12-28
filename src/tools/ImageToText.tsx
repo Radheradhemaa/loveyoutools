@@ -1770,7 +1770,7 @@ export default function ImageToText() {
     >
       {({ file, onReset }) => {
         return (
-          <div className="flex flex-col lg:flex-row w-full h-full bg-gray-50 overflow-hidden">
+          <div className="flex flex-col lg:flex-row w-full lg:h-full bg-gray-50 lg:overflow-hidden">
             <OcrFileSync
               file={file}
               lastPropFileRef={lastPropFileRef}
@@ -1795,7 +1795,7 @@ export default function ImageToText() {
                 />
 
             {/* --- LEFT / TOP: INTERACTIVE IMAGE & OCR REGION PREVIEW --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col overflow-hidden">
+            <main className="flex-1 min-h-[300px] lg:min-h-0 relative bg-[#e5e7eb] flex flex-col lg:overflow-hidden">
               {/* Responsive Action Bar */}
               <div className="w-full px-2 sm:px-4 pt-2 pb-1 flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
                 <div className="max-w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl sm:rounded-full shadow-md border border-gray-200">
@@ -2016,7 +2016,7 @@ export default function ImageToText() {
             </main>
 
             {/* --- RIGHT / BOTTOM: OCR CONTROLS & EDITABLE TEXT OUTPUT --- */}
-            <aside className="w-full lg:w-[440px] xl:w-[480px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[50dvh] sm:h-[48vh] lg:h-full z-10 shadow-lg shrink-0">
+            <aside className="w-full lg:w-[440px] xl:w-[480px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-auto lg:h-full z-10 shadow-lg shrink-0 min-h-0">
               {/* OCR Options Bar */}
               <div className="p-3 sm:p-4 border-b border-gray-100 bg-gray-50/70 space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between gap-2">

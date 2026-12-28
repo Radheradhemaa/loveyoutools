@@ -409,7 +409,7 @@ export default function PhotoFilters() {
         if (!imageSrc) return null;
 
         return (
-          <div className="flex flex-col lg:flex-row w-full h-full bg-gray-50 overflow-hidden">
+          <div className="flex flex-col lg:flex-row w-full lg:h-full bg-gray-50 lg:overflow-hidden">
             {/* Hidden file input for changing photo inside studio */}
             <input
               ref={changePhotoInputRef}
@@ -426,7 +426,7 @@ export default function PhotoFilters() {
             />
 
             {/* --- LEFT / TOP PREVIEW WORKSPACE --- */}
-            <main className="flex-1 min-h-0 relative bg-[#e5e7eb] flex flex-col h-full overflow-hidden order-1 lg:order-1">
+            <main className="flex-1 min-h-[300px] lg:min-h-0 relative bg-[#e5e7eb] flex flex-col lg:h-full lg:overflow-hidden order-1 lg:order-1">
               {/* Top Floating Responsive Controls */}
               <div className="w-full px-2 sm:px-4 pt-2 pb-1 flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
                 <div className="max-w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:gap-x-3 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl sm:rounded-full shadow-md border border-gray-200">
@@ -556,7 +556,7 @@ export default function PhotoFilters() {
             </main>
 
             {/* --- RIGHT / BOTTOM STUDIO CONTROLS SIDEBAR --- */}
-            <aside className="w-full lg:w-[320px] xl:w-[340px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-[46dvh] sm:h-[44vh] lg:h-full z-10 shadow-lg order-2 lg:order-2 shrink-0 min-h-0">
+            <aside className="w-full lg:w-[320px] xl:w-[340px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-auto lg:h-full z-10 shadow-lg order-2 lg:order-2 shrink-0 min-h-0 lg:overflow-hidden">
               {/* Studio Tabs */}
               <div className="p-2.5 border-b border-gray-200 bg-gray-50/70 shrink-0">
                 <div className="grid grid-cols-3 gap-1.5 bg-gray-200/70 p-1 rounded-xl">
@@ -597,7 +597,7 @@ export default function PhotoFilters() {
               </div>
 
               {/* Scrollable Tab Body */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-5">
+              <div className="flex-1 min-h-0 lg:overflow-y-auto p-4 space-y-5">
                 {/* Quick Ultra HD + Auto Beautify Banner (Always reachable) */}
                 <div className="grid grid-cols-2 gap-2">
                   <button

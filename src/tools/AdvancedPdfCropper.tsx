@@ -697,7 +697,7 @@ export default function AdvancedPdfCropper() {
         if (state === 'BEFORE') return null;
 
         return (
-          <div className="w-full h-full flex flex-col overflow-hidden bg-bg-primary">
+          <div className="w-full lg:h-full flex flex-col lg:overflow-hidden bg-bg-primary">
             {/* Custom Toolbar inside DURING state */}
             <div className="bg-surface border-b border-border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20 shadow-sm shrink-0">
               <div className="flex items-center gap-2">
@@ -770,7 +770,7 @@ export default function AdvancedPdfCropper() {
 
             <div className="flex flex-col lg:flex-row flex-1 min-h-0 lg:overflow-hidden">
               {/* Left Sidebar - Tools - 1/4 width */}
-              <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-r border-border flex flex-col shadow-sm order-2 lg:order-1 overflow-hidden h-auto lg:h-full">
+              <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-t lg:border-t-0 lg:border-r border-border flex flex-col shadow-sm order-2 lg:order-1 lg:overflow-y-auto overscroll-contain h-auto lg:h-full min-h-0">
                 <div className="space-y-4">
                   <h3 className="text-[10px] font-black uppercase tracking-widest text-text-muted flex items-center gap-2">
                     <Zap size={14} className="text-accent" /> Smart Actions
