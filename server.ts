@@ -50,6 +50,21 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Serve the large ONNX Runtime WASM binary directly from node_modules so it stays out of Git
+  app.get("/ort/ort-wasm-simd-threaded.asyncify.wasm", (_req, res) => {
+    const wasmFile = path.resolve(
+      __dirname,
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm"
+    );
+    if (!fs.existsSync(wasmFile)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", "application/wasm");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.sendFile(wasmFile);
+  });
+
   // Same-origin speed test endpoints (zero CORS, streaming, bounded memory)
   const SPEEDTEST_CHUNK = crypto.randomBytes(64 * 1024);
   const SPEEDTEST_MAX_BYTES = 32 * 1024 * 1024;

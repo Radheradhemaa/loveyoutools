@@ -6,23 +6,16 @@ import { PNG } from "pngjs";
 
 function resolveWritableCacheDir(): string {
   const localCache = path.resolve(process.cwd(), "models_cache");
-  try {
-    fs.mkdirSync(localCache, { recursive: true });
-    fs.accessSync(localCache, fs.constants.W_OK);
+  if (fs.existsSync(localCache)) {
     return localCache;
-  } catch {
-    if (fs.existsSync(localCache)) {
-      // Existing pre-bundled read-only models_cache can still be read directly
-      return localCache;
-    }
-    const tmpCache = path.join(os.tmpdir(), "models_cache");
-    try {
-      fs.mkdirSync(tmpCache, { recursive: true });
-    } catch {
-      // ignore
-    }
-    return tmpCache;
   }
+  const tmpCache = path.join(os.tmpdir(), "models_cache");
+  try {
+    fs.mkdirSync(tmpCache, { recursive: true });
+  } catch {
+    // ignore
+  }
+  return tmpCache;
 }
 
 env.cacheDir = resolveWritableCacheDir();
