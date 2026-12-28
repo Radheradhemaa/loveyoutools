@@ -597,8 +597,8 @@ export default function PhotoSignResizer() {
             </main>
 
             {/* Right Sidebar (Compact Settings) */}
-            <aside className="w-full lg:w-[272px] xl:w-[288px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm order-2 lg:overflow-hidden h-auto lg:h-full min-h-0">
-                <div className="p-2.5 space-y-2.5 lg:overflow-y-auto overscroll-contain flex-1 lg:min-h-0">
+            <aside className="w-full lg:w-[272px] xl:w-[288px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm order-2 lg:overflow-hidden h-auto lg:h-full lg:max-h-full min-h-0">
+                <div className="p-2.5 pb-8 space-y-2.5 overflow-y-auto custom-scrollbar flex-1 min-h-0">
                   <div className="space-y-1.5">
                     <h3 className="font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 text-text-primary">
                       <Settings className="w-3.5 h-3.5 text-accent" /> Presets

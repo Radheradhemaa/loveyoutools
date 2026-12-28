@@ -112,7 +112,7 @@ export default function ToolLayout({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="w-full flex flex-col flex-1 min-h-[100dvh] lg:min-h-0 lg:h-[100dvh] lg:max-h-[100dvh] bg-bg border border-border rounded-lg lg:overflow-hidden"
+            className="w-full flex flex-col flex-1 lg:flex-none min-h-[100dvh] lg:min-h-0 lg:h-[100dvh] lg:max-h-[100dvh] box-border bg-bg border border-border rounded-lg lg:overflow-hidden"
           >
             {renderToolbar ? (
               <RenderPropWrapper

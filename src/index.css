@@ -176,7 +176,7 @@
 
   /* --- UNIVERSAL TOOL LAYOUT SYSTEM --- */
   .tool-layout-container {
-    @apply flex-1 min-h-0 flex flex-col lg:flex-row w-full lg:h-full lg:overflow-hidden bg-bg-secondary/20;
+    @apply flex-1 min-h-0 flex flex-col lg:flex-row w-full lg:h-full lg:max-h-full lg:overflow-hidden bg-bg-secondary/20;
   }
 
   /* Right Panel - Settings/Controls (Flexible Slim Rail) */
@@ -189,7 +189,29 @@
   @media (min-width: 1024px) {
     .tool-sidebar {
       height: 100% !important;
+      max-height: 100%;
       @apply shrink-0;
+    }
+
+    /* Standalone tools rendered inside .ws (no fixed 100dvh parent) */
+    .ws .tool-layout-container {
+      height: auto;
+      max-height: none;
+      overflow: visible;
+      align-items: flex-start;
+    }
+
+    .ws .tool-sidebar {
+      height: auto !important;
+      max-height: calc(100dvh - 5.5rem);
+      position: sticky;
+      top: 4.75rem;
+      overflow: hidden;
+    }
+
+    .ws .tool-main-preview {
+      height: auto !important;
+      min-height: 0;
     }
   }
 
@@ -266,9 +288,40 @@
     object-fit: fill !important;
   }
 
+  /* Sidebar Header - Never collapse inside flex column */
+  .sidebar-header {
+    @apply shrink-0;
+  }
+
+  /* Global subtle scrollbar used across tool sidebars */
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.55);
+    border-radius: 9999px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.8);
+  }
+
   /* Sidebar Content Wrapper - Always Smoothly Scrollable */
   .sidebar-content {
-    @apply flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-2.5 space-y-2;
+    @apply flex-1 min-h-0 overflow-y-auto p-2 sm:p-2.5 space-y-2;
+    overscroll-behavior-y: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
     -webkit-overflow-scrolling: touch;
@@ -283,12 +336,12 @@
   }
 
   .sidebar-content::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.5);
+    background-color: rgba(148, 163, 184, 0.55);
     border-radius: 9999px;
   }
 
   .sidebar-content::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(100, 116, 139, 0.75);
+    background-color: rgba(100, 116, 139, 0.8);
   }
 
   /* Sidebar Footer/Actions - Pinned at bottom of right settings bar */
@@ -298,10 +351,19 @@
 
   /* Reusable scrollable right-side settings panel for standalone tools */
   .settings-scroll-pane {
-    @apply overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-4rem)] lg:sticky lg:top-0;
+    @apply overflow-y-auto lg:max-h-[calc(100dvh-1.5rem)] lg:sticky lg:top-3;
+    overscroll-behavior-y: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
     -webkit-overflow-scrolling: touch;
+  }
+
+  @media (min-width: 1024px) {
+    /* When rendered below the global sticky header (.ws), clear header height */
+    .ws .settings-scroll-pane {
+      top: 4.75rem;
+      max-height: calc(100dvh - 5.5rem);
+    }
   }
 
   .settings-scroll-pane::-webkit-scrollbar {
@@ -313,17 +375,24 @@
   }
 
   .settings-scroll-pane::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.5);
+    background-color: rgba(148, 163, 184, 0.55);
     border-radius: 9999px;
   }
 
   .settings-scroll-pane::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(100, 116, 139, 0.75);
+    background-color: rgba(100, 116, 139, 0.8);
   }
 
   /* Reusable pinned left-side preview panel for standalone tools */
   .preview-sticky-pane {
-    @apply lg:sticky lg:top-0 lg:max-h-[calc(100dvh-4rem)] min-h-0 flex flex-col;
+    @apply lg:sticky lg:top-2 lg:max-h-[calc(100dvh-1.5rem)] min-h-0 flex flex-col;
+  }
+
+  @media (min-width: 1024px) {
+    .ws .preview-sticky-pane {
+      top: 4.75rem;
+      max-height: calc(100dvh - 5.5rem);
+    }
   }
 
   /* Loading/Empty States */

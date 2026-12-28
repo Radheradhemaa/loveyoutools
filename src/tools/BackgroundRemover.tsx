@@ -1429,10 +1429,10 @@ export default function BackgroundRemover() {
         <>
           <ToolFileSync file={file} onFileChange={handleSelectedFile} />
           {imageSrc && (
-          <div className="tool-layout-container lg:h-full min-h-0">
+          <div className="tool-layout-container lg:h-full lg:max-h-full min-h-0">
             {/* --- SIDEBAR (SCROLLABLE RIGHT CONTROLS) --- */}
-            <aside className="tool-sidebar lg:!w-[332px] xl:!w-[368px] h-auto lg:h-full min-h-0 flex flex-col lg:overflow-hidden">
-              <div className="sidebar-content flex-1 min-h-0 lg:overflow-y-auto overscroll-contain px-3 py-3 sm:px-3.5 sm:py-3.5 pb-6">
+            <aside className="tool-sidebar lg:!w-[332px] xl:!w-[368px] h-auto lg:h-full lg:max-h-full min-h-0 flex flex-col lg:overflow-hidden">
+              <div className="sidebar-content flex-1 min-h-0 overflow-y-auto custom-scrollbar px-3 py-3 sm:px-3.5 sm:py-3.5 pb-10">
                 <div className="space-y-4">
                   {isCropping ? (
                     <div className="space-y-4 animate-in fade-in slide-in-from-left-4">
@@ -2089,7 +2089,7 @@ export default function BackgroundRemover() {
                                   ))}
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-1.5 max-h-[248px] overflow-y-auto pr-0.5 overscroll-contain">
+                                <div className="grid grid-cols-2 gap-1.5 max-h-[248px] overflow-y-auto pr-0.5 custom-scrollbar">
                                   {STOCK_BACKGROUNDS.filter(
                                     (item) => stockCategory === 'all' || item.category === stockCategory
                                   ).map((item) => {
@@ -2145,7 +2145,7 @@ export default function BackgroundRemover() {
                                     Upload one or multiple JPG, PNG, or WebP images to use and manage as custom backgrounds.
                                   </p>
                                 ) : (
-                                  <div className="grid grid-cols-2 gap-1.5 max-h-[220px] overflow-y-auto pr-0.5 overscroll-contain">
+                                  <div className="grid grid-cols-2 gap-1.5 max-h-[220px] overflow-y-auto pr-0.5 custom-scrollbar">
                                     {uploadedBgItems.map((item) => {
                                       const active = bgColor === 'custom-image' && activeUploadedBgId === item.id;
                                       return (
@@ -2369,38 +2369,44 @@ export default function BackgroundRemover() {
               {/* Sidebar Actions */}
               <div className="sidebar-actions">
                 {isManualMode ? (
-                  <button onClick={() => setIsManualMode(false)} className="w-full btn bp py-3 rounded-xl font-bold">
+                  <button onClick={() => setIsManualMode(false)} className="w-full btn bp py-2.5 rounded-xl font-bold text-sm">
                     Done Touchup
                   </button>
                 ) : (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1.5">
                     {!resultImage && !isProcessing && imageSrc && (
                       <button 
                         onClick={() => removeBackground()} 
-                        className="w-full btn bp py-3 rounded-xl gap-2 font-bold shadow-lg shadow-accent/20 animate-bounce"
+                        className="w-full btn bp py-2.5 rounded-xl gap-2 font-bold shadow-lg shadow-accent/20 animate-bounce"
                       >
-                        <Wand2 className="w-5 h-5" /> Remove Background Now
+                        <Wand2 className="w-4 h-4" /> Remove Background Now
                       </button>
                     )}
                     
                     {resultImage && (
                       <>
-                        <button onClick={downloadImage} className="w-full btn bp py-3 rounded-xl gap-2 font-bold shadow-lg shadow-accent/20">
-                          <Download className="w-5 h-5" /> Download Image
+                        <button onClick={downloadImage} className="w-full btn bp py-2.5 rounded-xl gap-2 font-bold text-sm shadow-md shadow-accent/20">
+                          <Download className="w-4 h-4" /> Download Image
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCropPreviewSrc(originalUploadedSrc || imageSrc);
-                            setIsCropping(true);
-                          }}
-                          className="w-full py-2 bg-surface border border-border hover:border-accent rounded-xl text-xs font-bold text-text-primary flex items-center justify-center gap-1.5 transition-all"
-                        >
-                          <CropIcon className="w-4 h-4 text-accent" /> Auto Align & Crop
-                        </button>
-                        <button onClick={onReset} className="w-full text-xs font-bold text-text-muted hover:text-red-500 transition-colors py-2">
-                          Start Over
-                        </button>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCropPreviewSrc(originalUploadedSrc || imageSrc);
+                              setIsCropping(true);
+                            }}
+                            className="py-1.5 px-2 bg-surface border border-border hover:border-accent rounded-lg text-[11px] font-bold text-text-primary flex items-center justify-center gap-1 transition-all cursor-pointer"
+                          >
+                            <CropIcon className="w-3.5 h-3.5 text-accent shrink-0" /> Align &amp; Crop
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onReset}
+                            className="py-1.5 px-2 bg-surface border border-border hover:border-red-400 hover:text-red-500 rounded-lg text-[11px] font-bold text-text-muted transition-colors cursor-pointer"
+                          >
+                            Start Over
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>

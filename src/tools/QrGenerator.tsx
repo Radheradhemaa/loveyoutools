@@ -1331,7 +1331,7 @@ export default function QrGenerator() {
         </div>
 
         {/* Sidebar Navigation Tabs */}
-        <div className="flex items-center gap-1 p-2 bg-bg-secondary/60 border-b border-border overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1 p-2 bg-bg-secondary/60 border-b border-border overflow-x-auto no-scrollbar shrink-0">
           {[
             { id: 'content', label: 'Content', icon: LinkIcon },
             { id: 'security', label: 'Security', icon: Lock },

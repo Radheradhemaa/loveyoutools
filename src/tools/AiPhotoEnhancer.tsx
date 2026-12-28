@@ -281,7 +281,7 @@ export default function AiPhotoEnhancer() {
   }, []);
 
   return (
-    <div className="w-full flex flex-col flex-1 min-h-0 lg:h-full lg:overflow-hidden">
+    <div className="w-full flex flex-col flex-1 lg:flex-none min-h-0 lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden">
       {/* Hidden input for Replace button */}
       <input
         ref={replaceInputRef}
@@ -336,7 +336,7 @@ export default function AiPhotoEnhancer() {
           </div>
 
           {/* RIGHT: Natural page scroll on mobile; independently scrollable pinned sidebar on desktop */}
-          <aside className="order-2 lg:order-2 lg:overflow-y-auto lg:overscroll-contain lg:h-full lg:min-h-0 bg-surface border border-border rounded-xl p-2.5 space-y-2.5 shadow-xs">
+          <aside className="order-2 lg:order-2 overflow-y-auto custom-scrollbar lg:h-full lg:max-h-full lg:min-h-0 bg-surface border border-border rounded-xl p-2.5 pb-8 space-y-2.5 shadow-xs">
             <ProcessingProgress
               state={progressState}
               onCancel={handleCancel}

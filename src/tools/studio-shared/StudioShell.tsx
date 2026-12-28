@@ -172,7 +172,7 @@ export default function StudioShell({
         <section
           className={`${
             mobileTab === 'editor' ? 'block' : 'hidden'
-          } lg:block bg-surface border border-border rounded-xl p-3 space-y-3 lg:max-h-[78vh] lg:overflow-y-auto`}
+          } lg:block bg-surface border border-border rounded-xl p-3 pb-6 space-y-3 lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] overflow-y-auto custom-scrollbar`}
         >
           <div className="hidden lg:flex items-center justify-between pb-1.5 border-b border-border">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-text-secondary">
@@ -198,7 +198,7 @@ export default function StudioShell({
         <section
           className={`${
             mobileTab === 'settings' ? 'block' : 'hidden'
-          } lg:block bg-surface border border-border rounded-xl p-3 space-y-3 lg:max-h-[78vh] lg:overflow-y-auto`}
+          } lg:block bg-surface border border-border rounded-xl p-3 pb-6 space-y-3 lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] overflow-y-auto custom-scrollbar`}
         >
           <div className="hidden lg:flex items-center justify-between pb-1.5 border-b border-border">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-text-secondary">

@@ -1223,7 +1223,7 @@ export default function PdfRedactionStudio() {
             </div>
 
             {/* RIGHT: Compact Controls Sidebar */}
-            <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 bg-surface border border-border rounded-xl flex flex-col lg:min-h-0 overflow-hidden">
+            <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 bg-surface border border-border rounded-xl flex flex-col lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:min-h-0 overflow-hidden">
               <div className="grid grid-cols-3 border-b border-border bg-bg-secondary/35 shrink-0">
                 {(
                   [
@@ -1247,7 +1247,7 @@ export default function PdfRedactionStudio() {
                 ))}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-3 settings-scroll-pane text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-8 space-y-3 custom-scrollbar text-xs">
                 {sideTab === 'redact' && (
                   <>
                     {/* Auto-Find Panel */}

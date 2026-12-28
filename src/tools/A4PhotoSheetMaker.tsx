@@ -1085,7 +1085,7 @@ export default function A4PhotoSheetMaker() {
           </div>
 
           {/* RIGHT: Compact Scrollable Controls Sidebar */}
-          <aside className="order-2 lg:order-2 lg:overflow-y-auto lg:overscroll-contain lg:max-h-[calc(100dvh-1.5rem)] lg:sticky lg:top-3 space-y-2.5">
+          <aside className="order-2 lg:order-2 overflow-y-auto custom-scrollbar lg:max-h-[calc(100dvh-1.5rem)] lg:sticky lg:top-3 pb-6 space-y-2.5">
             {/* Selected Photo Fine Customization */}
             {selectedPhoto && (
               <div className="bg-surface border border-accent/35 rounded-xl p-3 space-y-3 shadow-xs">

@@ -634,7 +634,7 @@ export default function RotateFlipImage() {
                 )}
               </div>
 
-              <div className="flex-1 min-h-0 lg:overflow-y-auto p-4 space-y-5">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 pb-8 space-y-5">
                 {/* 1. Quick 90° & 180° Rotate Buttons */}
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">

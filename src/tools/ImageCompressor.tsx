@@ -1086,8 +1086,8 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
       </main>
 
       {/* Right Controls (Sidebar) */}
-      <aside className="w-full lg:w-[292px] xl:w-[308px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm lg:overflow-hidden h-auto lg:h-full min-h-0">
-        <div className="p-3.5 space-y-3.5 lg:overflow-y-auto overscroll-contain flex-1 lg:min-h-0">
+      <aside className="w-full lg:w-[292px] xl:w-[308px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm lg:overflow-hidden h-auto lg:h-full lg:max-h-full min-h-0">
+        <div className="p-3.5 pb-8 space-y-3.5 overflow-y-auto custom-scrollbar flex-1 min-h-0">
           {/* Compression Mode Switch: Target KB vs Quality % */}
           <div className="space-y-3.5">
             <div>

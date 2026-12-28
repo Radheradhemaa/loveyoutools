@@ -2220,7 +2220,7 @@ export default function ImageToText() {
               </div>
 
               {/* Editor or Entities Content Area */}
-              <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col overflow-y-auto">
+              <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col overflow-y-auto custom-scrollbar">
                 {outputTab === 'editor' ? (
                   <textarea
                     value={activeItem.text}

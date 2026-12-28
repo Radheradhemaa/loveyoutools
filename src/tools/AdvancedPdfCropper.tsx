@@ -770,7 +770,7 @@ export default function AdvancedPdfCropper() {
 
             <div className="flex flex-col lg:flex-row flex-1 min-h-0 lg:overflow-hidden">
               {/* Left Sidebar - Tools - 1/4 width */}
-              <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-t lg:border-t-0 lg:border-r border-border flex flex-col shadow-sm order-2 lg:order-1 lg:overflow-y-auto overscroll-contain h-auto lg:h-full min-h-0">
+              <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-t lg:border-t-0 lg:border-r border-border flex flex-col shadow-sm order-2 lg:order-1 overflow-y-auto custom-scrollbar pb-8 h-auto lg:h-full lg:max-h-full min-h-0">
                 <div className="space-y-4">
                   <h3 className="text-[10px] font-black uppercase tracking-widest text-text-muted flex items-center gap-2">
                     <Zap size={14} className="text-accent" /> Smart Actions

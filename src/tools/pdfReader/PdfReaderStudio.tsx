@@ -1037,7 +1037,7 @@ export default function PdfReaderStudio() {
                 </button>
               </div>
             </div>
-            <pre className="flex-1 overflow-y-auto text-[11px] leading-relaxed whitespace-pre-wrap font-sans text-text-secondary bg-bg-secondary/35 rounded-lg p-2 border border-border/60">
+            <pre className="flex-1 min-h-0 overflow-y-auto custom-scrollbar text-[11px] leading-relaxed whitespace-pre-wrap font-sans text-text-secondary bg-bg-secondary/35 rounded-lg p-2 border border-border/60">
               {pageText}
             </pre>
           </aside>

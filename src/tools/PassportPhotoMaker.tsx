@@ -4975,7 +4975,7 @@ export default function PassportPhotoMaker() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
             
             {/* --- LEFT COLUMN: COMPACT STUDIO CONTROLS CARD --- */}
-            <aside className="lg:col-span-4 order-2 lg:order-1 bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:max-h-[calc(100dvh-76px)] overflow-hidden">
+            <aside className="lg:col-span-4 order-2 lg:order-1 bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:sticky lg:top-[64px] lg:max-h-[calc(100dvh-76px)] overflow-hidden">
               
               {/* Controls Card Header */}
               <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
@@ -5038,7 +5038,7 @@ export default function PassportPhotoMaker() {
               </div>
 
               {/* Scrollable Controls Body */}
-              <div className="flex-1 overflow-y-auto p-3 sm:p-3.5 space-y-3 custom-scrollbar">
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-3.5 pb-8 space-y-3 custom-scrollbar">
                 
                 {/* STEP 1: CROP & ALIGN */}
                 {step === 'crop' && (

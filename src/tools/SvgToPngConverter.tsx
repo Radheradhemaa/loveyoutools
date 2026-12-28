@@ -511,7 +511,7 @@ export default function SvgToPngConverter() {
         if (files.length === 0) return null;
 
         return (
-          <div className="tool-layout-container">
+          <div className="tool-layout-container lg:h-full lg:max-h-full min-h-0">
             {/* Sidebar: Files & Settings */}
             <aside className="tool-sidebar">
               <div className="sidebar-content">

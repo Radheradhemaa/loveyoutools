@@ -323,11 +323,11 @@ export default function GifMaker() {
         }, [file]);
 
         return (
-          <div className="max-w-[1400px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 lg:h-full">
+          <div className="max-w-[1400px] mx-auto w-full p-2 sm:p-3 flex flex-col gap-3 flex-1 min-h-0 lg:h-full lg:max-h-full">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 lg:h-full lg:overflow-hidden">
               
               {/* Right Settings Panel (Scrollable) */}
-              <aside className="lg:col-span-4 xl:col-span-3 order-2 lg:order-2 bg-surface border border-border rounded-xl flex flex-col shadow-sm lg:overflow-hidden min-h-0 h-auto lg:h-full">
+              <aside className="lg:col-span-4 xl:col-span-3 order-2 lg:order-2 bg-surface border border-border rounded-xl flex flex-col shadow-sm lg:overflow-hidden min-h-0 h-auto lg:h-full lg:max-h-full">
                 <div className="p-4 border-b border-border bg-bg-secondary/50 flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2">
                     <Settings className="w-4 h-4 text-accent" />
@@ -346,7 +346,7 @@ export default function GifMaker() {
                   </button>
                 </div>
 
-                <div className="flex-1 min-h-0 lg:overflow-y-auto p-3 space-y-3 custom-scrollbar">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-8 space-y-3 custom-scrollbar">
                   {/* Basic Settings */}
                   <div className="space-y-4">
                     <h3 className="text-xs font-bold text-text-muted uppercase tracking-wider flex items-center gap-2">

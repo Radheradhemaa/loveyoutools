@@ -290,8 +290,8 @@ export default function ImageCropper() {
             </main>
 
             {/* Right Settings Panel */}
-            <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm lg:overflow-hidden h-auto lg:h-full min-h-0">
-              <div className="p-3 space-y-3 lg:overflow-y-auto overscroll-contain flex-1 lg:min-h-0">
+            <aside className="w-full lg:w-1/4 shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border flex flex-col shadow-sm lg:overflow-hidden h-auto lg:h-full lg:max-h-full min-h-0">
+              <div className="p-3 pb-8 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
                 <div className="space-y-4">
                   <h3 className="font-black text-[10px] uppercase tracking-widest flex items-center gap-2 text-text-muted">
                     <Settings className="w-4 h-4 text-accent" /> Crop Settings
