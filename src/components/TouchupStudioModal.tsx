@@ -446,11 +446,38 @@ const CHECKER_STYLE: React.CSSProperties = {
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
+    if (!src) {
+      reject(new Error('Empty image source'));
+      return;
+    }
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (e) => reject(e);
+    const isInlineOrBlob = src.startsWith('data:') || src.startsWith('blob:');
+    if (!isInlineOrBlob) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.decoding = 'async';
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve(img);
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(finish).catch(finish);
+      } else {
+        finish();
+      }
+    };
+    img.onerror = (e) => {
+      if (settled) return;
+      settled = true;
+      reject(e);
+    };
     img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      finish();
+    }
   });
 
 export default function TouchupStudioModal(props: TouchupStudioModalProps) {
@@ -540,6 +567,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
   const sheetPreviewRef = useRef<HTMLCanvasElement>(null);
   const customBgImgElRef = useRef<HTMLImageElement | null>(null);
   const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loadedCurImgRef = useRef<{ img: HTMLImageElement; w: number; h: number } | null>(null);
   const initialImageDataRef = useRef<ImageData | null>(null);
   const customSuitInputRef = useRef<HTMLInputElement>(null);
   const customBgInputRef = useRef<HTMLInputElement>(null);
@@ -559,6 +587,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
 
   // Canvas & image loading state
   const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
+  const [canvasSeedToken, setCanvasSeedToken] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [workVersion, setWorkVersion] = useState(0);
@@ -839,7 +868,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
     vp.scrollTop = 0;
   }, []);
 
-  // Load images at EXACT FULL NATIVE RESOLUTION when modal opens
+  // Load current cutout image immediately (never block preview on large originalSrc)
   useEffect(() => {
     if (!isOpen) return;
     if (lastCommittedSrcRef.current && currentSrc === lastCommittedSrcRef.current) return;
@@ -853,21 +882,20 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
     setCloneSource(null);
     cloneOffsetRef.current = null;
     setIsPickingClone(false);
+    loadedCurImgRef.current = null;
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     (async () => {
       try {
-        const [curImg, origImg] = await Promise.all([
-          loadImage(currentSrc),
-          originalSrc && originalSrc !== currentSrc ? loadImage(originalSrc) : Promise.resolve(null),
-        ]);
+        const curImg = await loadImage(currentSrc);
         if (cancelled) return;
 
         const w = Math.max(1, curImg.naturalWidth || curImg.width);
         const h = Math.max(1, curImg.naturalHeight || curImg.height);
 
+        // Seed origCanvas immediately with curImg so preview & tools work right away
         const origCanvas = document.createElement('canvas');
         origCanvas.width = w;
         origCanvas.height = h;
@@ -875,38 +903,33 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
         if (oCtx) {
           oCtx.imageSmoothingEnabled = true;
           oCtx.imageSmoothingQuality = 'high';
-          oCtx.drawImage(origImg || curImg, 0, 0, w, h);
+          oCtx.drawImage(curImg, 0, 0, w, h);
         }
         origCanvasRef.current = origCanvas;
 
+        // Trigger DOM mount of <canvas ref={workCanvasRef} /> and guaranteed paint effect
+        loadedCurImgRef.current = { img: curImg, w, h };
         setNatSize({ w, h });
+        setCanvasSeedToken((t) => t + 1);
 
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-          const workCanvas = workCanvasRef.current;
-          if (!workCanvas) return;
-          workCanvas.width = w;
-          workCanvas.height = h;
-          const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-          if (!wCtx) return;
-
-          wCtx.clearRect(0, 0, w, h);
-          wCtx.imageSmoothingEnabled = false;
-          wCtx.drawImage(curImg, 0, 0, w, h);
-
-          const pixels = w * h;
-          maxHistoryRef.current = pixels > 3_500_000 ? 6 : 10;
-
-          const baseData = wCtx.getImageData(0, 0, w, h);
-          initialImageDataRef.current = baseData;
-          historyRef.current = [baseData];
-          historyIdxRef.current = 0;
-          setHistoryMeta({ idx: 0, len: 1 });
-          setWorkVersion((v) => v + 1);
-
-          fitToViewport(w, h);
-          setIsLoading(false);
-        });
+        // Load high-res originalSrc in background for Restore/Compare without delaying preview
+        if (originalSrc && originalSrc !== currentSrc) {
+          loadImage(originalSrc)
+            .then((origImg) => {
+              if (cancelled || !origCanvasRef.current) return;
+              const target = origCanvasRef.current;
+              const ctx = target.getContext('2d');
+              if (ctx && target.width === w && target.height === h) {
+                ctx.clearRect(0, 0, w, h);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(origImg, 0, 0, w, h);
+              }
+            })
+            .catch(() => {
+              // Keep cutout fallback in origCanvasRef if originalSrc cannot be decoded
+            });
+        }
       } catch {
         if (!cancelled) {
           setLoadError('Could not load image at full resolution. Please close and try again.');
@@ -919,7 +942,69 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
       cancelled = true;
       document.body.style.overflow = prevOverflow;
     };
-  }, [isOpen, currentSrc, originalSrc, fitToViewport]);
+  }, [isOpen, currentSrc, originalSrc]);
+
+  // Guaranteed paint after <canvas ref={workCanvasRef} /> is mounted in the DOM
+  useEffect(() => {
+    if (!isOpen || !natSize) return;
+    const loaded = loadedCurImgRef.current;
+    if (!loaded) return;
+
+    let cancelled = false;
+    let rafId = 0;
+
+    const paintWorkCanvas = () => {
+      if (cancelled) return;
+      const workCanvas = workCanvasRef.current;
+      if (!workCanvas) {
+        rafId = requestAnimationFrame(paintWorkCanvas);
+        return;
+      }
+
+      const { img: curImg, w, h } = loaded;
+      workCanvas.width = w;
+      workCanvas.height = h;
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      if (!wCtx) {
+        setLoadError('Canvas 2D context is unavailable on this browser.');
+        setIsLoading(false);
+        return;
+      }
+
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.imageSmoothingEnabled = false;
+      wCtx.drawImage(curImg, 0, 0, w, h);
+
+      fitToViewport(w, h);
+      setWorkVersion((v) => v + 1);
+      setIsLoading(false);
+
+      // Build initial undo snapshot safely right after preview is visible
+      const pixels = w * h;
+      maxHistoryRef.current = pixels > 6_000_000 ? 4 : pixels > 3_500_000 ? 6 : 10;
+      try {
+        const baseData = wCtx.getImageData(0, 0, w, h);
+        initialImageDataRef.current = baseData;
+        historyRef.current = [baseData];
+        historyIdxRef.current = 0;
+        setHistoryMeta({ idx: 0, len: 1 });
+      } catch {
+        initialImageDataRef.current = null;
+        historyRef.current = [];
+        historyIdxRef.current = -1;
+        setHistoryMeta({ idx: -1, len: 0 });
+      }
+
+      loadedCurImgRef.current = null;
+    };
+
+    paintWorkCanvas();
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [isOpen, natSize, canvasSeedToken, fitToViewport]);
 
   // Reset modal transient state cleanly on open/close
   useEffect(() => {
@@ -948,6 +1033,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
     historyIdxRef.current = -1;
     initialImageDataRef.current = null;
     origCanvasRef.current = null;
+    loadedCurImgRef.current = null;
     isDirtyTouchupRef.current = false;
     lastCommittedSrcRef.current = null;
   }, [isOpen]);
@@ -3369,17 +3455,19 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
                   : ''
           }`}
         >
-          <div className="flex min-w-full min-h-full p-3 sm:p-6 box-border">
+          <div className="relative flex min-w-full min-h-full p-3 sm:p-6 box-border">
           {isLoading && (
-            <div className="m-auto flex flex-col items-center gap-2 text-slate-300 text-xs">
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 text-slate-300 text-xs pointer-events-none">
               <Loader2 className="w-7 h-7 text-[#F97316] animate-spin" />
-              <span>Loading original full-resolution image…</span>
+              <span>Loading photo preview…</span>
             </div>
           )}
 
           {loadError && (
-            <div className="m-auto max-w-xs text-center p-4 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-xs">
-              {loadError}
+            <div className="absolute inset-0 z-30 flex items-center justify-center p-4">
+              <div className="max-w-xs text-center p-4 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-xs">
+                {loadError}
+              </div>
             </div>
           )}
 
