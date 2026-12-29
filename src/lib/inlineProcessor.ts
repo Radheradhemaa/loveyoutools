@@ -627,25 +627,40 @@ export async function runInlineAction(
       const ext = isPng ? 'png' : 'jpg';
       const base = stripExtension(file.name);
 
+      const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const maxPixels = isMobile ? 16_000_000 : 32_000_000;
       const rendered: { name: string; blob: Blob }[] = [];
-      for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-        checkAborted(signal);
-        onProgress(
-          Math.round(15 + ((pageNum - 1) / totalPages) * 70),
-          `Rendering page ${pageNum} of ${totalPages}...`
-        );
-        const page = await pdf.getPage(pageNum);
-        const viewport = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas 2D context unavailable.');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        const blob = await canvasToBlob(canvas, mime, isPng ? undefined : 0.9);
-        rendered.push({ name: `${base}-page-${String(pageNum).padStart(2, '0')}.${ext}`, blob });
+      try {
+        for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+          checkAborted(signal);
+          onProgress(
+            Math.round(15 + ((pageNum - 1) / totalPages) * 70),
+            `Rendering page ${pageNum} of ${totalPages}...`
+          );
+          const page = await pdf.getPage(pageNum);
+          const baseVp = page.getViewport({ scale: 1 });
+          const rawArea = Math.max(1, baseVp.width * baseVp.height * scale * scale);
+          const safeScale = rawArea > maxPixels ? scale * Math.sqrt(maxPixels / rawArea) : scale;
+          const viewport = page.getViewport({ scale: safeScale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.floor(viewport.width));
+          canvas.height = Math.max(1, Math.floor(viewport.height));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas 2D context unavailable.');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+          const blob = await canvasToBlob(canvas, mime, isPng ? undefined : 0.9);
+          canvas.width = 0;
+          canvas.height = 0;
+          page.cleanup();
+          rendered.push({ name: `${base}-page-${String(pageNum).padStart(2, '0')}.${ext}`, blob });
+          if (pageNum < totalPages) {
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+      } finally {
+        await pdf.destroy();
       }
 
       if (actionId === 'pdf-extract-images' || rendered.length > 4) {

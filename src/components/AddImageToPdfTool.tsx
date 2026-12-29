@@ -700,19 +700,26 @@ export default function AddImageToPdfTool() {
             // ignore cancellation error
           }
         }
-        const task = page.render({ canvasContext: offCtx, viewport: vp });
+        const task = page.render({ canvas: offscreen, canvasContext: offCtx, viewport: vp });
         previewRenderTaskRef.current = task;
         await task.promise;
-        if (cancelled) return;
+        if (cancelled) {
+          offscreen.width = 0;
+          offscreen.height = 0;
+          return;
+        }
 
         const canvas = previewCanvasRef.current;
-        if (!canvas) return;
-        canvas.width = offscreen.width;
-        canvas.height = offscreen.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(offscreen, 0, 0);
+        if (canvas) {
+          canvas.width = offscreen.width;
+          canvas.height = offscreen.height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(offscreen, 0, 0);
+          }
         }
+        offscreen.width = 0;
+        offscreen.height = 0;
       };
       render().catch((e) => {
         if (e?.name !== 'RenderingCancelledException') {
@@ -768,19 +775,26 @@ export default function AddImageToPdfTool() {
             // ignore
           }
         }
-        const task = page.render({ canvasContext: offCtx, viewport: vp });
+        const task = page.render({ canvas: offscreen, canvasContext: offCtx, viewport: vp });
         outputRenderTaskRef.current = task;
         await task.promise;
-        if (cancelled) return;
+        if (cancelled) {
+          offscreen.width = 0;
+          offscreen.height = 0;
+          return;
+        }
 
         const canvas = outputCanvasRef.current;
-        if (!canvas) return;
-        canvas.width = offscreen.width;
-        canvas.height = offscreen.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(offscreen, 0, 0);
+        if (canvas) {
+          canvas.width = offscreen.width;
+          canvas.height = offscreen.height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(offscreen, 0, 0);
+          }
         }
+        offscreen.width = 0;
+        offscreen.height = 0;
       };
       renderOut().catch((e) => {
         if (e?.name !== 'RenderingCancelledException') {

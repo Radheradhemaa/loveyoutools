@@ -58,6 +58,9 @@ export default function PdfTools({ toolId }: { toolId: string }) {
   // Quality & Resolution states for maintaining 100% fidelity
   const [qualityDpi, setQualityDpi] = useState<'300' | '200' | '150'>('300');
   const [imageFitMode, setImageFitMode] = useState<'original' | 'a4'>('original');
+  const [pdfToJpgResultType, setPdfToJpgResultType] = useState<'jpg' | 'zip' | null>(null);
+  const [pdfToJpgPageCount, setPdfToJpgPageCount] = useState(0);
+  const isPdfToJpg = toolId === 'pdf-to-jpg';
 
   // PDF to Word (.docx) states
   const [wordMode, setWordMode] = useState<PdfToWordMode>('exact');
@@ -90,7 +93,21 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     setModalChecking(false);
     setWordProgress(null);
     setWordPreview(null);
+    setPdfToJpgResultType(null);
+    setPdfToJpgPageCount(0);
   }, [toolId]);
+
+  useEffect(() => {
+    return () => {
+      if (output && output.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(output);
+        } catch {
+          // ignore revoke errors
+        }
+      }
+    };
+  }, [output]);
 
   useEffect(() => {
     if (!passwordPrompt) return;
@@ -162,6 +179,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     setOutputFiles([]);
     setWordProgress(null);
     setWordPreview(null);
+    setPdfToJpgResultType(null);
+    setPdfToJpgPageCount(0);
     setWarning(
       encryptedFlag && !verifiedFlag
         ? 'This PDF is password protected. Please enter the password to unlock and process it.'
@@ -344,6 +363,10 @@ export default function PdfTools({ toolId }: { toolId: string }) {
         setDocumentPassword('');
         setWarning(null);
         setError(null);
+        setOutput(null);
+        setOutputFiles([]);
+        setPdfToJpgResultType(null);
+        setPdfToJpgPageCount(0);
       }
       return next;
     });
@@ -358,6 +381,8 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     setOutputFiles([]);
     setWordProgress(null);
     setWordPreview(null);
+    setPdfToJpgResultType(null);
+    setPdfToJpgPageCount(0);
 
     try {
       // Handle Image to PDF conversions
@@ -454,48 +479,133 @@ export default function PdfTools({ toolId }: { toolId: string }) {
           return;
         }
 
-        // PDF to Images or ZIP with high quality DPI scaling (300 DPI default)
-        const zip = toolId === 'pdf-to-zip' ? new JSZip() : null;
-        const outFiles: {name: string, url: string}[] = [];
-        
         // 300 DPI = 4.167 scale, 200 DPI = 2.778 scale, 150 DPI = 2.083 scale
         const renderScale = qualityDpi === '300' ? 4.167 : qualityDpi === '200' ? 2.778 : 2.083;
-        
-        for (let i = 1; i <= numPages; i++) {
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale: renderScale });
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          canvas.height = Math.round(viewport.height);
-          canvas.width = Math.round(viewport.width);
-          
-          if (ctx) {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            // Prefill with white background so transparency doesn't produce black background in JPEG
-            if (toolId !== 'pdf-to-png') {
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const isMobileDevice =
+          typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const maxPagePixels = isMobileDevice ? 16_000_000 : 32_000_000;
+        const getSafeViewport = (page: pdfjsLib.PDFPageProxy) => {
+          const baseVp = page.getViewport({ scale: 1 });
+          const rawArea = Math.max(1, baseVp.width * baseVp.height * renderScale * renderScale);
+          const safeScale =
+            rawArea > maxPagePixels ? renderScale * Math.sqrt(maxPagePixels / rawArea) : renderScale;
+          return page.getViewport({ scale: safeScale });
+        };
+
+        // PDF to JPG: simple single-output flow (no batch preview grid)
+        if (isPdfToJpg) {
+          const singlePage = numPages === 1;
+          const jpgZip = singlePage ? null : new JSZip();
+          let singleBlob: Blob | null = null;
+
+          try {
+            for (let i = 1; i <= numPages; i++) {
+              const page = await pdf.getPage(i);
+              const viewport = getSafeViewport(page);
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              canvas.height = Math.max(1, Math.round(viewport.height));
+              canvas.width = Math.max(1, Math.round(viewport.width));
+
+              if (ctx) {
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+              }
+
+              await page.render({ canvas, canvasContext: ctx!, viewport }).promise;
+
+              const jpgBlob = await new Promise<Blob>((resolve, reject) => {
+                canvas.toBlob(
+                  (b) => (b ? resolve(b) : reject(new Error(`Failed to export page ${i} as JPG.`))),
+                  'image/jpeg',
+                  0.98
+                );
+              });
+
+              // Release canvas memory promptly on multi-page PDFs
+              canvas.width = 0;
+              canvas.height = 0;
+              page.cleanup();
+
+              if (singlePage) {
+                singleBlob = jpgBlob;
+              } else if (jpgZip) {
+                jpgZip.file(`page_${i}.jpg`, jpgBlob);
+              }
+              if (i < numPages) {
+                await new Promise((r) => setTimeout(r, 0));
+              }
+            }
+          } finally {
+            await pdf.destroy();
+          }
+
+          if (singlePage && singleBlob) {
+            setOutput(URL.createObjectURL(singleBlob));
+            setPdfToJpgResultType('jpg');
+            setPdfToJpgPageCount(1);
+          } else if (jpgZip) {
+            const zipContent = await jpgZip.generateAsync({ type: 'blob' });
+            setOutput(URL.createObjectURL(zipContent));
+            setPdfToJpgResultType('zip');
+            setPdfToJpgPageCount(numPages);
+          }
+          setLoading(false);
+          return;
+        }
+
+        // PDF to PNG / ZIP
+        const zip = toolId === 'pdf-to-zip' ? new JSZip() : null;
+        const outFiles: {name: string, url: string}[] = [];
+
+        try {
+          for (let i = 1; i <= numPages; i++) {
+            const page = await pdf.getPage(i);
+            const viewport = getSafeViewport(page);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            canvas.height = Math.max(1, Math.round(viewport.height));
+            canvas.width = Math.max(1, Math.round(viewport.width));
+            
+            if (ctx) {
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              // Prefill with white background so transparency doesn't produce black background in JPEG
+              if (toolId !== 'pdf-to-png') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+              }
+            }
+            
+            await page.render({ canvas, canvasContext: ctx!, viewport: viewport }).promise;
+            
+            const isPng = toolId === 'pdf-to-png';
+            const format = isPng ? 'image/png' : 'image/jpeg';
+            const ext = isPng ? 'png' : 'jpg';
+            // Use 0.98 for high quality JPEG (visually lossless) and PNG is completely lossless
+            const dataUrl = canvas.toDataURL(format, isPng ? undefined : 0.98);
+            
+            canvas.width = 0;
+            canvas.height = 0;
+            page.cleanup();
+            
+            if (zip && dataUrl) {
+              const parts = dataUrl.split(',');
+              if (parts.length >= 2) {
+                const base64Data = parts[1];
+                zip.file(`page_${i}.${ext}`, base64Data, { base64: true });
+              }
+            } else if (dataUrl) {
+              outFiles.push({ name: `page_${i}.${ext}`, url: dataUrl });
+            }
+            if (i < numPages) {
+              await new Promise((r) => setTimeout(r, 0));
             }
           }
-          
-          await page.render({ canvas, canvasContext: ctx!, viewport: viewport }).promise;
-          
-          const isPng = toolId === 'pdf-to-png';
-          const format = isPng ? 'image/png' : 'image/jpeg';
-          const ext = isPng ? 'png' : 'jpg';
-          // Use 0.98 for high quality JPEG (visually lossless) and PNG is completely lossless
-          const dataUrl = canvas.toDataURL(format, isPng ? undefined : 0.98);
-          
-          if (zip && dataUrl) {
-            const parts = dataUrl.split(',');
-            if (parts.length >= 2) {
-              const base64Data = parts[1];
-              zip.file(`page_${i}.${ext}`, base64Data, { base64: true });
-            }
-          } else if (dataUrl) {
-            outFiles.push({ name: `page_${i}.${ext}`, url: dataUrl });
-          }
+        } finally {
+          await pdf.destroy();
         }
         
         if (zip) {
@@ -748,8 +858,13 @@ export default function PdfTools({ toolId }: { toolId: string }) {
     let ext = 'pdf';
     if (isPdfToWord) ext = 'docx';
     if (toolId === 'pdf-to-zip') ext = 'zip';
+    if (isPdfToJpg) ext = pdfToJpgResultType === 'zip' ? 'zip' : 'jpg';
     const rawName = files[0]?.name ? files[0].name.replace(/\.pdf$/i, '') : `processed_${toolId}_${Date.now()}`;
-    a.download = isPdfToWord ? `${rawName}.docx` : `processed_${toolId}_${Date.now()}.${ext}`;
+    a.download = isPdfToWord
+      ? `${rawName}.docx`
+      : isPdfToJpg
+      ? `${rawName}.${ext}`
+      : `processed_${toolId}_${Date.now()}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -925,7 +1040,18 @@ export default function PdfTools({ toolId }: { toolId: string }) {
                   <span>Rendering Quality / DPI</span>
                   <span className="text-xs text-accent font-semibold">Crystal Clear</span>
                 </label>
-                <select className="fi font-medium" value={qualityDpi} onChange={e => setQualityDpi(e.target.value as any)}>
+                <select
+                  className="fi font-medium"
+                  value={qualityDpi}
+                  onChange={e => {
+                    setQualityDpi(e.target.value as '300' | '200' | '150');
+                    if (isPdfToJpg) {
+                      setOutput(null);
+                      setPdfToJpgResultType(null);
+                      setPdfToJpgPageCount(0);
+                    }
+                  }}
+                >
                   <option value="300">300 DPI Ultra HD (Recommended for Crisp Text, Signatures & Print)</option>
                   <option value="200">200 DPI High Quality (Sharp & Balanced)</option>
                   <option value="150">150 DPI Standard (Faster Export)</option>
@@ -1001,10 +1127,23 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             )}
 
             {toolId !== 'pdf-metadata-viewer' && toolId !== 'pdf-reader-online' && (
-              <button onClick={processPdf} disabled={loading || (isMultiFileTool && files.length < 1)} className="btn bp w-full mt-2 gap-2">
-                {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}
-                {isPdfToWord ? (loading ? 'Converting to Word...' : 'Convert to Word (.docx)') : 'Process PDF'}
-              </button>
+              isPdfToJpg && output ? (
+                <button onClick={downloadPdf} className="btn bp w-full mt-2 gap-2 cursor-pointer">
+                  <Download className="w-4 h-4" />
+                  {pdfToJpgResultType === 'zip'
+                    ? `Download JPG (${pdfToJpgPageCount} Pages ZIP)`
+                    : 'Download JPG'}
+                </button>
+              ) : (
+                <button onClick={processPdf} disabled={loading || (isMultiFileTool && files.length < 1)} className="btn bp w-full mt-2 gap-2 cursor-pointer">
+                  {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}
+                  {isPdfToWord
+                    ? (loading ? 'Converting to Word...' : 'Convert to Word (.docx)')
+                    : isPdfToJpg
+                    ? (loading ? 'Converting to JPG...' : 'Process PDF')
+                    : 'Process PDF'}
+                </button>
+              )
             )}
             {isMultiFileTool && files.length < 1 && (
               <p className="text-xs text-red-500 mt-2 text-center">Please select at least 1 file.</p>
@@ -1134,7 +1273,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
               />
             )}
 
-            {outputFiles.length > 0 && (
+            {!isPdfToJpg && outputFiles.length > 0 && (
               <div className="bg-surface border border-border rounded-[14px] p-3.5 sm:p-6 space-y-3 sm:space-y-4">
                 <h4 className="font-bold text-base sm:text-lg">Extracted Pages</h4>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
@@ -1153,10 +1292,10 @@ export default function PdfTools({ toolId }: { toolId: string }) {
             )}
 
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 mt-auto">
-              <button onClick={() => { setFiles([]); setOutput(null); setOutputFiles([]); setError(null); setWarning(null); setIsEncrypted(false); setIsPasswordVerified(false); setDocumentPassword(''); setWordProgress(null); setWordPreview(null); }} className="btn bs flex-1">
+              <button onClick={() => { setFiles([]); setOutput(null); setOutputFiles([]); setError(null); setWarning(null); setIsEncrypted(false); setIsPasswordVerified(false); setDocumentPassword(''); setWordProgress(null); setWordPreview(null); setPdfToJpgResultType(null); setPdfToJpgPageCount(0); }} className="btn bs flex-1">
                 Start Over
               </button>
-              {output && (
+              {output && !isPdfToJpg && (
                 <button onClick={downloadPdf} disabled={exportingDocx} className="btn bp flex-1 gap-2">
                   {exportingDocx ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                   {isPdfToWord
@@ -1168,7 +1307,7 @@ export default function PdfTools({ toolId }: { toolId: string }) {
                     : 'Download Result'}
                 </button>
               )}
-              {outputFiles.length > 0 && (
+              {!isPdfToJpg && outputFiles.length > 0 && (
                 <>
                   <button onClick={downloadAllIndividually} className="btn bp flex-1 gap-2">
                     <Download className="w-4 h-4" /> Download {outputFiles.length === 1 ? (toolId === 'pdf-to-png' ? 'PNG' : 'JPG') : (toolId === 'pdf-to-png' ? 'PNGs' : 'JPGs')}

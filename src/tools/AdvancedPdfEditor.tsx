@@ -2008,7 +2008,7 @@ const PdfEditorWorkspace = React.forwardRef(
             c1.height = vp1.height;
             const ctx1 = c1.getContext("2d");
             if (ctx1) {
-              await (page1 as any).render({ canvasContext: ctx1, viewport: vp1 }).promise;
+              await (page1 as any).render({ canvas: c1, canvasContext: ctx1, viewport: vp1 }).promise;
               newThumbnails.push(c1.toDataURL("image/jpeg", 0.8));
               c1.width = 0;
               c1.height = 0;
@@ -2029,7 +2029,7 @@ const PdfEditorWorkspace = React.forwardRef(
                   tc.height = vp.height;
                   const tCtx = tc.getContext("2d");
                   if (tCtx) {
-                    await (p as any).render({ canvasContext: tCtx, viewport: vp }).promise;
+                    await (p as any).render({ canvas: tc, canvasContext: tCtx, viewport: vp }).promise;
                     const thumbUrl = tc.toDataURL("image/jpeg", 0.75);
                     setState((prev) => {
                       const updated = [...prev.thumbnails];
@@ -2038,10 +2038,12 @@ const PdfEditorWorkspace = React.forwardRef(
                     });
                     tc.width = 0;
                     tc.height = 0;
+                    p.cleanup();
                   }
                 } catch (e) {
                   // Non-fatal thumbnail error
                 }
+                await new Promise((r) => setTimeout(r, 0));
               }
             }, 80);
           }
@@ -2872,7 +2874,7 @@ const PdfEditorWorkspace = React.forwardRef(
             tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
             // CRITICAL: Render PDF.js page with ALL text and graphics enabled (never mute fillText/strokeText!)
-            await pdfjsPage.render({ canvasContext: tempCtx, viewport: renderViewport }).promise;
+            await pdfjsPage.render({ canvas: tempCanvas, canvasContext: tempCtx, viewport: renderViewport }).promise;
 
             // Whiteout rectangles for modified or deleted text directly on the high-res canvas
             const pageTexts = state.textData[pageNum] || [];

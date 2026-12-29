@@ -540,7 +540,7 @@ async function renderPageToCanvas(page: any, targetScale: number, maxDim = 2200)
     ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
   }
   return canvas;
 }
