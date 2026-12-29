@@ -574,6 +574,12 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
 
   const lastCommittedSrcRef = useRef<string | null>(null);
   const isDirtyTouchupRef = useRef(false);
+  const loadedSessionRef = useRef(false);
+  const allowReloadRef = useRef(false);
+  const explicitRerunRef = useRef(false);
+  const prevIsRemovingBgRef = useRef(isRemovingBg);
+  const lastTouchTimeRef = useRef(0);
+  const lastViewportSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   // Lossless Undo/Redo history stack (for Step 1 Touchup)
   const historyRef = useRef<ImageData[]>([]);
@@ -868,10 +874,46 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
     vp.scrollTop = 0;
   }, []);
 
+  // Allow one clean reload only when the user explicitly re-runs AI Cutout inside the studio
+  useEffect(() => {
+    const finishedBg = prevIsRemovingBgRef.current && !isRemovingBg;
+    prevIsRemovingBgRef.current = isRemovingBg;
+    if (
+      finishedBg &&
+      isOpen &&
+      !isDirtyTouchupRef.current &&
+      !isDrawingRef.current &&
+      !strokeModifiedRef.current &&
+      historyIdxRef.current <= 0
+    ) {
+      allowReloadRef.current = true;
+    }
+  }, [isOpen, isRemovingBg]);
+
   // Load current cutout image immediately (never block preview on large originalSrc)
+  // Once a session has loaded onto the canvas, ignore silent background source swaps (e.g. Stage 2 refinement)
+  // so touchup strokes are never wiped or refreshed mid-edit.
   useEffect(() => {
     if (!isOpen) return;
     if (lastCommittedSrcRef.current && currentSrc === lastCommittedSrcRef.current) return;
+
+    const hasActiveEdits =
+      isDirtyTouchupRef.current ||
+      isDrawingRef.current ||
+      strokeModifiedRef.current ||
+      historyIdxRef.current > 0;
+
+    if (loadedSessionRef.current) {
+      if (explicitRerunRef.current) {
+        explicitRerunRef.current = false;
+        allowReloadRef.current = false;
+      } else if (!allowReloadRef.current || hasActiveEdits) {
+        return;
+      } else {
+        allowReloadRef.current = false;
+      }
+    }
+
     let cancelled = false;
 
     setIsLoading(true);
@@ -996,6 +1038,9 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
       }
 
       loadedCurImgRef.current = null;
+      loadedSessionRef.current = true;
+      allowReloadRef.current = false;
+      explicitRerunRef.current = false;
     };
 
     paintWorkCanvas();
@@ -1034,14 +1079,38 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
     initialImageDataRef.current = null;
     origCanvasRef.current = null;
     loadedCurImgRef.current = null;
+    loadedSessionRef.current = false;
+    allowReloadRef.current = false;
+    explicitRerunRef.current = false;
     isDirtyTouchupRef.current = false;
     lastCommittedSrcRef.current = null;
   }, [isOpen]);
 
-  // Refit touchup canvas on window resize
+  // Refit touchup canvas on real viewport width changes (ignore mobile URL-bar height jitter)
   useEffect(() => {
     if (!isOpen || !natSize || activeStep !== 'touchup') return;
-    const onResize = () => fitToViewport(natSize.w, natSize.h);
+    const vp = viewportRef.current;
+    if (vp) {
+      lastViewportSizeRef.current = { w: vp.clientWidth, h: vp.clientHeight };
+    }
+    const onResize = () => {
+      const curVp = viewportRef.current;
+      if (!curVp) return;
+      const w = curVp.clientWidth;
+      const h = curVp.clientHeight;
+      const prev = lastViewportSizeRef.current;
+      lastViewportSizeRef.current = { w, h };
+      const widthChanged = Math.abs(w - prev.w) > 4;
+      const zoomedNearFit = Math.abs(zoomRef.current - fitZoomRef.current) < 0.08;
+      if (!widthChanged && !zoomedNearFit) return;
+      if (
+        !widthChanged &&
+        (isDrawingRef.current || strokeModifiedRef.current || isDirtyTouchupRef.current)
+      ) {
+        return;
+      }
+      fitToViewport(natSize.w, natSize.h);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [isOpen, natSize, activeStep, fitToViewport]);
@@ -1918,6 +1987,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
   };
 
   const onTouchStart = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length === 2) {
       e.preventDefault();
       if (activeStep === 'touchup') {
@@ -1964,6 +2034,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length === 2 && pinchRef.current?.active) {
       e.preventDefault();
       const [t0, t1] = [e.touches[0], e.touches[1]];
@@ -2005,6 +2076,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
   };
 
   const onTouchEnd = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length < 2 && pinchRef.current?.active) pinchRef.current = null;
     if (e.touches.length === 0) {
       if (activeStep === 'touchup') {
@@ -3110,7 +3182,11 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
                   {onRerunBgRemoval && (
                     <button
                       type="button"
-                      onClick={onRerunBgRemoval}
+                      onClick={() => {
+                        explicitRerunRef.current = true;
+                        allowReloadRef.current = true;
+                        onRerunBgRemoval();
+                      }}
                       disabled={isRemovingBg}
                       className="text-[10px] font-bold text-orange-300 hover:text-orange-200 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
@@ -3383,6 +3459,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
         <main
           ref={viewportRef}
           onMouseDown={(e) => {
+            if (Date.now() - lastTouchTimeRef.current < 500) return;
             if (activeStep === 'touchup') {
               handleTouchupPointerDown(e.clientX, e.clientY, e.altKey, e.button, false);
               return;
@@ -3406,6 +3483,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
             }
           }}
           onMouseMove={(e) => {
+            if (Date.now() - lastTouchTimeRef.current < 500) return;
             if (activeStep === 'touchup') {
               handleTouchupPointerMove(e.clientX, e.clientY, false);
               return;
@@ -3423,6 +3501,7 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
             }
           }}
           onMouseUp={() => {
+            if (Date.now() - lastTouchTimeRef.current < 500) return;
             finishStroke();
             finishSuitMaskStroke();
             isPreviewPanningRef.current = false;

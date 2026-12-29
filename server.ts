@@ -397,6 +397,25 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
+    const requiredWorkers = [
+      "bgRemovalWorker.js",
+      "bgRemovalModnetWorker.js",
+      "bgRemovalMpWorker.js",
+    ];
+    const hasAllWorkers = requiredWorkers.every((f) =>
+      fs.existsSync(path.resolve(__dirname, "public/workers", f))
+    );
+    if (!hasAllWorkers) {
+      try {
+        const { execFileSync } = await import("child_process");
+        execFileSync(process.execPath, [path.resolve(__dirname, "scripts/build-workers.mjs")], {
+          cwd: __dirname,
+          stdio: "inherit",
+        });
+      } catch (err) {
+        console.warn("Could not auto-build background-removal workers:", err);
+      }
+    }
     const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
       createViteServer({
         server: { middlewareMode: true, hmr: false },

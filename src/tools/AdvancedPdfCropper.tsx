@@ -285,9 +285,10 @@ export default function AdvancedPdfCropper() {
       }
 
       renderTaskRef.current = page.render({
+        canvas,
         canvasContext: context,
         viewport: viewport,
-      } as any);
+      });
       await renderTaskRef.current.promise;
     } catch (error: any) {
       if (

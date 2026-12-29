@@ -646,6 +646,12 @@ export default function PassportPhotoMaker() {
   const [isPreviewBorderOpen, setIsPreviewBorderOpen] = useState(false);
   const [isPreviewTouchupOpen, setIsPreviewTouchupOpen] = useState(false);
   const [isFullTouchupOpen, setIsFullTouchupOpen] = useState(false);
+  const isFullTouchupOpenRef = useRef(false);
+  isFullTouchupOpenRef.current = isFullTouchupOpen;
+  const isManualModeRef = useRef(false);
+  isManualModeRef.current = isManualMode;
+  const isDrawingRef = useRef(false);
+  isDrawingRef.current = isDrawing;
   const [fullTouchupInitialStep, setFullTouchupInitialStep] = useState<'touchup' | 'suit' | 'background' | 'print'>('touchup');
   const [sheetDownloadFormat, setSheetDownloadFormat] = useState<'jpg' | 'png'>('jpg');
   const [isSheetDownloadMenuOpen, setIsSheetDownloadMenuOpen] = useState(false);
@@ -2124,7 +2130,16 @@ export default function PassportPhotoMaker() {
         {
           onRefinedBlob: (refinedBlob) => {
             if (uploadSessionRef.current !== sessionToken) return;
-            if (historyRef.current.length > 2 || historyIndexRef.current > 1) return;
+            if (
+              isFullTouchupOpenRef.current ||
+              isManualModeRef.current ||
+              isDrawingRef.current ||
+              didTouchupModifyRef.current ||
+              historyRef.current.length > 2 ||
+              historyIndexRef.current > 1
+            ) {
+              return;
+            }
             const refinedUrl = URL.createObjectURL(refinedBlob);
             setBgRemovedImageSrc(refinedUrl);
             if (historyRef.current.length === 2 && historyIndexRef.current === 1) {

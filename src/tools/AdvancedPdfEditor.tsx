@@ -1191,6 +1191,7 @@ const PdfEditorWorkspace = React.forwardRef(
           // We will render HTML text on top with transparent color.
 
           const renderContext = {
+            canvas: tempCanvas,
             canvasContext: context,
             viewport: renderViewport,
             annotationMode: 0, // Disable duplicate annotation overlays
