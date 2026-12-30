@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import {
   applyAcneHealAt,
+  applyFaceCleanAt,
   applySkinGlowAt,
   applyFrequencySkinSmoothAt,
   applyDodgeBurnAt,
@@ -66,6 +67,7 @@ export type StudioStep = 'touchup' | 'suit' | 'background' | 'print';
 
 export type StudioToolId =
   | 'acne-remove'
+  | 'face-clean'
   | 'erase'
   | 'restore'
   | 'magic-erase'
@@ -304,6 +306,17 @@ const STUDIO_TOOLS: ToolMeta[] = [
     icon: CircleDot,
     defaultSize: 18,
     defaultStrength: 88,
+    usesStrength: true,
+  },
+  {
+    id: 'face-clean',
+    label: 'Face Clean',
+    shortLabel: 'Clean',
+    hint: 'Brush over cheeks or forehead to smooth uneven skin cleanly while keeping eyes, brows & hair sharp.',
+    category: 'retouch',
+    icon: Droplets,
+    defaultSize: 30,
+    defaultStrength: 72,
     usesStrength: true,
   },
   {
@@ -1580,6 +1593,15 @@ export default function TouchupStudioModal(props: TouchupStudioModalProps) {
       switch (activeTool) {
         case 'acne-remove':
           return applyAcneHealAt(canvas, x, y, Math.max(3, radius), brushStrength);
+        case 'face-clean':
+          return applyFaceCleanAt(
+            canvas,
+            x,
+            y,
+            Math.max(4, radius),
+            brushStrength,
+            Math.max(0, 100 - brushSoftness)
+          );
         case 'smooth':
           return applyFrequencySkinSmoothAt(canvas, x, y, Math.max(4, radius), brushStrength);
         case 'skin-glow':

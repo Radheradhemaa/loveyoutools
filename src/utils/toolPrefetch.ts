@@ -10,6 +10,7 @@ const SPECIFIC_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   'qr-code-generator': () => import('../tools/QrGenerator'),
   'barcode-generator': () => import('../tools/BarcodeGenerator'),
   'background-remover': () => import('../tools/BackgroundRemover'),
+  'background-changer': () => import('../tools/BackgroundChanger'),
   'ai-photo-enhancer': () => import('../tools/AiPhotoEnhancer'),
   'passport-photo-maker': () => import('../tools/PassportPhotoMaker'),
   'a4-photo-sheet-maker': () => import('../tools/A4PhotoSheetMaker'),

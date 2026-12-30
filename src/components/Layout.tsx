@@ -46,7 +46,8 @@ export default function Layout() {
   const activeCategory = isCategoryPath ? categorySlug : currentTool ? currentTool.c : (searchParams.get('c') || 'all');
   const { isFocusMode } = useFocusMode();
   const isStaticPage = ['about', 'contact', 'privacy', 'terms', 'disclaimer', 'blog'].includes(pathSlug) || pathSlug.startsWith('blog/');
-  const isStandaloneToolView = resolvedSlug === 'passport-photo-maker';
+  const isStandaloneToolView =
+    resolvedSlug === 'passport-photo-maker' || resolvedSlug === 'background-changer';
   const showGlobalChrome = !isFocusMode && !isStandaloneToolView;
   const showCategoryNav = showGlobalChrome && !isStaticPage;
 

@@ -9,7 +9,7 @@ import TouchupStudioModal from '../components/TouchupStudioModal';
 import { removePassportBackground, preloadPassportSegmentation } from '../lib/passportBgRemoval';
 import { consumeHandoffFiles } from '../lib/fileHandoff';
 import { detectAutoAlignAndCrop, renderAlignedCanvas } from '../lib/autoAlignCrop';
-import { drawSteppedHighQuality, applyAcneHealAt, applySkinGlowAt, applyFrequencySkinSmoothAt } from '../lib/touchupCanvas';
+import { drawSteppedHighQuality, applyAcneHealAt, applyFaceCleanAt, applySkinGlowAt, applyFrequencySkinSmoothAt } from '../lib/touchupCanvas';
 import {
   SUIT_CATALOG,
   DEFAULT_SUIT_TRANSFORM,
@@ -618,7 +618,7 @@ export default function PassportPhotoMaker() {
   const [statusText, setStatusText] = useState('');
 
   // Manual Touchup State
-  type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch' | 'acne-remove' | 'skin-glow';
+  type TouchupToolId = 'erase' | 'restore' | 'magic-erase' | 'smooth' | 'dehalo' | 'retouch' | 'acne-remove' | 'face-clean' | 'skin-glow';
   const [isManualMode, setIsManualMode] = useState(false);
   const [touchupTool, setTouchupTool] = useState<TouchupToolId>('erase');
   const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
@@ -1587,6 +1587,22 @@ export default function PassportPhotoMaker() {
       return;
     }
 
+    if (touchupTool === 'face-clean') {
+      const modified = applyFaceCleanAt(
+        workCanvas,
+        pos.x,
+        pos.y,
+        brushSize / 2,
+        brushOpacity,
+        Math.max(0, 100 - brushSoftness)
+      );
+      if (modified) {
+        didTouchupModifyRef.current = true;
+        syncFastWorkToDisplay(workCanvas, displayCanvas);
+      }
+      return;
+    }
+
     if (touchupTool === 'skin-glow') {
       const modified = applySkinGlowAt(workCanvas, pos.x, pos.y, brushSize / 2, brushOpacity);
       if (modified) {
@@ -1686,6 +1702,7 @@ export default function PassportPhotoMaker() {
       touchupTool === 'dehalo' ||
       touchupTool === 'retouch' ||
       touchupTool === 'acne-remove' ||
+      touchupTool === 'face-clean' ||
       touchupTool === 'skin-glow'
     ) {
       const anchor = lastPixelStampPosRef.current || lastPosRef.current;
@@ -1695,18 +1712,27 @@ export default function PassportPhotoMaker() {
         const modified =
           touchupTool === 'acne-remove'
             ? applyAcneHealAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
-            : touchupTool === 'skin-glow'
-              ? applySkinGlowAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
-              : touchupTool === 'retouch'
-                ? applyFrequencySkinSmoothAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
-                : applyPixelTouchupAt(
-                    workCanvas,
-                    currentPos.x,
-                    currentPos.y,
-                    brushSize / 2,
-                    brushOpacity,
-                    touchupTool
-                  );
+            : touchupTool === 'face-clean'
+              ? applyFaceCleanAt(
+                  workCanvas,
+                  currentPos.x,
+                  currentPos.y,
+                  brushSize / 2,
+                  brushOpacity,
+                  Math.max(0, 100 - brushSoftness)
+                )
+              : touchupTool === 'skin-glow'
+                ? applySkinGlowAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
+                : touchupTool === 'retouch'
+                  ? applyFrequencySkinSmoothAt(workCanvas, currentPos.x, currentPos.y, brushSize / 2, brushOpacity)
+                  : applyPixelTouchupAt(
+                      workCanvas,
+                      currentPos.x,
+                      currentPos.y,
+                      brushSize / 2,
+                      brushOpacity,
+                      touchupTool
+                    );
         if (modified) {
           didTouchupModifyRef.current = true;
           syncFastWorkToDisplay(workCanvas, displayCanvas);
@@ -4833,18 +4859,20 @@ export default function PassportPhotoMaker() {
             {touchupTool === 'dehalo' && 'Edge Clean'}
             {touchupTool === 'retouch' && 'Skin Smooth'}
             {touchupTool === 'acne-remove' && 'Acne Remove'}
+            {touchupTool === 'face-clean' && 'Face Clean'}
             {touchupTool === 'skin-glow' && 'Skin Glow'}
           </span>
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {(
             [
               { id: 'erase', label: 'Erase', shortLabel: 'Erase', icon: Eraser, desc: 'Erase background or stray cloth edges', suitSupported: true },
               { id: 'restore', label: 'Restore', shortLabel: 'Restore', icon: Paintbrush, desc: 'Paint back original photo details', suitSupported: true },
               { id: 'magic-erase', label: 'Magic Erase', shortLabel: 'Magic', icon: Wand2, desc: 'Tap matching background area to erase', suitSupported: false },
               { id: 'smooth', label: 'Edge Smooth', shortLabel: 'Smooth', icon: Droplets, desc: 'Soften rough shoulder or hair edges', suitSupported: false },
-              { id: 'dehalo', label: 'Edge Clean', shortLabel: 'Clean', icon: Sparkles, desc: 'Clean background colour leak on borders', suitSupported: false },
+              { id: 'dehalo', label: 'Edge Clean', shortLabel: 'Edge Clean', icon: Sparkles, desc: 'Clean background colour leak on borders', suitSupported: false },
               { id: 'acne-remove', label: 'Acne Remove', shortLabel: 'Acne', icon: CircleDot, desc: 'Tap or brush acne/pimples — matches face skin perfectly', suitSupported: false },
+              { id: 'face-clean', label: 'Face Clean', shortLabel: 'Face Clean', icon: Droplets, desc: 'Brush cheeks or forehead to smooth uneven skin while keeping eyes, brows & hair sharp', suitSupported: false },
               { id: 'retouch', label: 'Skin Smooth', shortLabel: 'Skin', icon: Sun, desc: 'Gently smooth skin texture & glare', suitSupported: false },
               { id: 'skin-glow', label: 'Skin Glow', shortLabel: 'Glow', icon: Smile, desc: 'Even dark under-eye shadows & skin tone naturally', suitSupported: false },
             ] as const
@@ -4888,6 +4916,7 @@ export default function PassportPhotoMaker() {
           {touchupTool === 'smooth' && 'Brush along jagged hair or shoulder edges to smooth them.'}
           {touchupTool === 'dehalo' && 'Brush over white/colour fringe along hair and shirt borders.'}
           {touchupTool === 'acne-remove' && 'Tap or brush directly on pimples, acne, or dark spots to remove & match surrounding face skin.'}
+          {touchupTool === 'face-clean' && 'Brush over cheeks or forehead to smooth uneven skin cleanly while keeping eyes, brows & hair sharp.'}
           {touchupTool === 'retouch' && 'Brush gently over skin spots or shine while preserving detail.'}
           {touchupTool === 'skin-glow' && 'Brush over under-eye shadows or uneven patches to brighten & match natural skin.'}
         </p>
@@ -5268,9 +5297,11 @@ export default function PassportPhotoMaker() {
                                       ? 'rgba(245, 158, 11, 0.45)'
                                       : touchupTool === 'acne-remove'
                                         ? 'rgba(244, 63, 94, 0.45)'
-                                        : touchupTool === 'skin-glow'
-                                          ? 'rgba(234, 179, 8, 0.45)'
-                                          : 'rgba(239, 68, 68, 0.45)',
+                                        : touchupTool === 'face-clean'
+                                          ? 'rgba(14, 165, 233, 0.45)'
+                                          : touchupTool === 'skin-glow'
+                                            ? 'rgba(234, 179, 8, 0.45)'
+                                            : 'rgba(239, 68, 68, 0.45)',
                           }}
                         >
                           <div className="w-1 h-1 rounded-full bg-white shadow-xs" />
@@ -6834,9 +6865,11 @@ export default function PassportPhotoMaker() {
                                   ? 'rgba(245, 158, 11, 0.35)'
                                   : touchupTool === 'acne-remove'
                                     ? 'rgba(244, 63, 94, 0.35)'
-                                    : touchupTool === 'skin-glow'
-                                      ? 'rgba(234, 179, 8, 0.35)'
-                                      : 'rgba(239, 68, 68, 0.35)',
+                                    : touchupTool === 'face-clean'
+                                      ? 'rgba(14, 165, 233, 0.35)'
+                                      : touchupTool === 'skin-glow'
+                                        ? 'rgba(234, 179, 8, 0.35)'
+                                        : 'rgba(239, 68, 68, 0.35)',
                     }}
                   >
                     <div className="absolute inset-0 m-auto w-1.5 h-1.5 rounded-full bg-white shadow-xs ring-1 ring-black/70" />

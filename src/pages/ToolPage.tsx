@@ -54,6 +54,7 @@ const QrGenerator = lazyWithRetry(() => import('../tools/QrGenerator'));
 const BarcodeGenerator = lazyWithRetry(() => import('../tools/BarcodeGenerator'));
 const ImageCompressor = lazyWithRetry(() => import('../tools/ImageCompressor'));
 const BackgroundRemover = lazyWithRetry(() => import('../tools/BackgroundRemover'));
+const BackgroundChanger = lazyWithRetry(() => import('../tools/BackgroundChanger'));
 const AiPhotoEnhancer = lazyWithRetry(() => import('../tools/AiPhotoEnhancer'));
 const PassportPhotoMaker = lazyWithRetry(() => import('../tools/PassportPhotoMaker'));
 const A4PhotoSheetMaker = lazyWithRetry(() => import('../tools/A4PhotoSheetMaker'));
@@ -220,6 +221,7 @@ export default function ToolPage() {
     if (tool.id === 'qr-code-generator') return <QrGenerator />;
     if (tool.id === 'barcode-generator') return <BarcodeGenerator />;
     if (tool.id === 'background-remover') return <BackgroundRemover />;
+    if (tool.id === 'background-changer') return <BackgroundChanger />;
     if (tool.id === 'ai-photo-enhancer') return <AiPhotoEnhancer />;
     if (tool.id === 'passport-photo-maker') return <PassportPhotoMaker />;
     if (tool.id === 'a4-photo-sheet-maker') return <A4PhotoSheetMaker />;
@@ -518,6 +520,144 @@ export default function ToolPage() {
         />
         <Suspense fallback={<ToolLoader />}>
           <PassportPhotoMaker />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (tool.id === 'background-changer') {
+    const bgUrl = 'https://loveyoutools.in/background-changer';
+    const bgTitle = 'Free Photo & Video Background Changer Online | LoveYouTools';
+    const bgDesc =
+      'Remove photo and video backgrounds online for free. Replace backgrounds with custom images, colors, gradients and professional templates. Edit photos and videos privately in your browser.';
+    const bgSoftwareSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'LoveYou Background Studio',
+      alternateName: 'Free Photo & Video Background Changer Online',
+      url: bgUrl,
+      description: bgDesc,
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'All',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      featureList: [
+        'Local AI photo background removal using RMBG-1.4, MODNet, and MediaPipe',
+        'Manual Eraser and Restore mask brush with feather, smooth, expand, and contract',
+        'Green screen chroma key and real AI video background segmentation with temporal smoothing',
+        '14-category background library with search, favorites, and IndexedDB custom backgrounds',
+        'Natural shadow, brightness matching, and edge blending compositing',
+        'Passport photo white and light blue background mode',
+        'Full-resolution JPG, PNG, WebP, Transparent PNG, MP4 (when supported), and WebM export',
+      ],
+    };
+    const bgBreadcrumbSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://loveyoutools.in' },
+        { '@type': 'ListItem', position: 2, name: 'Image Tools', item: 'https://loveyoutools.in/image' },
+        { '@type': 'ListItem', position: 3, name: 'LoveYou Background Studio', item: bgUrl },
+      ],
+    };
+    const bgHowToSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'HowTo',
+      name: 'How to Change a Photo or Video Background Online',
+      description: bgDesc,
+      step: [
+        {
+          '@type': 'HowToStep',
+          position: 1,
+          name: 'Upload or Capture Media',
+          text: 'Drop a JPG, PNG, or WEBP photo, capture one with your camera, or switch to Video Mode and load an MP4 or WebM clip.',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 2,
+          name: 'Remove the Original Background',
+          text: 'Run local AI background removal in Photo Mode, or choose Green Screen Chroma Key or AI Video Segmentation in Video Mode.',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 3,
+          name: 'Replace & Fine-Tune',
+          text: 'Pick a solid color, gradient, blur, passport backdrop, library scene, or custom photo/video background. Adjust shadows, scale, position, and edges.',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 4,
+          name: 'Export at Full Quality',
+          text: 'Download transparent PNG, JPG, or WebP images, or export MP4 (when supported by your browser) or WebM video with original audio.',
+        },
+      ],
+    };
+    const bgFaqSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'Are my photos and videos uploaded to any server?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'No. LoveYou Background Studio processes your photos and videos locally inside your browser using HTML5 Canvas, Web Workers, MediaPipe, and ONNX models. Your private media never leaves your device.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How does automatic photo background removal work?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'When you click Remove Background, the studio runs real browser-compatible segmentation models (RMBG-1.4, MODNet, and MediaPipe Selfie Multiclass) to detect the foreground subject and generate an editable alpha mask preserving hair, skin, and clothing edges.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can I remove backgrounds from videos without a green screen?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. Video Mode includes both broadcast-grade YCbCr Green Screen / Chroma Key removal (with tolerance, edge softness, and spill suppression) and real AI person segmentation via MediaPipe Image Segmenter with temporal smoothing to reduce flickering.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Which export formats are supported for photos and videos?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Photos export as Transparent PNG, PNG, JPG, or WebP at original or custom resolution with quality control. Videos export as MP4 when your browser natively supports MP4 encoding, or WebM as a universal fallback, with audio preservation and resolution options up to 4K where supported.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How do I create passport photo backgrounds?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Enable Passport Mode in Settings or choose the Passport category in the Background Library. Select Pure White, Light Blue, or a custom color, position your subject cleanly, refine any edge halo, and export at full resolution.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Does the editor work on Android phones and tablets?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. LoveYou Background Studio features touch-friendly controls, mobile file upload, live camera capture, responsive zoom, expandable bottom tool panels, and browser-safe memory handling.',
+          },
+        },
+      ],
+    };
+
+    return (
+      <div className="w-full min-h-screen bg-[#f5f3ef] dark:bg-stone-950" ref={toolRef}>
+        <SEO
+          title={bgTitle}
+          description={bgDesc}
+          keywords="photo background changer, video background changer, remove background online free, green screen chroma key online, transparent png maker, passport photo background changer, local ai background remover"
+          url={bgUrl}
+          type="SoftwareApplication"
+          schema={[bgSoftwareSchema, bgBreadcrumbSchema, bgHowToSchema, bgFaqSchema]}
+        />
+        <Suspense fallback={<ToolLoader />}>
+          <BackgroundChanger />
         </Suspense>
       </div>
     );

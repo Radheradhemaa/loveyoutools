@@ -16,6 +16,7 @@ export const tools = [
 
   // IMAGE TOOLS (bg: #fff0eb)
   { id: 'background-remover', c: 'image', n: 'AI Background Remover', d: 'Remove image backgrounds instantly with professional precision using MediaPipe AI.', i: '🪄', b: '#fff0eb', popular: true },
+  { id: 'background-changer', c: 'image', n: 'LoveYou Background Studio', d: 'Remove, replace & create stunning photo and video backgrounds with real AI, green screen chroma key, shadows, and 14 backdrop categories.', i: '🎬', b: '#fff0eb', popular: true },
   { id: 'ai-photo-enhancer', c: 'image', n: 'AI Photo Enhancer 4X', d: 'Enhance blurry photos, restore faces with RestoreFormer++/GFPGAN, upscale 4× with Real-ESRGAN, and export exact 2440×2578 px locally.', i: '✨', b: '#fff0eb', popular: true },
   { id: 'passport-photo-maker', c: 'image', n: 'Passport Photo Maker', d: 'Create professional passport photos with background removal and auto-print layouts.', i: '👤', b: '#fff0eb', popular: true },
   { id: 'a4-photo-sheet-maker', c: 'image', n: 'A4 Photo Sheet Maker', d: 'Arrange multiple photos on A4 Portrait or Landscape sheets in 2, 4, 6, 8, 10, or 35×45mm passport layouts at 300 DPI.', i: '🗂️', b: '#fff0eb', popular: true },

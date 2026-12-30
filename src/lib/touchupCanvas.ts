@@ -1,3 +1,5 @@
+import { applySkinSmoothDab } from '../tools/backgroundStudio/beautyEngine';
+
 /**
  * High-DPI, stepped-downscaling helper for Manual Touchup canvases.
  * Prevents browser CSS bilinear blur when displaying high-resolution photos on <canvas>
@@ -1125,5 +1127,46 @@ export function applyMagicEraseFloodAt(
   }
   return false;
 }
+
+/**
+ * Face Clean brush matching LoveYou Background Studio's exact bilateral edge-preserving
+ * skin smoothing algorithm (keeps eyes, brows, lips, and hair crisp while cleaning uneven face skin).
+ */
+export function applyFaceCleanAt(
+  workCanvas: HTMLCanvasElement,
+  cx: number,
+  cy: number,
+  radius: number,
+  strengthPct: number,
+  hardnessPct = 45
+): boolean {
+  const ctx = workCanvas.getContext('2d');
+  if (!ctx) return false;
+  const w = workCanvas.width;
+  const h = workCanvas.height;
+  const r = Math.max(4, Math.round(radius));
+  const kStep = Math.max(2, Math.min(4, Math.round(r * 0.14)));
+  const pad = kStep * 2 + 2;
+
+  const x0 = Math.max(0, Math.floor(cx - r - pad));
+  const y0 = Math.max(0, Math.floor(cy - r - pad));
+  const x1 = Math.min(w, Math.ceil(cx + r + pad));
+  const y1 = Math.min(h, Math.ceil(cy + r + pad));
+  const pw = x1 - x0;
+  const ph = y1 - y0;
+  if (pw < 5 || ph < 5) return false;
+
+  const imgData = ctx.getImageData(x0, y0, pw, ph);
+  const srcSnap = new Uint8ClampedArray(imgData.data);
+  const strength = Math.max(0.1, Math.min(1, strengthPct / 100));
+  const hardness = Math.max(0, Math.min(1, hardnessPct / 100));
+
+  const changed = applySkinSmoothDab(imgData, srcSnap, cx - x0, cy - y0, r, strength, hardness);
+  if (changed) {
+    ctx.putImageData(imgData, x0, y0);
+  }
+  return changed;
+}
+
 
 
