@@ -662,7 +662,7 @@ export default function BackgroundChanger() {
 
   // Load a Photo file (JPG/PNG/WEBP) into full-res + preview canvases
   const loadPhotoFile = useCallback(
-    async (file: File | Blob, displayName?: string, autoRemove = true) => {
+    async (file: File | Blob, displayName?: string, autoRemove = false) => {
       try {
         const url = URL.createObjectURL(file);
         const img = await loadImageElement(url);
@@ -716,6 +716,8 @@ export default function BackgroundChanger() {
 
         if (autoRemove) {
           void runPhotoAutoRemoveBg(file, pw, ph);
+        } else if (displayName) {
+          showToast('Photo loaded — click Remove Background when needed.');
         }
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Unable to open this image file.');
@@ -771,7 +773,7 @@ export default function BackgroundChanger() {
     if (file.type.startsWith('video/')) {
       loadVideoFile(file);
     } else if (file.type.startsWith('image/')) {
-      void loadPhotoFile(file, file.name, true);
+      void loadPhotoFile(file, file.name, false);
     } else {
       showToast('Please drop a JPG, PNG, WebP photo or MP4, WebM video.');
     }
@@ -2570,7 +2572,7 @@ export default function BackgroundChanger() {
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) void loadPhotoFile(file, file.name, true);
+          if (file) void loadPhotoFile(file, file.name, false);
           e.target.value = '';
         }}
       />
@@ -2582,7 +2584,7 @@ export default function BackgroundChanger() {
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) void loadPhotoFile(file, file.name, true);
+          if (file) void loadPhotoFile(file, file.name, false);
           e.target.value = '';
         }}
       />
@@ -2841,7 +2843,23 @@ export default function BackgroundChanger() {
         >
           {/* Floating Preview Actions (Top-right over preview area — stays fixed while zooming/scrolling!) */}
           {mode === 'photo' && hasPhoto && (
-            <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+            <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5">
+              {!hasCutout && (
+                <button
+                  type="button"
+                  disabled={aiPhotoBusy}
+                  onClick={() => void runPhotoAutoRemoveBg()}
+                  title="Remove background using local AI when you need it"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#e8501a] hover:bg-[#c94015] text-white border border-white/15 shadow-lg transition-colors disabled:opacity-50"
+                >
+                  {aiPhotoBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{aiPhotoBusy ? 'Removing...' : 'Remove Background'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openFullViewTouchup}
@@ -3323,7 +3341,7 @@ export default function BackgroundChanger() {
       <CameraCaptureModal
         open={cameraOpen}
         onClose={() => setCameraOpen(false)}
-        onCapture={(file) => void loadPhotoFile(file, file.name, true)}
+        onCapture={(file) => void loadPhotoFile(file, file.name, false)}
       />
 
       {/* Full View Touchup & Beauty Studio Modal */}
