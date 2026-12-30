@@ -55,7 +55,8 @@ export const tools = [
   { id: 'png-to-pdf', c: 'pdf', n: 'PNG to PDF', d: 'Convert PNG images to PDF.', i: '📄', b: '#fef3c7' },
   { id: 'pdf-to-word', c: 'pdf', n: 'PDF to Word', d: 'Convert PDF files to editable Word (.docx) documents with formatting, tables, images, and OCR.', i: '📝', b: '#fef3c7', popular: true },
   { id: 'word-to-pdf', c: 'pdf', n: 'Word to PDF', d: 'Convert Word (.docx) files to exact 1:1 PDF documents preserving tables, fonts, images, logos, and layout.', i: '📄', b: '#fef3c7', popular: true },
-  { id: 'word-to-one-page', c: 'pdf', n: 'Word to One Page', d: 'Fit a 2-page or multi-page Word (.docx) document onto a single editable page by optimizing spacing, margins, tables, images, and font size.', i: '📑', b: '#fef3c7', popular: true },
+  { id: 'word-to-one-page', c: 'pdf', n: 'Word to One Page', d: 'Fit multi-page Word (.docx), PDF (.pdf), or Text (.txt / paste) onto one clean page with live preview and editable DOCX/PDF downloads.', i: '📑', b: '#fef3c7', popular: true },
+  { id: 'smart-letterhead-studio', c: 'pdf', n: 'Smart Letterhead Studio', d: 'Upload any PDF or image letterhead and automatically print Word (.docx), vector PDF, or formatted text onto it with smart boundary detection.', i: '🏢', b: '#fef3c7', popular: true },
 
   // PDF EDITING TOOLS (bg: #fef3c7)
   { id: 'crop-pdf', c: 'pdf', n: 'Crop PDF', d: 'Advanced PDF cropper with smart detection and batch processing.', i: '✂️', b: '#fef3c7' },

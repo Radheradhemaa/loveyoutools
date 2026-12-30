@@ -445,9 +445,16 @@ const CUSTOM_META = {
   'word-to-one-page': {
     title: 'Word to One Page Online Free – Fit DOCX on One Page',
     description:
-      'Convert a 2-page or multi-page Word document into a single page online. Automatically adjust margins, font size and spacing. Free Word document page fitting tool.',
+      'Convert a 2-page or multi-page Word document, PDF, or text into a single page online. Automatically adjust margins, font size, grid layout and spacing.',
     keywords:
-      'Word to One Page, Fit Word Document on One Page, DOCX to One Page, Reduce Word Document Pages, Word Page Shrinker, Make Word Document One Page',
+      'Word to One Page, Fit Word Document on One Page, DOCX to One Page, PDF to One Page, Text to One Page, Reduce Word Document Pages, Word Page Shrinker, Make Word Document One Page',
+  },
+  'smart-letterhead-studio': {
+    title: 'Smart Letterhead Studio – Print Word, PDF & Text on Letterhead Online',
+    description:
+      'Upload your letterhead and automatically print Word documents, PDF files or normal text on it. Adjust content position, margins and layout with Smart Letterhead Studio. Free online tool.',
+    keywords:
+      'Letterhead Printer Online, Print Word on Letterhead, PDF on Letterhead, Print Text on Letterhead, Smart Letterhead Maker, Letterhead Document Editor, Letterhead PDF Generator',
   },
   'pdf-password-protect': {
     title: 'Protect PDF with Password Free | Encrypt PDF Online',
