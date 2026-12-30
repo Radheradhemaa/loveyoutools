@@ -4,6 +4,22 @@ import type { GovImageRule, GovKind } from './presets';
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 export type BgFixMode = 'white' | 'off-white' | 'keep';
 export type DocFixMode = 'color-clean' | 'bw-scan' | 'keep';
+export type PhotoFitMode = 'contain' | 'cover';
+export type OutputImageFormat = 'jpeg' | 'png' | 'webp';
+
+export interface PhotoFramingOptions {
+  fitMode: PhotoFitMode;
+  zoom: number; // 0.6..2.5
+  offsetX: number; // -50..50 (%)
+  offsetY: number; // -50..50 (%)
+}
+
+export const DEFAULT_PHOTO_FRAMING: PhotoFramingOptions = {
+  fitMode: 'contain',
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+};
 
 export interface ValidationCheckItem {
   id: string;
@@ -331,15 +347,20 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+function canvasToFormatBlob(
+  canvas: HTMLCanvasElement,
+  format: OutputImageFormat,
+  quality: number
+): Promise<Blob> {
+  const mime = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
-        else reject(new Error('Failed to encode JPEG'));
+        else reject(new Error(`Failed to encode ${format.toUpperCase()}`));
       },
-      'image/jpeg',
-      quality
+      mime,
+      format === 'png' ? undefined : quality
     );
   });
 }
@@ -602,18 +623,24 @@ function ensureBorderCleanOnPhotoCanvas(canvas: HTMLCanvasElement, targetHex: st
   ctx.putImageData(imgData, 0, 0);
 }
 
-function drawCroppedToCanvas(
+/**
+ * Draws source onto target canvas using the exact framing math shared between
+ * the live preview canvas and exported file.
+ * Defaults to `contain` for photos so the full head, hair, and shoulders are never cropped off.
+ */
+export function renderFramedImageToCanvas(
+  c: HTMLCanvasElement,
   source: HTMLImageElement | HTMLCanvasElement,
   targetW: number,
   targetH: number,
   kind: GovKind,
-  bgHex: string
-): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = targetW;
-  c.height = targetH;
+  bgHex: string,
+  framing?: PhotoFramingOptions
+): void {
+  if (c.width !== targetW) c.width = targetW;
+  if (c.height !== targetH) c.height = targetH;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return c;
+  if (!ctx) return;
 
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, targetW, targetH);
@@ -622,23 +649,24 @@ function drawCroppedToCanvas(
 
   const natW = (source instanceof HTMLImageElement ? source.naturalWidth : source.width) || 1;
   const natH = (source instanceof HTMLImageElement ? source.naturalHeight : source.height) || 1;
-  const srcRatio = natW / natH;
-  const dstRatio = targetW / targetH;
 
   if (kind === 'photo') {
-    let dw = targetW;
-    let dh = targetH;
-    let dx = 0;
-    let dy = 0;
-    if (srcRatio > dstRatio) {
-      dh = targetH;
-      dw = dh * srcRatio;
-      dx = (targetW - dw) / 2;
-    } else {
-      dw = targetW;
-      dh = dw / srcRatio;
-      dy = (targetH - dh) * 0.22;
-    }
+    const f = framing ?? DEFAULT_PHOTO_FRAMING;
+    const zoom = Math.max(0.5, Math.min(3, f.zoom || 1));
+    const baseScale =
+      f.fitMode === 'cover'
+        ? Math.max(targetW / natW, targetH / natH)
+        : Math.min(targetW / natW, targetH / natH);
+    const scale = baseScale * zoom;
+    const dw = natW * scale;
+    const dh = natH * scale;
+
+    // Default top-anchored in cover mode so head/hair is never sliced off!
+    const baseDx = (targetW - dw) / 2;
+    const baseDy = f.fitMode === 'cover' ? 0 : (targetH - dh) / 2;
+    const dx = baseDx + (f.offsetX / 100) * targetW;
+    const dy = baseDy + (f.offsetY / 100) * targetH;
+
     ctx.drawImage(source, dx, dy, dw, dh);
   } else if (kind === 'signature') {
     const padX = targetW * 0.05;
@@ -649,12 +677,28 @@ function drawCroppedToCanvas(
     const dw = natW * scale;
     const dh = natH * scale;
     ctx.drawImage(source, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
-    cleanSignatureCanvas(c);
   } else {
     // Document: preserve entire image without cropping any seals or text
-    ctx.drawImage(source, 0, 0, targetW, targetH);
+    const scale = Math.min(targetW / natW, targetH / natH);
+    const dw = natW * scale;
+    const dh = natH * scale;
+    ctx.drawImage(source, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
   }
+}
 
+function drawCroppedToCanvas(
+  source: HTMLImageElement | HTMLCanvasElement,
+  targetW: number,
+  targetH: number,
+  kind: GovKind,
+  bgHex: string,
+  framing?: PhotoFramingOptions
+): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  renderFramedImageToCanvas(c, source, targetW, targetH, kind, bgHex, framing);
+  if (kind === 'signature') {
+    cleanSignatureCanvas(c);
+  }
   return c;
 }
 
@@ -692,6 +736,7 @@ async function buildMasterSourceCanvas(
   kind: GovKind,
   bgFixMode: BgFixMode,
   docFixMode: DocFixMode,
+  framing?: PhotoFramingOptions,
   onStatus?: (msg: string) => void
 ): Promise<{ canvas: HTMLCanvasElement; bgReplaced: boolean; targetHex: string }> {
   const targetHex = bgFixMode === 'off-white' ? BG_HEX_MAP['off-white'] : BG_HEX_MAP.white;
@@ -713,8 +758,8 @@ async function buildMasterSourceCanvas(
   }
 
   // Build master dimensions at high resolution matching recommended aspect ratio (capped safely)
-  const maxAllowedW = rule.maxWidthPx ?? Math.max(rule.recommendedWidthPx * 3, 1200);
-  const maxAllowedH = rule.maxHeightPx ?? Math.max(rule.recommendedHeightPx * 3, 1200);
+  const maxAllowedW = Math.max(rule.recommendedWidthPx, rule.maxWidthPx ?? Math.max(rule.recommendedWidthPx * 3, 1200));
+  const maxAllowedH = Math.max(rule.recommendedHeightPx, rule.maxHeightPx ?? Math.max(rule.recommendedHeightPx * 3, 1200));
   const masterScale = Math.min(
     Math.min(maxAllowedW / Math.max(1, rule.recommendedWidthPx), maxAllowedH / Math.max(1, rule.recommendedHeightPx)),
     Math.max(1, 1000 / Math.max(rule.recommendedWidthPx, rule.recommendedHeightPx))
@@ -722,7 +767,7 @@ async function buildMasterSourceCanvas(
   const masterW = Math.max(rule.recommendedWidthPx, Math.round(rule.recommendedWidthPx * Math.max(1, masterScale)));
   const masterH = Math.max(rule.recommendedHeightPx, Math.round(rule.recommendedHeightPx * Math.max(1, masterScale)));
 
-  const baseCanvas = drawCroppedToCanvas(img, masterW, masterH, kind, targetHex);
+  const baseCanvas = drawCroppedToCanvas(img, masterW, masterH, kind, targetHex, framing);
 
   if (kind === 'signature') {
     onStatus?.('Whitening paper & sharpening ink...');
@@ -765,7 +810,19 @@ async function buildMasterSourceCanvas(
       }
     );
     const cleanedImg = await loadBlobAsImage(bgBlob);
-    workingCanvas = drawCroppedToCanvas(cleanedImg, masterW, masterH, 'photo', targetHex);
+    // Draw 1:1 onto target canvas — NEVER double-crop after background removal!
+    const nextCanvas = document.createElement('canvas');
+    nextCanvas.width = masterW;
+    nextCanvas.height = masterH;
+    const nCtx = nextCanvas.getContext('2d', { willReadFrequently: true });
+    if (nCtx) {
+      nCtx.fillStyle = targetHex;
+      nCtx.fillRect(0, 0, masterW, masterH);
+      nCtx.imageSmoothingEnabled = true;
+      nCtx.imageSmoothingQuality = 'high';
+      nCtx.drawImage(cleanedImg, 0, 0, masterW, masterH);
+      workingCanvas = nextCanvas;
+    }
     bgReplaced = true;
   } catch {
     onStatus?.('Cleaning background edges...');
@@ -788,6 +845,9 @@ export async function autoFixGovImage(
   options?: {
     bgFixMode?: BgFixMode;
     docFixMode?: DocFixMode;
+    framing?: PhotoFramingOptions;
+    lockExactPixels?: boolean;
+    outputFormat?: OutputImageFormat;
     onStatus?: (status: string) => void;
   }
 ): Promise<{
@@ -798,9 +858,16 @@ export async function autoFixGovImage(
   kb: number;
   quality: number;
   bgReplaced: boolean;
+  format: OutputImageFormat;
 }> {
   const bgFixMode: BgFixMode = options?.bgFixMode ?? 'white';
   const docFixMode: DocFixMode = options?.docFixMode ?? 'color-clean';
+  const framing = options?.framing ?? DEFAULT_PHOTO_FRAMING;
+  const lockExactPixels = Boolean(options?.lockExactPixels);
+  const outputFormat: OutputImageFormat = options?.outputFormat ?? 'jpeg';
+  const mime =
+    outputFormat === 'png' ? 'image/png' : outputFormat === 'webp' ? 'image/webp' : 'image/jpeg';
+  const ext = outputFormat === 'jpeg' ? 'jpg' : outputFormat;
   const onStatus = options?.onStatus;
 
   const { canvas: masterCanvas, bgReplaced, targetHex } = await buildMasterSourceCanvas(
@@ -809,6 +876,7 @@ export async function autoFixGovImage(
     kind,
     bgFixMode,
     docFixMode,
+    framing,
     onStatus
   );
 
@@ -817,31 +885,45 @@ export async function autoFixGovImage(
   const minBytes = rule.minKb * 1024;
   const maxBytes = rule.maxKb * 1024;
 
-  const docSize = kind === 'document' ? computeDocumentBaseSize(img, rule) : null;
-  const baseW = docSize ? docSize.width : rule.recommendedWidthPx;
-  const baseH = docSize ? docSize.height : rule.recommendedHeightPx;
-  const minW = kind === 'document' ? Math.min(rule.minWidthPx ?? 400, rule.minHeightPx ?? 400) : (rule.minWidthPx ?? Math.round(baseW * 0.7));
-  const minH = kind === 'document' ? minW : (rule.minHeightPx ?? Math.round(baseH * 0.7));
-  const maxW = kind === 'document' ? Math.max(rule.maxWidthPx ?? 2400, rule.maxHeightPx ?? 2400) : (rule.maxWidthPx ?? Math.round(baseW * 4));
-  const maxH = kind === 'document' ? maxW : (rule.maxHeightPx ?? Math.round(baseH * 4));
-  const maxUniformScale = Math.max(1, Math.min(maxW / Math.max(1, baseW), maxH / Math.max(1, baseH)));
+  const docSize = kind === 'document' && !lockExactPixels ? computeDocumentBaseSize(img, rule) : null;
+  const baseW = docSize ? docSize.width : Math.max(40, Math.round(rule.recommendedWidthPx));
+  const baseH = docSize ? docSize.height : Math.max(40, Math.round(rule.recommendedHeightPx));
+  const minW = lockExactPixels
+    ? baseW
+    : kind === 'document'
+      ? Math.min(rule.minWidthPx ?? 400, rule.minHeightPx ?? 400)
+      : (rule.minWidthPx ?? Math.round(baseW * 0.7));
+  const minH = lockExactPixels ? baseH : kind === 'document' ? minW : (rule.minHeightPx ?? Math.round(baseH * 0.7));
+  const maxW = lockExactPixels
+    ? baseW
+    : kind === 'document'
+      ? Math.max(rule.maxWidthPx ?? 2400, rule.maxHeightPx ?? 2400)
+      : (rule.maxWidthPx ?? Math.round(baseW * 4));
+  const maxH = lockExactPixels ? baseH : kind === 'document' ? maxW : (rule.maxHeightPx ?? Math.round(baseH * 4));
+  const maxUniformScale = lockExactPixels
+    ? 1
+    : Math.max(1, Math.min(maxW / Math.max(1, baseW), maxH / Math.max(1, baseH)));
 
-  const rawFactors =
-    kind === 'document'
-      ? [1, 0.85, 0.72, 1.2, 1.45, maxUniformScale]
-      : [1, 1.25, 1.55, 1.9, 2.35, 2.9, maxUniformScale];
   const uniqueScales: number[] = [];
-  for (const f of rawFactors) {
-    const clamped = Math.max(0.5, Math.min(maxUniformScale, f));
-    if (!uniqueScales.some((s) => Math.abs(s - clamped) < 0.05)) {
-      uniqueScales.push(clamped);
+  if (lockExactPixels) {
+    uniqueScales.push(1);
+  } else {
+    const rawFactors =
+      kind === 'document'
+        ? [1, 0.85, 0.72, 1.2, 1.45, maxUniformScale]
+        : [1, 1.25, 1.55, 1.9, 2.35, 2.9, maxUniformScale];
+    for (const f of rawFactors) {
+      const clamped = Math.max(0.5, Math.min(maxUniformScale, f));
+      if (!uniqueScales.some((s) => Math.abs(s - clamped) < 0.05)) {
+        uniqueScales.push(clamped);
+      }
     }
   }
 
   let bestBlob: Blob | null = null;
   let bestW = baseW;
   let bestH = baseH;
-  let bestQ = 0.92;
+  let bestQ = outputFormat === 'png' ? 1 : 0.92;
 
   for (const factor of uniqueScales) {
     const tw = Math.max(minW, Math.min(maxW, Math.round(baseW * factor)));
@@ -859,7 +941,17 @@ export async function autoFixGovImage(
       sctx.drawImage(masterCanvas, 0, 0, tw, th);
     }
 
-    const highBlob = await canvasToJpegBlob(stepCanvas, 0.96);
+    if (outputFormat === 'png') {
+      const pngBlob = await canvasToFormatBlob(stepCanvas, 'png', 1);
+      bestBlob = pngBlob;
+      bestW = tw;
+      bestH = th;
+      bestQ = 1;
+      if (pngBlob.size <= maxBytes || lockExactPixels) break;
+      continue;
+    }
+
+    const highBlob = await canvasToFormatBlob(stepCanvas, outputFormat, 0.96);
     if (highBlob.size >= minBytes && highBlob.size <= maxBytes) {
       bestBlob = highBlob;
       bestW = tw;
@@ -869,7 +961,7 @@ export async function autoFixGovImage(
     }
 
     if (highBlob.size < minBytes) {
-      const ultraBlob = await canvasToJpegBlob(stepCanvas, 0.99);
+      const ultraBlob = await canvasToFormatBlob(stepCanvas, outputFormat, 0.99);
       if (ultraBlob.size >= minBytes && ultraBlob.size <= maxBytes) {
         bestBlob = ultraBlob;
         bestW = tw;
@@ -886,14 +978,14 @@ export async function autoFixGovImage(
       continue;
     }
 
-    let lo = 0.18;
+    let lo = 0.16;
     let hi = 0.95;
     let hit: Blob | null = null;
     let hitQ = 0.7;
 
     for (let iter = 0; iter < 8; iter++) {
       const mid = (lo + hi) / 2;
-      const b = await canvasToJpegBlob(stepCanvas, mid);
+      const b = await canvasToFormatBlob(stepCanvas, outputFormat, mid);
       if (b.size <= maxBytes) {
         hit = b;
         hitQ = mid;
@@ -903,21 +995,21 @@ export async function autoFixGovImage(
       }
     }
 
-    bestBlob = hit ?? (await canvasToJpegBlob(stepCanvas, 0.18));
+    bestBlob = hit ?? (await canvasToFormatBlob(stepCanvas, outputFormat, 0.16));
     bestW = tw;
     bestH = th;
     bestQ = hitQ;
     if (bestBlob.size >= minBytes && bestBlob.size <= maxBytes) {
       break;
     }
-    if (bestBlob.size <= maxBytes && kind !== 'document') {
+    if (bestBlob.size <= maxBytes && (kind !== 'document' || lockExactPixels)) {
       break;
     }
   }
 
-  const finalBlob = bestBlob ?? (await canvasToJpegBlob(masterCanvas, 0.85));
-  const filename = `${presetSlug}-${kind}-${bestW}x${bestH}.jpg`;
-  const file = new File([finalBlob], filename, { type: 'image/jpeg' });
+  const finalBlob = bestBlob ?? (await canvasToFormatBlob(masterCanvas, outputFormat, 0.85));
+  const filename = `${presetSlug}-${kind}-${bestW}x${bestH}.${ext}`;
+  const file = new File([finalBlob], filename, { type: mime });
   return {
     blob: finalBlob,
     file,
@@ -926,5 +1018,6 @@ export async function autoFixGovImage(
     kb: Number((finalBlob.size / 1024).toFixed(1)),
     quality: Math.round(bestQ * 100),
     bgReplaced,
+    format: outputFormat,
   };
 }
