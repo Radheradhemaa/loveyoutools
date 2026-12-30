@@ -43,6 +43,8 @@ interface TouchupBeautyModalProps {
 }
 
 const MAX_HISTORY = 16;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 6;
 
 const CHECKER_BG: React.CSSProperties = {
   backgroundImage:
@@ -166,6 +168,13 @@ export default function TouchupBeautyModal({
     scrollTop: number;
   } | null>(null);
   const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
+  const zoomRef = useRef(1);
+  const wheelAnchorRef = useRef<{
+    normX: number;
+    normY: number;
+    pointerX: number;
+    pointerY: number;
+  } | null>(null);
 
   // Recompute fit size to fill the modal viewport generously
   const updateFitSize = useCallback(() => {
@@ -291,17 +300,57 @@ export default function TouchupBeautyModal({
     return () => window.clearTimeout(timer);
   }, [open, beauty, editTick, showOriginal, paintDisplayCanvas]);
 
-  // Wheel zoom inside viewport
+  // Sync zoomRef and keep cursor position anchored after wheel zoom
+  useEffect(() => {
+    zoomRef.current = zoom;
+    const anchor = wheelAnchorRef.current;
+    const vp = viewportRef.current;
+    const canvasEl = displayCanvasRef.current;
+    if (!anchor || !vp || !canvasEl) return;
+    wheelAnchorRef.current = null;
+    const vpRect = vp.getBoundingClientRect();
+    const cRect = canvasEl.getBoundingClientRect();
+    const targetX = cRect.left + anchor.normX * cRect.width - vpRect.left;
+    const targetY = cRect.top + anchor.normY * cRect.height - vpRect.top;
+    vp.scrollLeft += targetX - anchor.pointerX;
+    vp.scrollTop += targetY - anchor.pointerY;
+  }, [zoom]);
+
+  // Direct mouse wheel zoom (up to 600%) inside viewport
   useEffect(() => {
     if (!open) return;
     const vp = viewportRef.current;
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) {
-        e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.15 : -0.15;
-        setZoom((z) => Math.max(0.25, Math.min(4, +(z + delta).toFixed(2))));
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      const rawFactor = e.ctrlKey
+        ? Math.exp(-e.deltaY * 0.01)
+        : e.deltaY < 0
+          ? 1.12
+          : 1 / 1.12;
+      const factor = Math.max(0.75, Math.min(1.35, rawFactor));
+      const curr = zoomRef.current;
+      const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, +(curr * factor).toFixed(2)));
+      if (next === curr) return;
+
+      const canvasEl = displayCanvasRef.current;
+      if (canvasEl) {
+        const cRect = canvasEl.getBoundingClientRect();
+        const normX = cRect.width > 0 ? (e.clientX - cRect.left) / cRect.width : -1;
+        const normY = cRect.height > 0 ? (e.clientY - cRect.top) / cRect.height : -1;
+        if (normX >= 0 && normX <= 1 && normY >= 0 && normY <= 1) {
+          const vpRect = vp.getBoundingClientRect();
+          wheelAnchorRef.current = {
+            normX,
+            normY,
+            pointerX: e.clientX - vpRect.left,
+            pointerY: e.clientY - vpRect.top,
+          };
+        }
       }
+      zoomRef.current = next;
+      setZoom(next);
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
@@ -499,7 +548,7 @@ export default function TouchupBeautyModal({
         e.touches[0].clientY - e.touches[1].clientY
       );
       const nextZoom = (pinchRef.current.startZoom * d) / pinchRef.current.startDist;
-      setZoom(Math.max(0.25, Math.min(4, +nextZoom.toFixed(2))));
+      setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, +nextZoom.toFixed(2))));
     }
   };
   const handleTouchEnd = () => {
@@ -770,12 +819,25 @@ export default function TouchupBeautyModal({
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.2).toFixed(2)))}
+                onClick={() =>
+                  setZoom((z) => Math.max(MIN_ZOOM, +(z - (z > 2 ? 0.5 : 0.25)).toFixed(2)))
+                }
+                disabled={zoom <= MIN_ZOOM}
                 aria-label="Zoom out"
-                className="p-1.5 rounded hover:bg-stone-800 text-stone-200"
+                className="p-1.5 rounded hover:bg-stone-800 text-stone-200 disabled:opacity-35"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
+              <input
+                type="range"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                step={0.05}
+                value={zoom}
+                onChange={(e) => setZoom(Number(e.target.value))}
+                aria-label="Zoom level slider"
+                className="hidden sm:block w-24 accent-[#e8501a] cursor-pointer"
+              />
               <button
                 type="button"
                 onClick={() => setZoom(1)}
@@ -786,9 +848,12 @@ export default function TouchupBeautyModal({
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(4, +(z + 0.2).toFixed(2)))}
+                onClick={() =>
+                  setZoom((z) => Math.min(MAX_ZOOM, +(z + (z >= 2 ? 0.5 : 0.25)).toFixed(2)))
+                }
+                disabled={zoom >= MAX_ZOOM}
                 aria-label="Zoom in"
-                className="p-1.5 rounded hover:bg-stone-800 text-stone-200"
+                className="p-1.5 rounded hover:bg-stone-800 text-stone-200 disabled:opacity-35"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -904,8 +969,8 @@ export default function TouchupBeautyModal({
             </SectionGroup>
 
             <p className="text-[11px] leading-relaxed text-stone-400">
-              Tip: Hold <strong className="text-stone-200">Ctrl/Shift + Scroll</strong> (or pinch on
-              mobile) to zoom up to 400% for crisp acne and edge retouching.
+              Tip: Use <strong className="text-stone-200">mouse scroll wheel</strong> (or pinch on
+              mobile) to zoom up to 600% for crisp acne and edge retouching.
             </p>
           </div>
         </aside>

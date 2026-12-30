@@ -442,6 +442,13 @@ const CUSTOM_META = {
     keywords:
       'word to pdf converter free, convert docx to pdf online, doc to pdf no watermark, word to pdf without losing formatting',
   },
+  'word-to-one-page': {
+    title: 'Word to One Page Online Free – Fit DOCX on One Page',
+    description:
+      'Convert a 2-page or multi-page Word document into a single page online. Automatically adjust margins, font size and spacing. Free Word document page fitting tool.',
+    keywords:
+      'Word to One Page, Fit Word Document on One Page, DOCX to One Page, Reduce Word Document Pages, Word Page Shrinker, Make Word Document One Page',
+  },
   'pdf-password-protect': {
     title: 'Protect PDF with Password Free | Encrypt PDF Online',
     description:

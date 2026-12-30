@@ -22,6 +22,7 @@ const SPECIFIC_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   'pdf-editor': () => import('../tools/AdvancedPdfEditor'),
   'crop-pdf': () => import('../tools/AdvancedPdfCropper'),
   'word-to-pdf': () => import('../tools/WordToPdfTool'),
+  'word-to-one-page': () => import('../tools/WordToOnePage'),
   'pdf-metadata-editor': () => import('../tools/PdfMetadataEditor'),
   'pdf-image-extractor': () => import('../tools/PdfImageExtractor'),
   'pdf-grayscale-converter': () => import('../tools/PdfGrayscaleConverter'),

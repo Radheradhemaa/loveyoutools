@@ -1,3 +1,4 @@
+import { renderAlignedCanvas } from '../../lib/autoAlignCrop';
 import { removePassportBackground } from '../../lib/passportBgRemoval';
 import type { GovImageRule, GovKind } from './presets';
 
@@ -9,9 +10,10 @@ export type OutputImageFormat = 'jpeg' | 'png' | 'webp';
 
 export interface PhotoFramingOptions {
   fitMode: PhotoFitMode;
-  zoom: number; // 0.6..2.5
-  offsetX: number; // -50..50 (%)
-  offsetY: number; // -50..50 (%)
+  zoom: number; // 0.25..6 (relative to contain fit scale)
+  offsetX: number; // -250..250 (%)
+  offsetY: number; // -250..250 (%)
+  rotationDeg?: number; // -25..25 (eye-level straightening)
 }
 
 export const DEFAULT_PHOTO_FRAMING: PhotoFramingOptions = {
@@ -19,6 +21,7 @@ export const DEFAULT_PHOTO_FRAMING: PhotoFramingOptions = {
   zoom: 1,
   offsetX: 0,
   offsetY: 0,
+  rotationDeg: 0,
 };
 
 export interface ValidationCheckItem {
@@ -652,7 +655,7 @@ export function renderFramedImageToCanvas(
 
   if (kind === 'photo') {
     const f = framing ?? DEFAULT_PHOTO_FRAMING;
-    const zoom = Math.max(0.5, Math.min(3, f.zoom || 1));
+    const zoom = Math.max(0.25, Math.min(6, f.zoom || 1));
     const baseScale =
       f.fitMode === 'cover'
         ? Math.max(targetW / natW, targetH / natH)
@@ -661,7 +664,7 @@ export function renderFramedImageToCanvas(
     const dw = natW * scale;
     const dh = natH * scale;
 
-    // Default top-anchored in cover mode so head/hair is never sliced off!
+    // Default top-anchored in cover mode so head/hair is never sliced off
     const baseDx = (targetW - dw) / 2;
     const baseDy = f.fitMode === 'cover' ? 0 : (targetH - dh) / 2;
     const dx = baseDx + (f.offsetX / 100) * targetW;
@@ -767,7 +770,12 @@ async function buildMasterSourceCanvas(
   const masterW = Math.max(rule.recommendedWidthPx, Math.round(rule.recommendedWidthPx * Math.max(1, masterScale)));
   const masterH = Math.max(rule.recommendedHeightPx, Math.round(rule.recommendedHeightPx * Math.max(1, masterScale)));
 
-  const baseCanvas = drawCroppedToCanvas(img, masterW, masterH, kind, targetHex, framing);
+  const photoSource: HTMLImageElement | HTMLCanvasElement =
+    kind === 'photo' && Math.abs(framing?.rotationDeg ?? 0) >= 0.15
+      ? renderAlignedCanvas(img, framing?.rotationDeg ?? 0)
+      : img;
+
+  const baseCanvas = drawCroppedToCanvas(photoSource, masterW, masterH, kind, targetHex, framing);
 
   if (kind === 'signature') {
     onStatus?.('Whitening paper & sharpening ink...');
