@@ -389,6 +389,7 @@ function clampAspectCropPx(
   imgH: number,
   targetAspect?: number
 ): { x: number; y: number; width: number; height: number } {
+  const safeCx = Math.max(0, Math.min(imgW, desiredCx));
   let w = Math.max(imgW * 0.22, desiredW);
   let h = Math.max(imgH * 0.22, desiredH);
 
@@ -407,7 +408,24 @@ function clampAspectCropPx(
     h = Math.min(imgH, h);
   }
 
-  const x = Math.max(0, Math.min(imgW - w, desiredCx - w * 0.5));
+  // Enforce exact equal left and right margins around safeCx instead of clamping against one edge.
+  const maxHalfW = Math.min(safeCx, imgW - safeCx);
+  const maxSymW = maxHalfW * 2;
+  if (w > maxSymW && maxSymW >= imgW * 0.28) {
+    w = maxSymW;
+    if (targetAspect && targetAspect > 0) {
+      h = w / targetAspect;
+      if (h > imgH) {
+        h = imgH;
+        w = h * targetAspect;
+      }
+    }
+  }
+
+  const x =
+    w <= maxSymW + 0.001
+      ? safeCx - w * 0.5
+      : Math.max(0, Math.min(imgW - w, safeCx - w * 0.5));
   const y = Math.max(0, Math.min(imgH - h, desiredTop));
   return { x, y, width: w, height: h };
 }
@@ -469,7 +487,6 @@ export async function detectAutoAlignAndCrop(
   let angleDeg = 0;
   let eyesDetected = false;
   let eyeMidNorm: { x: number; y: number } | null = null;
-  let noseNorm: { x: number; y: number } | null = null;
   let mouthNorm: { x: number; y: number } | null = null;
   let fdBoxNorm: { minX: number; maxX: number; topY: number; botY: number } | null = null;
 
@@ -477,7 +494,6 @@ export async function detectAutoAlignAndCrop(
   if (fdLandmarks) {
     fdBoxNorm = fdLandmarks.boxNorm;
     eyeMidNorm = fdLandmarks.eyeMidNorm;
-    noseNorm = fdLandmarks.noseNorm;
     mouthNorm = fdLandmarks.mouthNorm;
     if (eyeMidNorm && fdLandmarks.eyeTiltFixDeg !== null) {
       eyesDetected = true;
@@ -626,18 +642,13 @@ export async function detectAutoAlignAndCrop(
     Math.min(anatomicalChin, useBot + rawFaceH * 0.16)
   );
 
-  // Center strictly along the eye-nose-mouth facial midline so side hair never pulls center off-axis
-  const rawCenterX =
-    eyeMidNorm && noseNorm && mouthNorm
-      ? eyeMidNorm.x * 0.55 + noseNorm.x * 0.28 + mouthNorm.x * 0.17
-      : eyeMidNorm && noseNorm
-        ? eyeMidNorm.x * 0.68 + noseNorm.x * 0.32
-        : eyeMidNorm
-          ? eyeMidNorm.x
-          : faceCenterXNorm ?? (useLeft + useRight) * 0.5;
+  // Center strictly using symmetric anchors (eye midpoint, face box edges, and unclipped shoulders)
+  // rather than nose/mouth perspective so left and right border margins stay equal.
   const rawEyeY = eyeMidNorm ? eyeMidNorm.y : useTop + rawFaceH * 0.36;
+  const rawFaceMidX = (useLeft + useRight) * 0.5;
+  const rawEyeMidX = eyeMidNorm ? eyeMidNorm.x : null;
 
-  // Map landmark points into the aligned (rotated by angleDeg around center) coordinate frame
+  // Map landmark and boundary points into the aligned (rotated by angleDeg around center) frame
   const rad = (angleDeg * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
@@ -650,10 +661,47 @@ export async function detectAutoAlignAndCrop(
     };
   };
 
-  const crownAnchorX = hairTopXNorm ?? rawCenterX;
+  const pFaceL = mapPt(useLeft, useTop + rawFaceH * 0.5);
+  const pFaceR = mapPt(useRight, useTop + rawFaceH * 0.5);
+  const faceMidX = (pFaceL.x + pFaceR.x) * 0.5;
+  const faceSpanPx = Math.max(1, Math.abs(pFaceR.x - pFaceL.x));
+  const pEyeMid = rawEyeMidX !== null ? mapPt(rawEyeMidX, rawEyeY) : null;
+
+  let shMidX: number | null = null;
+  let alignedShWidthPx: number | null = null;
+  if (shLeftNorm !== null && shRightNorm !== null) {
+    const shYNorm = Math.min(0.99, useBot + rawFaceH * 0.35);
+    const pShL = mapPt(shLeftNorm, shYNorm);
+    const pShR = mapPt(shRightNorm, shYNorm);
+    alignedShWidthPx = Math.abs(pShR.x - pShL.x);
+    const bothShouldersUnclipped = shLeftNorm > 0.02 && shRightNorm < 0.98;
+    const refHeadX = pEyeMid ? pEyeMid.x : faceMidX;
+    if (bothShouldersUnclipped && Math.abs((pShL.x + pShR.x) * 0.5 - refHeadX) <= faceSpanPx * 0.35) {
+      shMidX = (pShL.x + pShR.x) * 0.5;
+    }
+  }
+
+  let symmetricCx: number;
+  if (pEyeMid && shMidX !== null) {
+    symmetricCx = pEyeMid.x * 0.40 + faceMidX * 0.25 + shMidX * 0.35;
+  } else if (pEyeMid) {
+    symmetricCx = pEyeMid.x * 0.60 + faceMidX * 0.40;
+  } else if (shMidX !== null) {
+    symmetricCx = faceMidX * 0.60 + shMidX * 0.40;
+  } else {
+    symmetricCx = faceCenterXNorm !== null ? mapPt(faceCenterXNorm, rawEyeY).x : faceMidX;
+  }
+
+  // On already-centered portraits (within 2.5% of image center), snap to exact 50%
+  // so both crop-to-subject AND photo-to-crop left/right margins match pixel-for-pixel.
+  if (Math.abs(symmetricCx - natW * 0.5) <= natW * 0.025) {
+    symmetricCx = natW * 0.5;
+  }
+
+  const crownAnchorX = hairTopXNorm ?? rawFaceMidX;
   const pHeadTop = mapPt(crownAnchorX, rawHeadTop);
-  const pChin = mapPt(rawCenterX, rawChinBot);
-  const pCenter = mapPt(rawCenterX, rawEyeY);
+  const pChin = mapPt(rawFaceMidX, rawChinBot);
+  const pCenter = { x: symmetricCx, y: mapPt(rawFaceMidX, rawEyeY).y };
 
   const headHeightPx = Math.max(
     natH * 0.14,
@@ -666,21 +714,29 @@ export async function detectAutoAlignAndCrop(
   const aspect = targetAspect && targetAspect > 0 ? targetAspect : natW / natH;
   let desiredW = desiredH * aspect;
 
-  // Gentle guard for ultra-narrow crops without zooming out the head
-  if (shLeftNorm !== null && shRightNorm !== null) {
-    const shWidthPx = (shRightNorm - shLeftNorm) * natW;
-    if (shWidthPx > desiredW * 0.94 && shWidthPx <= natW * 0.95) {
-      const expandedW = Math.min(natW, desiredW * 1.08, shWidthPx * 1.02);
-      const expandedH = expandedW / aspect;
-      if (expandedH <= natH) {
-        desiredW = expandedW;
-        desiredH = expandedH;
-      }
+  // Symmetric shoulder envelope guard: ensure equal comfortable margin on both left and right
+  if (alignedShWidthPx !== null && alignedShWidthPx > desiredW * 0.90) {
+    const maxSymW = Math.min(symmetricCx, natW - symmetricCx) * 2;
+    const targetShW = alignedShWidthPx * 1.12; // ~6% breathing room on left & right equally
+    const expandedW = Math.min(maxSymW >= natW * 0.28 ? maxSymW : natW, Math.max(desiredW, Math.min(desiredW * 1.18, targetShW)));
+    const expandedH = expandedW / aspect;
+    if (expandedH <= natH) {
+      desiredW = expandedW;
+      desiredH = expandedH;
     }
   }
 
   const desiredTop = pHeadTop.y - desiredH * 0.10;
-  const pxCrop = clampAspectCropPx(pCenter.x, desiredTop, desiredW, desiredH, natW, natH, aspect);
+  let pxCrop = clampAspectCropPx(symmetricCx, desiredTop, desiredW, desiredH, natW, natH, aspect);
+
+  // If symmetric width clamping reduced height, re-evaluate top headroom cleanly for the final height
+  if (Math.abs(pxCrop.height - desiredH) > 1) {
+    const adjustedTop = pHeadTop.y - pxCrop.height * 0.10;
+    pxCrop = {
+      ...pxCrop,
+      y: Math.max(0, Math.min(natH - pxCrop.height, adjustedTop)),
+    };
+  }
 
   const cropPercent: CropType = {
     unit: "%",
