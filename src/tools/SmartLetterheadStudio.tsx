@@ -238,7 +238,7 @@ export default function SmartLetterheadStudio() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [zoomPct, setZoomPct] = useState(92);
+  const [zoomPct, setZoomPct] = useState(85);
   const [compareMode, setCompareMode] = useState(false);
   const [showSigPad, setShowSigPad] = useState(false);
 
@@ -648,11 +648,15 @@ export default function SmartLetterheadStudio() {
   const handleFitZoom = useCallback(() => {
     const el = stageContainerRef.current;
     if (!el) return;
-    const availW = Math.max(260, el.clientWidth - 48);
-    const pageBasePx = targetDimsMm.w * 2.55; // base display width at 100%
-    const fit = Math.round(Math.max(40, Math.min(130, (availW / pageBasePx) * 100)));
+    const availW = Math.max(240, el.clientWidth - 36);
+    const availH = Math.max(280, el.clientHeight - 52);
+    const pageBaseW = targetDimsMm.w * 1.78;
+    const pageBaseH = targetDimsMm.h * 1.78;
+    const fitW = (availW / pageBaseW) * 100;
+    const fitH = (availH / pageBaseH) * 100;
+    const fit = Math.round(Math.max(45, Math.min(130, Math.min(fitW, fitH))));
     setZoomPct(fit);
-  }, [targetDimsMm.w]);
+  }, [targetDimsMm.w, targetDimsMm.h]);
 
   const handleDownloadPdf = useCallback(async () => {
     if (!previewData) return;
@@ -885,7 +889,7 @@ export default function SmartLetterheadStudio() {
   };
 
   // Preview geometry
-  const pageDisplayWpx = Math.round(targetDimsMm.w * 2.55 * (zoomPct / 100));
+  const pageDisplayWpx = Math.round(targetDimsMm.w * 1.78 * (zoomPct / 100));
   const pageAspectPct = (targetDimsMm.h / Math.max(1, targetDimsMm.w)) * 100;
   const totalPages = previewData?.pageCount || 1;
   const safePageIdx = Math.max(0, Math.min(totalPages - 1, currentPage - 1));
@@ -1234,10 +1238,10 @@ export default function SmartLetterheadStudio() {
       )}
 
       {/* Main 2-Pane Studio Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-3 items-start">
         {/* LEFT INSPECTOR (Steps A, B, C, E) */}
         <div className="bg-surface border border-border rounded-xl overflow-hidden flex flex-col">
-          <div className="p-3.5 sm:p-4 space-y-4 max-h-[780px] overflow-y-auto">
+          <div className="p-3 sm:p-3.5 space-y-3.5 max-h-[540px] overflow-y-auto">
             {/* TAB A: UPLOAD LETTERHEAD */}
             {activeTab === 'letterhead' && (
               <div className="space-y-4">
@@ -2304,7 +2308,7 @@ export default function SmartLetterheadStudio() {
         {/* RIGHT LIVE PREVIEW STAGE */}
         <div className="bg-surface border border-border rounded-xl overflow-hidden flex flex-col min-w-0">
           {/* Preview Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border bg-bg-secondary/30">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 border-b border-border bg-bg-secondary/30">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -2402,7 +2406,7 @@ export default function SmartLetterheadStudio() {
           {/* Interactive Stage */}
           <div
             ref={stageContainerRef}
-            className="relative bg-bg-secondary/60 overflow-auto p-4 sm:p-6 min-h-[500px] max-h-[720px]"
+            className="relative bg-bg-secondary/60 overflow-auto p-2.5 sm:p-3.5 min-h-[340px] max-h-[470px]"
           >
             {isBuilding && (
               <div className="sticky top-0 z-20 mb-3 flex items-center justify-center">
@@ -2431,7 +2435,7 @@ export default function SmartLetterheadStudio() {
             )}
 
             {/* Subtle Drag Hint */}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[11px] text-text-muted">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10.5px] text-text-muted">
               <span className="inline-flex items-center gap-1">
                 <Move className="w-3 h-3" /> Drag content on page to fine-tune position
               </span>
@@ -2451,7 +2455,7 @@ export default function SmartLetterheadStudio() {
 
           {/* Page Thumbnails Strip */}
           {totalPages > 1 && (
-            <div className="border-t border-border bg-surface px-3 py-2.5 flex items-center gap-2 overflow-x-auto">
+            <div className="border-t border-border bg-surface px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto">
               {Array.from({ length: totalPages }).map((_, idx) => {
                 const bg = getBgUrlForPageIndex(idx);
                 const ov = previewData?.overlayPages[idx]?.dataUrl || previewData?.pdfSourceThumbnails[idx];
@@ -2461,7 +2465,7 @@ export default function SmartLetterheadStudio() {
                     key={idx}
                     type="button"
                     onClick={() => setCurrentPage(idx + 1)}
-                    className={`relative shrink-0 w-12 h-16 rounded border bg-white overflow-hidden transition-all ${
+                    className={`relative shrink-0 w-10 h-14 rounded border bg-white overflow-hidden transition-all ${
                       selected ? 'border-accent ring-2 ring-accent/25' : 'border-border hover:border-accent/50'
                     }`}
                     title={`Go to page ${idx + 1}`}
@@ -2483,7 +2487,7 @@ export default function SmartLetterheadStudio() {
 
           {/* Compact Quality & Quick Export Footer */}
           {previewData && (
-            <div className="border-t border-border bg-bg-secondary/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="border-t border-border bg-bg-secondary/20 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {(() => {
                   const errors = previewData.qualityIssues.filter((i) => i.severity === 'error').length;

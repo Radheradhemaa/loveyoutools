@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { HelpCircle, CheckCircle2, Zap, Shield, Smartphone, ArrowRight } from 'lucide-react';
+import { HelpCircle, CheckCircle2, FileType2, ArrowRight, Sparkles } from 'lucide-react';
 import AdSlot from './AdSlot';
 import { getToolSeoProfile } from '../utils/seoCopy.js';
 
@@ -13,140 +13,130 @@ export default function ToolSeoContent({ tool, categoryName, relatedTools }: Too
   const profile = getToolSeoProfile(tool, categoryName);
 
   return (
-    <div className="mt-6 sm:mt-14 space-y-5 sm:space-y-10">
+    <div className="mt-8 sm:mt-12 space-y-6 sm:space-y-8">
       <AdSlot adSlot="seo-top-slot" />
 
-      {/* About the Tool Section */}
-      <section className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-7 shadow-sm space-y-3">
-        <h2 className="text-lg sm:text-2xl font-bold text-text-primary">About {tool.n}</h2>
-        {profile.aboutParagraphs.map((para, idx) => (
-          <p key={idx} className="text-xs sm:text-base text-text-secondary leading-relaxed">
-            {para}
-          </p>
-        ))}
-        <div className="pt-2">
-          <h3 className="text-sm sm:text-base font-bold text-text-primary mb-2">Common Use Cases</h3>
-          <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-text-secondary">
-            {profile.useCases.map((u, idx) => (
-              <li key={idx}>{u}</li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* How to Use Section */}
-      <section className="space-y-2.5 sm:space-y-4">
-        <h2 className="text-lg sm:text-2xl font-bold text-text-primary">How to Use {tool.n}</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-5">
-          {profile.steps.map((step, idx) => (
-            <div key={idx} className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-6 shadow-sm">
-              <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/10 text-accent font-bold flex items-center justify-center mb-2 sm:mb-4 text-xs sm:text-sm">
-                0{idx + 1}
-              </div>
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-1">{step.title}</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">{step.text}</p>
-            </div>
+      {/* Overview, Key Features & Supported Formats */}
+      <section className="bg-surface border border-border rounded-2xl p-5 sm:p-8 space-y-6">
+        <div className="space-y-3 max-w-3xl">
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-text-primary">
+            About {tool.n}
+          </h2>
+          {profile.aboutParagraphs.map((para, idx) => (
+            <p key={idx} className="text-sm sm:text-[15px] text-text-secondary leading-relaxed">
+              {para}
+            </p>
           ))}
         </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-border">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-text-primary mb-3 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              Key Features
+            </h3>
+            <ul className="space-y-2 text-sm text-text-secondary">
+              {profile.keyFeatures.map((feat, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-text-primary mb-2 flex items-center gap-2">
+                <FileType2 className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                Supported Formats &amp; Inputs
+              </h3>
+              <p className="text-sm text-text-secondary leading-relaxed">
+                {profile.supportedFormats}
+              </p>
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-text-primary mb-2">
+                Benefits &amp; Use Cases
+              </h3>
+              <ul className="list-disc pl-5 space-y-1.5 text-sm text-text-secondary">
+                {profile.useCases.map((u, idx) => (
+                  <li key={idx}>{u}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/* Key Advantages */}
-      <section className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-7 shadow-sm">
-        <h2 className="text-lg sm:text-2xl font-bold text-text-primary mb-3.5 sm:mb-6">Why Choose LoveYouTools?</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-6">
-          <div className="flex gap-3 sm:gap-4 items-start">
-            <div className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-accent/10 text-accent shrink-0 mt-0.5">
-              <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+      {/* Instructions / How to Use */}
+      <section className="space-y-4">
+        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-text-primary">
+          How to Use {tool.n}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {profile.steps.map((step, idx) => (
+            <div key={idx} className="bg-surface border border-border rounded-xl p-5">
+              <div className="font-mono text-xs font-semibold text-accent mb-3 tabular-nums">
+                STEP 0{idx + 1}
+              </div>
+              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-1.5">
+                {step.title}
+              </h3>
+              <p className="text-text-secondary text-sm leading-relaxed">{step.text}</p>
             </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-0.5 sm:mb-1">Instant Client-Side Speed</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">
-                Computations happen directly on your device using modern JavaScript and WebAssembly.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-3 sm:gap-4 items-start">
-            <div className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-accent/10 text-accent shrink-0 mt-0.5">
-              <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-0.5 sm:mb-1">Strict Privacy by Design</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">
-                Files and sensitive inputs stay inside local browser memory and are never stored on remote servers.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-3 sm:gap-4 items-start">
-            <div className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-accent/10 text-accent shrink-0 mt-0.5">
-              <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-0.5 sm:mb-1">Zero Sign-Up Required</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">
-                Access every tool immediately without creating an account, confirming emails, or paying fees.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-3 sm:gap-4 items-start">
-            <div className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-accent/10 text-accent shrink-0 mt-0.5">
-              <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-0.5 sm:mb-1">Mobile &amp; Desktop Ready</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">
-                Responsive layouts designed specifically for mobile touchscreens, tablets, laptops, and desktop displays.
-              </p>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
 
       <AdSlot adSlot="seo-middle-slot" />
 
-      {/* Internal Linking / Related Tools */}
+      {/* FAQ Section */}
+      <section className="space-y-4">
+        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-text-primary flex items-center gap-2">
+          <HelpCircle className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
+          Frequently Asked Questions
+        </h2>
+        <div className="border border-border rounded-2xl divide-y divide-border bg-surface overflow-hidden">
+          {profile.faqs.map((faq, idx) => (
+            <div key={idx} className="p-5">
+              <h3 className="font-bold text-sm sm:text-[15px] text-text-primary mb-1.5">{faq.q}</h3>
+              <p className="text-text-secondary text-sm leading-relaxed">{faq.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Related Tools & Internal Links */}
       {relatedTools.length > 0 && (
-        <section className="bg-bg-secondary border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h2 className="text-base sm:text-xl font-bold text-text-primary">Related {categoryName} Utilities</h2>
-            <Link to={`/${tool.c}`} className="text-xs font-semibold text-accent hover:underline">
-              Explore all {categoryName} tools →
-            </Link>
+        <section className="bg-bg-secondary border border-border rounded-2xl p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-lg sm:text-xl font-bold text-text-primary">
+              Related {categoryName} Tools
+            </h2>
+            <div className="flex items-center gap-4 text-xs sm:text-sm font-semibold">
+              <Link to={`/${tool.c}`} className="text-accent hover:underline">
+                All {categoryName} tools
+              </Link>
+              <Link to="/all" className="text-text-secondary hover:text-text-primary">
+                Browse directory
+              </Link>
+            </div>
           </div>
-          <p className="text-xs sm:text-sm text-text-secondary mb-3 sm:mb-4">
-            Discover more free, privacy-focused online tools in the {categoryName} category:
-          </p>
-          <div className="flex flex-wrap gap-1.5 sm:gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {relatedTools.map((rt) => (
               <Link
                 key={rt.id}
                 to={`/${rt.id}`}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-1.5 bg-surface border border-border hover:border-accent hover:text-accent rounded-full text-[11px] sm:text-xs font-semibold text-text-primary transition-all shadow-xs"
+                className="group flex items-center justify-between gap-2 px-4 py-3 bg-surface border border-border hover:border-accent/60 rounded-xl text-sm font-semibold text-text-primary hover:text-accent transition-colors"
               >
-                <span>{rt.n}</span>
-                <ArrowRight className="w-3 h-3 opacity-60" />
+                <span className="truncate">{rt.n}</span>
+                <ArrowRight className="w-4 h-4 text-text-secondary group-hover:text-accent shrink-0" />
               </Link>
             ))}
           </div>
         </section>
       )}
-
-      {/* FAQ Section */}
-      <section className="space-y-2.5 sm:space-y-4">
-        <h2 className="text-lg sm:text-2xl font-bold text-text-primary flex items-center gap-2">
-          <HelpCircle className="w-5 h-5 sm:w-6 sm:h-6 text-accent" /> Frequently Asked Questions
-        </h2>
-        <div className="space-y-2.5 sm:space-y-3">
-          {profile.faqs.map((faq, idx) => (
-            <div key={idx} className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-5 shadow-sm">
-              <h3 className="font-bold text-sm sm:text-base text-text-primary mb-1">{faq.q}</h3>
-              <p className="text-text-secondary text-xs sm:text-sm leading-relaxed">{faq.a}</p>
-            </div>
-          ))}
-        </div>
-      </section>
 
       <AdSlot adSlot="seo-bottom-slot" />
     </div>

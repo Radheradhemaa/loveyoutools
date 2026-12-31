@@ -46,18 +46,18 @@ export default function SEO({
   schema,
   noindex = false,
 }: SEOProps) {
-  const siteName = 'LoveYouTools (Love You Tools)';
+  const siteName = 'LoveYouTools';
   const trimmedTitle = title.trim();
   const fullTitle = /loveyoutools/i.test(trimmedTitle)
     ? trimmedTitle
-    : `${trimmedTitle.replace(/\s*[-–|]\s*LoveTools.*$/i, '').trim()} – LoveYouTools`;
+    : `${trimmedTitle.replace(/\s*[-–|]\s*LoveTools.*$/i, '').trim()} | LoveYouTools`;
 
   const canonicalUrl = toCleanCanonicalUrl(url);
   const absoluteImage = toAbsoluteUrl(image);
 
   const finalKeywords = keywords
-    ? `LoveYouTools, love you tools, loveyoutools in, ${keywords}`
-    : 'LoveYouTools, love you tools, loveyoutools in, free online tools, online utilities';
+    ? keywords
+    : 'LoveYouTools, free online tools, PDF tools, image tools, calculators, developer tools';
 
   const schemaArray = schema ? (Array.isArray(schema) ? schema : [schema]) : [];
   const robotsContent = noindex

@@ -56,7 +56,7 @@ export default function Blog() {
   };
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
       <SEO
         title="Blog & Guides – Free Online Tool Tutorials | LoveYouTools"
         description="Read step-by-step guides, tutorials, and privacy tips for free online image, PDF, developer, SEO, and calculator tools on LoveYouTools."

@@ -33,7 +33,7 @@ function renderToolCardsGrid(toolItems) {
   return `<div class="lyt-ssr-grid">${toolItems
     .map(
       (t, idx) =>
-        `<a class="lyt-ssr-card" href="/${t.id}"><div class="lyt-ssr-card-top"><span class="lyt-ssr-ico" style="background:${escapeHtml(t.b || '#f5f3ef')}">${escapeHtml(t.i || '🛠️')}</span><span class="lyt-ssr-rk">#${idx + 1}</span></div><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></a>`
+        `<a class="lyt-ssr-card" href="/${t.id}"><div class="lyt-ssr-card-top"><span class="lyt-ssr-ico" style="background:${escapeHtml(t.b || '#FFF7ED')}">${escapeHtml(t.i || '🛠️')}</span></div><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></a>`
     )
     .join('')}</div>`;
 }
@@ -53,19 +53,19 @@ function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList, ac
     : '';
 
   const catBarHtml = showCategoryBar
-    ? `<nav class="lyt-ssr-catbar" aria-label="Categories"><div class="lyt-ssr-catbar-in">${navLinks}</div></nav>`
+    ? `<nav style="background:var(--lyt-bg2);border-bottom:1px solid var(--lyt-bd);overflow-x:auto" aria-label="Categories"><div style="max-width:1280px;margin:0 auto;padding:8px 16px;display:flex;gap:10px;white-space:nowrap;font-size:13px">${navLinks}</div></nav>`
     : '';
 
   const heroHtml = isHeroCenter
     ? `<section class="lyt-ssr-hero"><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(intro)}</p></section>`
-    : `<section style="margin-bottom:10px">${crumbHtml}<h1 style="margin:0 0 4px;font-size:clamp(18px,2.5vw,26px);font-weight:800;color:var(--lyt-t1)">${escapeHtml(heading)}</h1><p style="margin:0;font-size:13px;color:var(--lyt-t2);line-height:1.5">${escapeHtml(intro)}</p></section>`;
+    : `<section style="margin-bottom:10px">${crumbHtml}<h1 style="margin:0 0 4px;font-size:clamp(20px,2.8vw,28px);font-weight:800;color:var(--lyt-t1)">${escapeHtml(heading)}</h1><p style="margin:0;font-size:14px;color:var(--lyt-t2);line-height:1.5">${escapeHtml(intro)}</p></section>`;
 
   return `<div class="lyt-ssr-wrap">
     <header class="lyt-ssr-hd"><div class="lyt-ssr-hd-in">
-      <a class="lyt-ssr-brand" href="/"><svg width="24" height="24" viewBox="0 0 24 24" fill="#e8501a" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>LoveYou<b>Tools</b></span></a>
+      <a class="lyt-ssr-brand" href="/"><svg width="24" height="24" viewBox="0 0 24 24" fill="#F97316" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>LoveYou<b>Tools</b></span></a>
       <nav class="lyt-ssr-links" aria-label="Primary">
+        <a href="/all">All Tools</a>
         <a href="/blog">Blog</a>
-        <a class="lyt-hide-sm" href="/all">All Tools</a>
         <a class="lyt-hide-sm" href="/about">About</a>
         <a class="lyt-hide-sm" href="/contact">Contact</a>
       </nav>
@@ -169,7 +169,7 @@ const websiteSchema = {
   publisher: { '@id': `${BASE_URL}/#organization` },
   potentialAction: {
     '@type': 'SearchAction',
-    target: `${BASE_URL}/?search={search_term_string}`,
+    target: `${BASE_URL}/all?search={search_term_string}`,
     'query-input': 'required name=search_term_string',
   },
 };
@@ -185,11 +185,11 @@ let count = 0;
     .join('\n');
 
   const homeHtml = buildHtmlPage({
-    title: `LoveYouTools – Free Online Tools Hub (${tools.length}+ Free Web Tools)`,
+    title: 'Free Online PDF, Image, AI & Calculator Tools | LoveYouTools',
     description:
-      `LoveYouTools offers ${tools.length}+ 100% free online tools for PDF editing, AI background removal, passport photos, financial calculators, developer utilities, and resume building with zero signup.`,
+      'Make everyday tasks easier with free online tools to edit images, convert PDFs, create documents, and calculate finance and health metrics.',
     keywords:
-      'LoveYouTools, love you tools, free online tools, background remover, passport photo maker, pdf editor, merge pdf, ai text humanizer, resume maker, image compressor, fd calculator, gst calculator india, json to excel, jwt decoder, internet speed test',
+      'LoveYouTools, free online tools, pdf tools, image tools, ai tools, calculator tools, jpg to pdf, merge pdf, compress pdf, passport photo maker, background remover, gst calculator',
     canonicalUrl: `${BASE_URL}/`,
     schema: {
       '@context': 'https://schema.org',
@@ -201,26 +201,26 @@ let count = 0;
           mainEntity: [
             {
               '@type': 'Question',
-              name: 'What is LoveYouTools (Love You Tools)?',
+              name: 'Are all tools on LoveYouTools free to use?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: `LoveYouTools is a free online platform offering ${tools.length}+ digital utilities for image editing, PDF conversion, AI background removal, passport photo generation, resume building, AI text humanizing, calculations, and web development with zero signup.`,
+                text: 'Yes. Every PDF, image, document, calculator, developer, and writing tool on LoveYouTools is free to use in your web browser without creating an account.',
               },
             },
             {
               '@type': 'Question',
-              name: 'Is LoveYouTools 100% free to use?',
+              name: 'Are my files uploaded to a server?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes, LoveYouTools is 100% free with no hidden subscriptions, no watermarks, and no signup required.',
+                text: 'Most LoveYouTools utilities process your images, PDFs, Word documents, and text locally inside your browser using JavaScript and WebAssembly.',
               },
             },
             {
               '@type': 'Question',
-              name: 'Is my data private and secure on LoveYouTools?',
+              name: 'Do I need to install software or sign up?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes, most LoveYouTools utilities process files locally in your browser using modern WebAssembly and HTML5 Canvas APIs.',
+                text: 'No installation or signup is required. Open any tool on desktop, tablet, or smartphone and download the result right away.',
               },
             },
           ],
@@ -228,12 +228,12 @@ let count = 0;
       ],
     },
     rootHtml: renderShell({
-      heading: `LoveYouTools – ${tools.length}+ Free Online Tools Hub`,
-      intro: `Explore ${tools.length}+ free, fast, privacy-first browser tools for PDF editing, AI background removal, passport photos, financial & GST calculators, JSON/SQL/JWT developer utilities, SEO, and text formatting.`,
+      heading: 'Free Online PDF, Image, AI & Calculator Tools',
+      intro: 'Make everyday tasks easier with free online tools to edit images, convert PDFs, create documents, and calculate finance and health metrics.',
       categoriesList: categories,
       activeCategoryId: 'all',
       isHeroCenter: true,
-      bodyHtml: `<section>${toolsGridHtml}</section><section class="lyt-ssr-seo"><h2>Latest Guides & Blog</h2><ul>${blogListHtml}</ul></section>`,
+      bodyHtml: `<section>${toolsGridHtml}</section><section class="lyt-ssr-seo"><h2>Latest Helpful Articles</h2><ul>${blogListHtml}</ul></section>`,
     }),
   });
   writeRouteHtml('index.html', homeHtml);
@@ -316,22 +316,22 @@ const staticPages = [
     description:
       'Learn more about LoveYouTools, our mission, and why we build 100+ fast, privacy-first free online tools for everyone.',
     heading: 'About LoveYouTools',
-    body: `<p>LoveYouTools provides free, fast, client-side online tools for images, PDFs, SEO, text, coding, and calculators without registration or uploads.</p><h2>Our Core Values</h2><ul><li>Privacy First: Processing stays inside your browser.</li><li>100% Free: Zero subscriptions or hidden limits.</li><li>Fast & Cross-Platform: Works on desktop and mobile browsers.</li></ul>`,
+    body: `<p>LoveYouTools provides free, browser-based online tools for PDFs, images, documents, SEO, text, coding, and calculators without registration.</p><h2>Our Core Values</h2><ul><li>Browser-First Processing: Most tools run locally in your browser.</li><li>Free &amp; Accessible: No subscriptions or forced accounts.</li><li>Cross-Platform: Works on desktop and mobile browsers.</li></ul>`,
   },
   {
     slug: 'contact',
-    title: 'Contact Us – LoveYouTools',
-    description: 'Get in touch with the LoveYouTools team for support, tool suggestions, bug reports, or feedback.',
+    title: 'Contact Us | LoveYouTools',
+    description: 'Get in touch with LoveYouTools for support, tool suggestions, bug reports, or general feedback.',
     heading: 'Contact LoveYouTools',
-    body: `<p>Have a question, bug report, or tool suggestion? Reach us anytime at <a href="mailto:support@loveyoutools.in">support@loveyoutools.in</a> or @loveyoutools.</p>`,
+    body: `<p>Have a question, bug report, or tool suggestion? Reach us at <a href="mailto:support@loveyoutools.in">support@loveyoutools.in</a>.</p>`,
   },
   {
     slug: 'privacy',
-    title: 'Privacy Policy – LoveYouTools',
+    title: 'Privacy Policy | LoveYouTools',
     description:
-      'Comprehensive privacy policy for LoveYouTools explaining client-side local processing, cookies, and Google AdSense compliance.',
+      'Privacy Policy for LoveYouTools explaining browser-local file processing, optional external library/model downloads, cookies, and advertising disclosures.',
     heading: 'Privacy Policy',
-    body: `<p>At LoveYouTools (loveyoutools.in), protecting your privacy is a top priority. Most tools execute locally inside your web browser so files remain on your device.</p><h2>Topics Covered</h2><ul><li>Local In-Browser Processing</li><li>Cookies and Web Beacons</li><li>Third-Party Advertising Partners</li><li>CCPA and GDPR Rights</li></ul>`,
+    body: `<p>Most LoveYouTools utilities process files locally inside your web browser. Certain features may load web fonts, open-source AI model assets, or perform network checks when required.</p><h2>Topics Covered</h2><ul><li>Browser-Local Processing &amp; Network Requests</li><li>Local Browser Storage</li><li>Cookies and Advertising Partners</li><li>GDPR and CCPA Rights</li></ul>`,
   },
   {
     slug: 'terms',
@@ -393,8 +393,6 @@ for (const tool of tools) {
   const relatedTools = tools.filter((t) => t.c === tool.c && t.id !== tool.id).slice(0, 8);
   const blogPost = blogPosts.find((p) => p.toolId === tool.id);
   const toolUrl = `${BASE_URL}/${tool.id}`;
-  const deterministicRatingCount =
-    140 + (tool.id.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 420);
 
   const seoProfile = getToolSeoProfile(tool, categoryName);
   const pageTitle = seoProfile.title;
@@ -408,6 +406,7 @@ for (const tool of tools) {
   const stepsHtml = seoProfile.steps
     .map((st) => `<li><strong>${escapeHtml(st.title)}:</strong> ${escapeHtml(st.text)}</li>`)
     .join('\n');
+  const featuresHtml = (seoProfile.keyFeatures || []).map((f) => `<li>${escapeHtml(f)}</li>`).join('\n');
   const useCasesHtml = seoProfile.useCases.map((u) => `<li>${escapeHtml(u)}</li>`).join('\n');
   const faqsHtml = seoProfile.faqs
     .map((f) => `<h3>${escapeHtml(f.q)}</h3><p>${escapeHtml(f.a)}</p>`)
@@ -422,7 +421,10 @@ for (const tool of tools) {
     <section class="lyt-ssr-seo">
       <h2>About ${escapeHtml(tool.n)}</h2>
       ${seoProfile.aboutParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}
-      <h2>Popular Use Cases</h2>
+      ${featuresHtml ? `<h2>Key Features</h2><ul>${featuresHtml}</ul>` : ''}
+      <h2>Supported Formats &amp; Inputs</h2>
+      <p>${escapeHtml(seoProfile.supportedFormats || 'Standard browser-supported formats')}</p>
+      <h2>Benefits &amp; Use Cases</h2>
       <ul>${useCasesHtml}</ul>
       <h2>How to Use ${escapeHtml(tool.n)}</h2>
       <ol>${stepsHtml}</ol>
@@ -445,11 +447,6 @@ for (const tool of tools) {
         applicationCategory: 'BrowserApplication',
         operatingSystem: 'All',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-        aggregateRating: {
-          '@type': 'AggregateRating',
-          ratingValue: '4.8',
-          ratingCount: deterministicRatingCount,
-        },
       },
       {
         '@type': 'BreadcrumbList',
@@ -570,7 +567,7 @@ for (const post of blogPosts) {
     : tools.filter((t) => t.popular).slice(0, 6);
 
   const openToolBtnStyle =
-    'display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:10px 26px;border-radius:9999px;background:#111827;color:#ffffff;font-weight:600;text-decoration:none;font-size:14px;';
+    'display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:10px 24px;border-radius:10px;background:#F97316;color:#ffffff;font-weight:600;text-decoration:none;font-size:14px;';
 
   const toolCtaHtml = relatedTool
     ? `<div style="background:var(--lyt-surface);border:1px solid var(--lyt-bd);border-radius:16px;padding:20px;margin:16px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px"><div><h2 style="margin:0 0 4px;font-size:18px">Try the ${escapeHtml(relatedTool.n)}</h2><p style="margin:0;color:var(--lyt-t2);font-size:13px">${escapeHtml(relatedTool.d)}</p></div><a href="/${relatedTool.id}" style="${openToolBtnStyle}">Open Tool &rarr;</a></div>`

@@ -33,8 +33,10 @@
   --color-text-muted: var(--color-text-muted-light);
   --color-accent: var(--color-accent-light);
   --color-accent-hover: var(--color-accent-hover-light);
+  --color-accent-soft: var(--color-accent-soft-light);
   --color-border: var(--color-border-light);
   --color-success: var(--color-success-light);
+  --color-error: var(--color-error-light);
 }
 
 @utility no-scrollbar {
@@ -47,26 +49,33 @@
 
 @layer base {
   :root {
-    --color-bg-light: #f5f3ef;
-    --color-surface-light: #ffffff;
-    --color-bg-secondary-light: #edeae3;
-    --color-text-primary-light: #18120e;
-    --color-text-secondary-light: #5c5248;
-    --color-text-muted-light: #a09488;
-    --color-accent-light: #e8501a;
-    --color-accent-hover-light: #c94015;
-    --color-border-light: #ddd8ce;
-    --color-success-light: #059669;
+    --color-bg-light: #FFFFFF;
+    --color-surface-light: #FFFFFF;
+    --color-bg-secondary-light: #F8FAFC;
+    --color-text-primary-light: #172033;
+    --color-text-secondary-light: #64748B;
+    --color-text-muted-light: #64748B;
+    --color-accent-light: #F97316;
+    --color-accent-hover-light: #EA580C;
+    --color-accent-soft-light: #FFF7ED;
+    --color-border-light: #E2E8F0;
+    --color-success-light: #16A34A;
+    --color-error-light: #DC2626;
   }
 
   .dark {
-    --color-bg-light: #100d0a;
-    --color-surface-light: #1a1612;
-    --color-bg-secondary-light: #241f19;
-    --color-text-primary-light: #f5f3ef;
-    --color-text-secondary-light: #a09488;
-    --color-text-muted-light: #5c5248;
-    --color-border-light: #332c24;
+    --color-bg-light: #0B1120;
+    --color-surface-light: #111827;
+    --color-bg-secondary-light: #1E293B;
+    --color-text-primary-light: #F1F5F9;
+    --color-text-secondary-light: #94A3B8;
+    --color-text-muted-light: #94A3B8;
+    --color-accent-light: #FB923C;
+    --color-accent-hover-light: #F97316;
+    --color-accent-soft-light: #2A1910;
+    --color-border-light: #243044;
+    --color-success-light: #22C55E;
+    --color-error-light: #EF4444;
   }
 
   html, body {
@@ -136,7 +145,7 @@
 
   /* Logo styles */
   .site-header {
-    @apply sticky top-0 z-50 bg-white dark:bg-surface/80 backdrop-blur-md border-b border-border shadow-sm;
+    @apply sticky top-0 z-50 bg-surface/95 backdrop-blur-md border-b border-border;
   }
 
   .site-logo {

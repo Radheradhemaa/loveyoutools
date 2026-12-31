@@ -1,47 +1,77 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Zap, Globe, Heart } from 'lucide-react';
 import SEO from '../components/SEO';
 
 export default function About() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-16">
-      <SEO 
-        title="About Us – LoveYouTools" 
-        description="Learn more about LoveYouTools, our mission, and why we build 100+ fast, privacy-first free online tools for everyone."
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <SEO
+        title="About Us | LoveYouTools"
+        description="Learn about LoveYouTools, our mission to build fast, free, browser-based PDF, image, document, developer, and calculator utilities."
         url="https://loveyoutools.in/about"
+        schema={{
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://loveyoutools.in/' },
+            { '@type': 'ListItem', position: 2, name: 'About Us', item: 'https://loveyoutools.in/about' },
+          ],
+        }}
       />
-      
-      <Link to="/" className="inline-flex items-center gap-2 text-text-muted hover:text-accent mb-8 transition-colors">
+
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 text-sm font-medium text-text-secondary hover:text-accent mb-8 transition-colors"
+      >
         <ArrowLeft className="w-4 h-4" /> Back to Home
       </Link>
 
-      <h1 className="text-4xl font-extrabold mb-8">About LoveYouTools</h1>
-      <div className="prose prose-lg dark:prose-invert max-w-none space-y-6 text-text-secondary">
-        <p>
-          Welcome to <strong>LoveYouTools</strong>, your ultimate destination for free, fast, and secure online tools. 
-          Our mission is simple: to provide high-quality digital utilities that help developers, creators, and everyday users 
-          get their work done more efficiently.
-        </p>
-        
-        <h2 className="text-2xl font-bold text-text-primary mt-12 mb-4">Why We Build This</h2>
-        <p>
-          The web is full of tools, but many are cluttered with intrusive ads, require forced signups, or process your 
-          sensitive data on distant servers. We wanted to create a platform that respects your privacy and your time. 
-          That's why most of our tools run entirely in your browser—your data never leaves your device.
-        </p>
+      <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-text-primary mb-6">
+        About LoveYouTools
+      </h1>
+      <p className="text-base sm:text-lg text-text-secondary leading-relaxed mb-10">
+        LoveYouTools is a free online multi-tool platform built to help students, professionals, creators, and developers complete everyday PDF, image, document, writing, and calculation tasks directly in their web browser—without installing heavy software or creating an account.
+      </p>
 
-        <h2 className="text-2xl font-bold text-text-primary mt-12 mb-4">Our Core Values</h2>
-        <ul className="list-disc pl-6 space-y-2">
-          <li><strong>Privacy First:</strong> We prioritize client-side processing to keep your data safe.</li>
-          <li><strong>100% Free:</strong> No hidden costs, no subscriptions, no limits.</li>
-          <li><strong>Simplicity:</strong> Clean, intuitive interfaces designed for speed.</li>
-          <li><strong>Quality:</strong> Tools that actually work and solve real problems.</li>
-        </ul>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-12">
+        <div className="bg-surface border border-border rounded-xl p-5 space-y-2">
+          <ShieldCheck className="w-5 h-5 text-accent" aria-hidden="true" />
+          <h2 className="font-bold text-base text-text-primary">Browser-First Design</h2>
+          <p className="text-sm text-text-secondary leading-relaxed">
+            Most of our converters, editors, and calculators run locally in your browser using JavaScript and WebAssembly so your files stay on your device whenever possible.
+          </p>
+        </div>
+        <div className="bg-surface border border-border rounded-xl p-5 space-y-2">
+          <Zap className="w-5 h-5 text-accent" aria-hidden="true" />
+          <h2 className="font-bold text-base text-text-primary">Free &amp; Accessible</h2>
+          <p className="text-sm text-text-secondary leading-relaxed">
+            Every utility on LoveYouTools is free to open and use with no forced logins, subscriptions, or added output watermarks.
+          </p>
+        </div>
+        <div className="bg-surface border border-border rounded-xl p-5 space-y-2">
+          <Globe className="w-5 h-5 text-accent" aria-hidden="true" />
+          <h2 className="font-bold text-base text-text-primary">Built for Everyday Devices</h2>
+          <p className="text-sm text-text-secondary leading-relaxed">
+            Tools are designed to adapt smoothly across desktop computers, laptops, tablets, and mobile phones.
+          </p>
+        </div>
+        <div className="bg-surface border border-border rounded-xl p-5 space-y-2">
+          <Heart className="w-5 h-5 text-accent" aria-hidden="true" />
+          <h2 className="font-bold text-base text-text-primary">Practical Transparency</h2>
+          <p className="text-sm text-text-secondary leading-relaxed">
+            Some features rely on browser downloads (such as web fonts or open-source AI model files) or external network checks (like speed tests), which we disclose openly in our Privacy Policy.
+          </p>
+        </div>
+      </div>
 
-        <h2 className="text-2xl font-bold text-text-primary mt-12 mb-4">Join Our Journey</h2>
-        <p>
-          We are constantly adding new tools and improving existing ones. If you have a suggestion for a tool 
-          or want to report a bug, feel free to reach out to us. Thank you for using LoveYouTools!
+      <div className="bg-bg-secondary border border-border rounded-2xl p-6 sm:p-8 space-y-4">
+        <h2 className="text-xl font-bold text-text-primary">Suggestions &amp; Feedback</h2>
+        <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
+          We regularly add new utilities and refine existing tools based on real workflows. If you notice an issue or would like to suggest a new tool, please reach out through our{' '}
+          <Link to="/contact" className="text-accent font-semibold hover:underline">
+            Contact page
+          </Link>
+          .
         </p>
       </div>
     </div>

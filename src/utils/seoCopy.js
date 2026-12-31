@@ -2,71 +2,106 @@ const CATEGORY_PROFILES = {
   image: {
     noun: 'Image Utility',
     audience: 'photographers, students, designers, and government exam applicants',
-    privacyNote: 'Pixels are processed locally inside an HTML5 Canvas / WebAssembly sandbox—your photos never leave your device.',
+    privacyNote: 'Image editing and resizing run in your browser using HTML5 Canvas and WebAssembly whenever possible.',
+    supportedFormats: 'JPG, JPEG, PNG, WebP (and SVG where supported)',
+    keyFeatures: [
+      'Live visual preview before exporting',
+      'Clean downloads with no added watermarks',
+      'Responsive controls for desktop and mobile touchscreens',
+      'Practical presets for print, web, and application forms',
+    ],
     useCases: [
       'Prepare crisp photos and signatures for online job, visa, passport, and scholarship portals.',
       'Optimize product pictures, thumbnails, and web assets for faster page load speed.',
-      'Edit, watermark, frame, or convert images instantly without installing heavy desktop software.',
+      'Edit, watermark, frame, or convert images directly without installing desktop software.',
     ],
     steps: (name) => [
       { title: 'Upload or Drop Your Image', text: `Select a JPG, PNG, WebP, or SVG photo from your phone or computer inside the ${name} workspace.` },
       { title: 'Customize Visual Settings', text: `Adjust dimensions, filters, quality sliders, or editing controls and preview the live output immediately.` },
-      { title: 'Download High-Resolution Result', text: `Export your finished image cleanly with zero watermarks and zero file size limits.` },
+      { title: 'Download High-Resolution Result', text: `Export your finished image cleanly with no watermarks or signup required.` },
     ],
   },
   pdf: {
     noun: 'PDF Document Tool',
     audience: 'students, legal teams, accountants, freelancers, and office professionals',
-    privacyNote: 'All PDF parsing, rendering, and assembly happen directly in browser memory—confidential documents stay strictly private.',
+    privacyNote: 'Most PDF parsing, rendering, and assembly happen directly in browser memory so your documents stay on your device.',
+    supportedFormats: 'PDF (plus DOCX, JPG, PNG, or TXT depending on the converter)',
+    keyFeatures: [
+      'Browser-based PDF processing without account walls',
+      'Visual page previews and layout controls',
+      'Clean PDF exports without added watermarks',
+      'Works on Windows, Mac, Android, and iPhone browsers',
+    ],
     useCases: [
       'Edit, organize, annotate, sign, or redact contracts, invoices, and academic papers cleanly.',
       'Format multi-page PDFs for duplex booklet printing, N-up sheets, or standardized A4/Letter sizes.',
       'Convert between PDF, Word, editable HTML, high-resolution images, and print-ready archives.',
     ],
     steps: (name) => [
-      { title: 'Open Your PDF File', text: `Drag and drop your PDF document (including password-protected PDFs when unlocked locally) into ${name}.` },
-      { title: 'Configure Pages & Options', text: `Preview pages visually, apply your desired layout, security, or conversion settings in real time.` },
+      { title: 'Open Your PDF File', text: `Drag and drop your PDF document into ${name}.` },
+      { title: 'Configure Pages & Options', text: `Preview pages visually and adjust your layout, security, or conversion settings in real time.` },
       { title: 'Export Clean PDF Output', text: `Download your processed PDF or extracted files immediately with no added watermarks or signups.` },
     ],
   },
   calculator: {
-    noun: 'Financial & Planning Calculator',
+    noun: 'Planning Calculator',
     audience: 'salaried professionals, investors, business owners, students, and families',
-    privacyNote: 'All calculations run instantaneously on your device—no personal income, loan, or health figures are ever stored or transmitted.',
+    privacyNote: 'Calculations run locally inside your browser—your entered financial or health values are not sent to a server.',
+    supportedFormats: 'Numeric inputs, percentages, dates, and optional CSV/print summaries',
+    keyFeatures: [
+      'Instant recalculation as you adjust inputs',
+      'Clear breakdowns and readable schedules',
+      'Helpful presets tailored for common planning scenarios',
+      'Mobile-friendly layout with zero registration',
+    ],
     useCases: [
       'Compare loan EMIs, prepayment interest savings, and tax deductions before applying with a bank.',
-      'Forecast maturity wealth for fixed deposits, recurring deposits, PPF, EPF, and retirement gratuity.',
-      'Compute GST tax splits, profit margins, break-even points, and discount pricing accurately.',
+      'Estimate maturity values for fixed deposits, recurring deposits, PPF, EPF, and retirement gratuity.',
+      'Compute GST tax splits, profit margins, break-even points, BMI, and cycle estimates.',
     ],
     steps: (name) => [
-      { title: 'Enter Your Values', text: `Input your principal amount, rate, tenure, or custom parameters inside ${name}.` },
-      { title: 'Explore Scenarios & Breakdowns', text: `Inspect interactive schedules, charts, tax splits, and side-by-side comparisons automatically.` },
-      { title: 'Export or Copy Summary', text: `Review exact results, copy breakdowns, or download schedules for budgeting and planning.` },
+      { title: 'Enter Your Values', text: `Input your amount, rate, tenure, date, or measurement inside ${name}.` },
+      { title: 'Explore Scenarios & Breakdowns', text: `Review interactive schedules, splits, and visual comparisons automatically.` },
+      { title: 'Copy or Export Summary', text: `Keep your calculated breakdown for budgeting, planning, or reference.` },
     ],
   },
   developer: {
-    noun: 'Developer & Data Engineering Utility',
+    noun: 'Developer & Data Utility',
     audience: 'software engineers, data analysts, DevOps teams, and QA testers',
-    privacyNote: 'Payloads, tokens, SQL queries, and CSV datasets stay 100% inside your browser tab—never logged to external APIs.',
+    privacyNote: 'Most code formatting, decoding, conversion, and cleaning run locally inside your browser tab.',
+    supportedFormats: 'JSON, XML, SQL, CSV, HTML, Markdown, JWT, Regex, and XLSX exports where applicable',
+    keyFeatures: [
+      'Live syntax checks and readable formatted output',
+      'One-click copy and clean file downloads',
+      'Support for common data and query dialects',
+      'Fast browser workflow without installing CLI tools',
+    ],
     useCases: [
       'Inspect, validate, transform, and convert structured payloads across JSON, XML, CSV, Excel, SQL, and Markdown.',
-      'Debug regular expressions, decode JWT authentication tokens, and test cron schedules safely offline.',
-      'Clean messy spreadsheet exports, deduplicate rows, and build complex Excel or Google Sheets formulas fast.',
+      'Debug regular expressions, decode JWT tokens, and build cron schedules right in your browser.',
+      'Clean messy spreadsheet exports, deduplicate rows, and generate Excel or Google Sheets formulas.',
     ],
     steps: (name) => [
       { title: 'Paste Code, Data, or Upload File', text: `Insert your JSON, XML, SQL, CSV, token, or expression into the ${name} editor.` },
       { title: 'Select Formatting or Transform Rules', text: `Toggle syntax dialects, validation rules, filters, or parsing options with instant live feedback.` },
-      { title: 'Copy or Export Output', text: `Copy the formatted result with one click or download clean .xlsx, .csv, .sql, .md, or .json files.` },
+      { title: 'Copy or Export Output', text: `Copy the formatted result with one click or download clean output files.` },
     ],
   },
   text: {
     noun: 'Writing & Text Utility',
     audience: 'writers, editors, students, marketers, and developers',
-    privacyNote: 'Drafts, resumes, and documents remain purely in local browser memory with zero third-party tracking.',
+    privacyNote: 'Drafts, resumes, and text inputs are processed in your browser without requiring an account.',
+    supportedFormats: 'Plain text, copied content, and DOCX/PDF/HTML/Markdown where supported',
+    keyFeatures: [
+      'Real-time text editing, counting, or comparison',
+      'One-click copy and export options',
+      'Clean distraction-free workspace',
+      'Works smoothly on mobile and desktop browsers',
+    ],
     useCases: [
       'Polish articles, check readability, compare revisions line-by-line, and clean up formatting noise.',
       'Convert text cases, remove duplicate lines, sort lists, and encode or decode text strings effortlessly.',
-      'Build ATS-ready resumes and refine tone and structure without account walls.',
+      'Build ATS-friendly resumes and edit documents right in your browser.',
     ],
     steps: (name) => [
       { title: 'Paste or Load Your Text', text: `Type, paste, or upload your text content directly into ${name}.` },
@@ -77,29 +112,43 @@ const CATEGORY_PROFILES = {
   seo: {
     noun: 'SEO & Web Optimization Tool',
     audience: 'bloggers, digital marketers, SEO specialists, and site owners',
-    privacyNote: 'Your URLs, drafts, and metadata tags are analyzed right inside your browser with zero paywalls.',
+    privacyNote: 'Text analysis and tag generation run right inside your browser without paywalls or login prompts.',
+    supportedFormats: 'URLs, HTML snippets, keywords, and drafted article text',
+    keyFeatures: [
+      'Practical character and density guidance',
+      'Copy-ready HTML meta, Open Graph, and robots.txt snippets',
+      'Clean formatting with no clutter or signups',
+      'Quick workflow for publishers and developers',
+    ],
     useCases: [
-      'Craft search-friendly meta titles, descriptions, Open Graph tags, and robots.txt directives.',
-      'Audit keyword density, optimize URL slugs, and prepare clean structured web pages for search engines.',
-      'Benchmark site performance signals and organize content for stronger organic visibility.',
+      'Craft clear meta titles, descriptions, Open Graph tags, and robots.txt directives.',
+      'Review keyword frequency, clean URL slugs, and prepare structured web metadata.',
+      'Streamline day-to-day on-page publishing checks.',
     ],
     steps: (name) => [
       { title: 'Enter Content or Page Details', text: `Provide your target keywords, page title, URL, or content snippet inside ${name}.` },
-      { title: 'Analyze & Fine-Tune Output', text: `Review live character limits, keyword balance, or generated tags and adjust until optimal.` },
+      { title: 'Analyze & Fine-Tune Output', text: `Review live character limits, keyword balance, or generated tags and adjust until clear.` },
       { title: 'Copy Ready-to-Deploy Snippets', text: `Copy clean HTML tags, slugs, or audit insights straight into your website or CMS.` },
     ],
   },
   generator: {
-    noun: 'Instant Generator Utility',
+    noun: 'Generator Utility',
     audience: 'creators, marketers, event organizers, and developers',
-    privacyNote: 'Every QR code, barcode, password, and palette is generated locally using cryptographic Web APIs.',
+    privacyNote: 'Generated codes, passwords, and picks are created directly in your browser using standard Web APIs.',
+    supportedFormats: 'Text, URLs, CSV/TXT lists, PNG/SVG downloads',
+    keyFeatures: [
+      'Instant generation with live visual preview',
+      'Customizable styles, colors, lengths, and layouts',
+      'Copy-ready text or downloadable image/SVG exports',
+      'Zero signup required',
+    ],
     useCases: [
-      'Create print-ready custom QR codes with brand colors and logos, or 1D retail barcodes in seconds.',
-      'Generate high-entropy passwords, color palettes, and test data securely offline.',
-      'Export crisp vector SVG or high-DPI PNG assets for print and web campaigns.',
+      'Create custom QR codes with brand colors and logos, or 1D retail barcodes in seconds.',
+      'Generate strong passwords, color palettes, and fair random picks right in your browser.',
+      'Export crisp assets for print and web campaigns.',
     ],
     steps: (name) => [
-      { title: 'Configure Your Inputs', text: `Enter text, links, length, or design rules inside ${name}.` },
+      { title: 'Configure Your Inputs', text: `Enter text, links, length, or list items inside ${name}.` },
       { title: 'Customize Visual Style', text: `Pick colors, sizes, formats, or complexity levels with an instant live preview.` },
       { title: 'Copy or Download Assets', text: `Download high-resolution files or copy generated values in a single click.` },
     ],
@@ -107,15 +156,22 @@ const CATEGORY_PROFILES = {
   social: {
     noun: 'Social Media Creator Tool',
     audience: 'YouTubers, Instagram creators, social media managers, and marketers',
-    privacyNote: 'Plan captions, tags, bios, and thumbnails smoothly in your browser without linking social accounts.',
+    privacyNote: 'Draft captions, tags, bios, and preview limits directly in your browser without connecting social accounts.',
+    supportedFormats: 'Video URLs, captions, hashtags, bios, and emojis',
+    keyFeatures: [
+      'Fast copy-and-paste workflows for creators',
+      'Platform-aware character limits and formatting',
+      'No social account login required',
+      'Responsive design for quick mobile posting',
+    ],
     useCases: [
-      'Extract HD YouTube thumbnails, optimize post character limits, and discover structured hashtag ideas.',
-      'Write engaging captions and crisp social bios tailored for higher click-through rates.',
+      'Preview and save YouTube thumbnails, check post character limits, and organize hashtag lists.',
+      'Write clear captions and social bios faster.',
       'Speed up daily content publishing workflows across mobile and desktop.',
     ],
     steps: (name) => [
       { title: 'Enter Topic or Media Link', text: `Paste your video link, post draft, or niche keywords into ${name}.` },
-      { title: 'Refine Suggestions & Format', text: `Review previews, character counts, or generated variations to match your brand voice.` },
+      { title: 'Refine Suggestions & Format', text: `Review previews, character counts, or generated variations to match your voice.` },
       { title: 'Copy or Save Instantly', text: `Copy formatted captions and tags or save thumbnails directly to your device.` },
     ],
   },
@@ -147,12 +203,34 @@ const CUSTOM_META = {
       },
     ],
   },
-  'passport-photo-maker': {
-    title: 'Passport Size Photo Maker Free | 35x45mm & White BG',
+  'jpg-to-pdf': {
+    title: 'JPG to PDF Converter – Free Online Image to PDF Tool',
     description:
-      'Create instant passport size photos (35x45mm, 2x2 in) free online with AI background removal, black border frame, and 4x6 / A4 print sheets.',
+      'Convert JPG and PNG images into PDF documents online. Arrange images, adjust page settings, preview and download your PDF.',
     keywords:
-      'passport size photo maker india, create passport photo online free, passport photo 35x45mm, auto crop passport photo, visa photo maker white background',
+      'jpg to pdf converter, image to pdf online free, convert jpg to pdf, png to pdf, combine images into pdf',
+    supportedFormats: 'JPG, JPEG, PNG images exported as a single PDF document',
+    faqs: [
+      {
+        q: 'How do I convert JPG images to a single PDF online?',
+        a: 'Upload one or more JPG or PNG images, arrange them in your preferred order, choose page size and margin settings, preview the result, and download your PDF.',
+      },
+      {
+        q: 'Can I combine multiple JPG and PNG files into one PDF?',
+        a: 'Yes. You can add multiple images, reorder them, adjust orientation, and export them together in a single PDF document.',
+      },
+      {
+        q: 'Do I need to install software or create an account?',
+        a: 'No. The converter works directly in modern desktop and mobile browsers with no signup or watermark added.',
+      },
+    ],
+  },
+  'passport-photo-maker': {
+    title: 'Free Passport Photo Maker Online – Create ID Photos',
+    description:
+      'Create passport-size and ID photos online with photo cropping, background options, and printable photo layouts.',
+    keywords:
+      'passport photo maker online free, create id photo online, passport size photo 35x45mm, visa photo maker, printable passport sheet',
     faqs: [
       {
         q: 'Is this passport photo maker truly free with no watermark?',
@@ -323,11 +401,11 @@ const CUSTOM_META = {
     ],
   },
   'government-form-photo-checker': {
-    title: 'Government Form Photo & Sign Checker | SSC UPSC NEET IBPS',
+    title: 'Government Form Photo Checker – Check Photo & Signature',
     description:
-      'Check if your passport photo and signature pass SSC, UPSC, NEET/JEE, IBPS, RRB, PAN, and Passport upload rules. Validate KB, pixels, ratio, format, and contrast with 1-click Auto-Fix JPG.',
+      'Check your photo and signature dimensions, file size, and format against government application requirements.',
     keywords:
-      'government form photo checker, ssc photo signature size checker, upsc photo validator online, neet jee photo size check, ibps signature kb checker, auto fix exam photo',
+      'government form photo checker, ssc photo signature checker, upsc photo validator, exam photo size checker, signature kb checker',
     faqs: [
       {
         q: 'Which government exam photo rules are supported?',
@@ -739,6 +817,9 @@ export function getToolSeoProfile(tool, categoryName = 'Online') {
     },
   ];
 
+  const supportedFormats = custom?.supportedFormats || profile.supportedFormats || 'Standard browser-supported formats';
+  const keyFeatures = custom?.keyFeatures || profile.keyFeatures || [];
+
   return {
     title,
     description,
@@ -746,8 +827,62 @@ export function getToolSeoProfile(tool, categoryName = 'Online') {
     noun: profile.noun,
     aboutParagraphs,
     useCases,
+    keyFeatures,
+    supportedFormats,
     steps,
     faqs,
   };
+}
+
+const CATEGORY_SEO = {
+  all: {
+    title: 'All Free Online Tools – PDF, Image, AI & Calculators | LoveYouTools',
+    description:
+      'Browse all free online PDF, image, document, AI, developer, SEO, text, generator, social, and calculator tools on LoveYouTools.',
+  },
+  pdf: {
+    title: 'Free Online PDF Tools – Convert, Merge, Split & Edit | LoveYouTools',
+    description:
+      'Convert JPG to PDF, merge, split, compress, edit, sign, redact, and prepare PDF documents right in your browser.',
+  },
+  image: {
+    title: 'Free Online Image Tools – Resize, Compress & Edit | LoveYouTools',
+    description:
+      'Edit, compress, resize, crop, convert, remove backgrounds, and create passport or ID print sheets directly in your browser.',
+  },
+  calculator: {
+    title: 'Free Online Calculators – Finance, Tax, Loan & Health | LoveYouTools',
+    description:
+      'Accurate browser calculators for GST, loan EMI, FD, RD, PPF, EPF, gratuity, salary, BMI, pregnancy, and ovulation planning.',
+  },
+  developer: {
+    title: 'Free Online Developer Tools – JSON, SQL, JWT & CSV | LoveYouTools',
+    description:
+      'Format JSON and SQL, decode JWT tokens, test regex, clean CSV datasets, and convert XML, HTML, or Excel right in your browser.',
+  },
+  text: {
+    title: 'Free Online Text & Writing Tools – Editor, Resume & Diff | LoveYouTools',
+    description:
+      'Edit documents, build ATS-friendly resumes, count words, compare diffs, and format text quickly with no signup.',
+  },
+  seo: {
+    title: 'Free Online SEO Tools – Meta Tags, Slugs & Keyword Checks | LoveYouTools',
+    description:
+      'Generate meta tags, Open Graph tags, robots.txt files, clean URL slugs, and check keyword density directly in your browser.',
+  },
+  generator: {
+    title: 'Free Online Generators – QR Code, Barcode & Passwords | LoveYouTools',
+    description:
+      'Generate custom QR codes, barcodes, strong passwords, color palettes, and fair random picks right in your browser.',
+  },
+  social: {
+    title: 'Free Social Media Tools – Thumbnails, Tags & Captions | LoveYouTools',
+    description:
+      'Download YouTube thumbnails, draft captions and bios, generate hashtags, and check post character limits quickly.',
+  },
+};
+
+export function getCategorySeoCopy(categoryId = 'all') {
+  return CATEGORY_SEO[categoryId] || CATEGORY_SEO.all;
 }
 

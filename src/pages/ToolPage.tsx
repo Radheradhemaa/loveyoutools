@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Copy, Twitter, CheckCircle2, Zap, Shield, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
+import { ChevronRight, Copy, Twitter, CheckCircle2, Facebook, MessageCircle, Instagram, BookOpen } from 'lucide-react';
 import { tools, categories } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
 import type { BlogPost } from '../data/blog';
@@ -329,8 +329,6 @@ export default function ToolPage() {
   };
 
   const toolUrl = `https://loveyoutools.in/${tool.id}`;
-  const deterministicRatingCount =
-    140 + (tool.id.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 420);
 
   // Schemas
   const softwareSchema = {
@@ -345,11 +343,6 @@ export default function ToolPage() {
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "USD"
-    },
-    "aggregateRating": {
-      "@type": "AggregateRating",
-      "ratingValue": "4.8",
-      "ratingCount": deterministicRatingCount
     }
   };
 
@@ -705,19 +698,11 @@ export default function ToolPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <h1 className="text-base sm:text-2xl font-bold text-text-primary leading-tight">{tool.n}</h1>
-                    <div className="hidden sm:flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/10 text-success text-[10px] font-bold">
-                        <CheckCircle2 className="w-2.5 h-2.5" /> Free
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 text-[10px] font-bold">
-                        <Zap className="w-2.5 h-2.5" /> Fast
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 text-[10px] font-bold">
-                        <Shield className="w-2.5 h-2.5" /> Private
-                      </span>
-                    </div>
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+                    <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight text-text-primary leading-tight">{tool.n}</h1>
+                    <span className="hidden sm:inline text-xs font-medium text-text-secondary whitespace-nowrap">
+                      Free &middot; No signup &middot; Browser-based
+                    </span>
                   </div>
                   
                   {/* Social Share Buttons */}
