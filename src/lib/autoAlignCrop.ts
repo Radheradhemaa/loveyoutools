@@ -102,46 +102,33 @@ export function renderAlignedCanvas(
   ctx.translate(w / 2, h / 2);
   ctx.rotate(rad);
 
+  const topH = Math.max(1, Math.min(natH, Math.round(natH * 0.25)));
+  const botStartY = Math.max(0, Math.round(natH * 0.75));
+  const botH = Math.max(1, natH - botStartY);
+  const leftW = Math.max(1, Math.min(natW, Math.round(natW * 0.25)));
+  const rightStartX = Math.max(0, Math.round(natW * 0.75));
+  const rightW = Math.max(1, natW - rightStartX);
+
   // Draw mirrored edge strips around the photo so tiny corner rotations never reveal black voids
   // Top strip
   ctx.save();
   ctx.scale(1, -1);
-  ctx.drawImage(source, 0, 0, natW, Math.max(1, Math.round(natH * 0.25)), -w / 2, h / 2, w, padY);
+  ctx.drawImage(source, 0, 0, natW, topH, -w / 2, h / 2, w, padY);
   ctx.restore();
   // Bottom strip
   ctx.save();
   ctx.scale(1, -1);
-  ctx.drawImage(
-    source,
-    0,
-    Math.max(0, Math.round(natH * 0.75)),
-    natW,
-    Math.max(1, Math.round(natH * 0.25)),
-    -w / 2,
-    -h / 2 - padY,
-    w,
-    padY
-  );
+  ctx.drawImage(source, 0, botStartY, natW, botH, -w / 2, -h / 2 - padY, w, padY);
   ctx.restore();
   // Left strip
   ctx.save();
   ctx.scale(-1, 1);
-  ctx.drawImage(source, 0, 0, Math.max(1, Math.round(natW * 0.25)), natH, w / 2, -h / 2, padX, h);
+  ctx.drawImage(source, 0, 0, leftW, natH, w / 2, -h / 2, padX, h);
   ctx.restore();
   // Right strip
   ctx.save();
   ctx.scale(-1, 1);
-  ctx.drawImage(
-    source,
-    Math.max(0, Math.round(natW * 0.75)),
-    0,
-    Math.max(1, Math.round(natW * 0.25)),
-    natH,
-    -w / 2 - padX,
-    -h / 2,
-    padX,
-    h
-  );
+  ctx.drawImage(source, rightStartX, 0, rightW, natH, -w / 2 - padX, -h / 2, padX, h);
   ctx.restore();
 
   // Sharp primary photo
@@ -282,6 +269,9 @@ export async function detectFaceBoxAndKeypoints(
   let eyeMidNorm: { x: number; y: number } | null = null;
   let eyeTiltFixDeg: number | null = null;
 
+  const noseNorm = bestKps.length >= 3 ? bestKps[2] : null;
+  const mouthNorm = bestKps.length >= 4 ? bestKps[3] : null;
+
   if (bestKps.length >= 2) {
     const k0 = bestKps[0];
     const k1 = bestKps[1];
@@ -289,7 +279,12 @@ export async function detectFaceBoxAndKeypoints(
     const rightK = k0.x <= k1.x ? k1 : k0;
     const dxPx = (rightK.x - leftK.x) * natW;
     const dyPx = (rightK.y - leftK.y) * natH;
-    if (dxPx >= natW * 0.025) {
+    const boxWPx = Math.max(1, (boxNorm.maxX - boxNorm.minX) * natW);
+    const boxHPx = Math.max(1, (boxNorm.maxY - boxNorm.minY) * natH);
+    const boxRatio = boxHPx / boxWPx;
+
+    // Require clear horizontal eye separation and a sane frontal face box ratio
+    if (dxPx >= Math.max(natW * 0.035, boxWPx * 0.22) && boxRatio >= 0.45 && boxRatio <= 1.9) {
       eyeLeftNorm = leftK;
       eyeRightNorm = rightK;
       eyeMidNorm = {
@@ -298,14 +293,42 @@ export async function detectFaceBoxAndKeypoints(
       };
       const rawTilt = (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
       const fixDeg = -rawTilt;
-      if (Math.abs(fixDeg) <= 22) {
+
+      // Cross-check roll with the vertical facial midline (eyeMid -> mouth or nose)
+      // so slight side-pose yaw or noisy keypoints never twist an upright photo crooked.
+      let midlineAgrees = true;
+      const lowerRef = mouthNorm || noseNorm;
+      if (lowerRef && eyeMidNorm) {
+        const mdx = (lowerRef.x - eyeMidNorm.x) * natW;
+        const mdy = (lowerRef.y - eyeMidNorm.y) * natH;
+        const mDist = Math.hypot(mdx, mdy);
+        if (mDist >= boxHPx * 0.16 && mdy > 0) {
+          // For an upright face tilted clockwise by +rawTilt, the vector down from eyes to mouth
+          // tilts counter-clockwise from +Y, i.e., atan2(-mdx, mdy) ≈ rawTilt.
+          const midlineTilt = (Math.atan2(-mdx, mdy) * 180) / Math.PI;
+          const diff = Math.abs(midlineTilt - rawTilt);
+          if (diff > 14) {
+            midlineAgrees = false;
+          }
+          // If eyes say tilted notably but the facial midline is nearly dead-vertical (< 1.5°),
+          // prefer keeping the photo upright rather than skewing it.
+          if (Math.abs(rawTilt) >= 2.5 && Math.abs(midlineTilt) < 1.5) {
+            midlineAgrees = false;
+          }
+        }
+      }
+
+      if (Math.abs(fixDeg) < 1.5 || !midlineAgrees) {
+        eyeTiltFixDeg = 0;
+      } else if (Math.abs(fixDeg) <= 15) {
         eyeTiltFixDeg = Math.round(fixDeg * 10) / 10;
+      } else {
+        // Extreme detected angles on short-range BlazeFace are frequently false/sideways reads;
+        // keep original orientation rather than crossing the photo.
+        eyeTiltFixDeg = 0;
       }
     }
   }
-
-  const noseNorm = bestKps.length >= 3 ? bestKps[2] : null;
-  const mouthNorm = bestKps.length >= 4 ? bestKps[3] : null;
 
   return {
     boxNorm,
@@ -329,10 +352,6 @@ function estimateFallbackYCbCrFace(
   let topY = h;
   let botY = -1;
   let count = 0;
-  let sumX = 0;
-  let sumY = 0;
-  const xs: number[] = [];
-  const ys: number[] = [];
 
   for (let y = Math.floor(h * 0.04); y < Math.floor(h * 0.80); y++) {
     const row = y * w * 4;
@@ -348,10 +367,6 @@ function estimateFallbackYCbCrFace(
         if (x > maxX) maxX = x;
         if (y < topY) topY = y;
         if (y > botY) botY = y;
-        sumX += x;
-        sumY += y;
-        xs.push(x);
-        ys.push(y);
         count++;
       }
     }
@@ -361,23 +376,8 @@ function estimateFallbackYCbCrFace(
     return null;
   }
 
-  const cx = sumX / count;
-  const cy = sumY / count;
-  let mu20 = 0;
-  let mu02 = 0;
-  let mu11 = 0;
-  for (let i = 0; i < xs.length; i++) {
-    const dx = xs[i] - cx;
-    const dy = ys[i] - cy;
-    mu20 += dx * dx;
-    mu02 += dy * dy;
-    mu11 += dx * dy;
-  }
-  const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
-  const rawDeg = (rad * 180) / Math.PI;
-  const angleDeg = Math.abs(rawDeg) >= 1.5 && Math.abs(rawDeg) <= 18 ? Math.round(rawDeg * 10) / 10 : 0;
-
-  return { minX, maxX, topY, botY, angleDeg };
+  // Never rotate images based on raw YCbCr skin blobs (wall/neck/hands easily create false skew).
+  return { minX, maxX, topY, botY, angleDeg: 0 };
 }
 
 function clampAspectCropPx(
@@ -481,8 +481,10 @@ export async function detectAutoAlignAndCrop(
     mouthNorm = fdLandmarks.mouthNorm;
     if (eyeMidNorm && fdLandmarks.eyeTiltFixDeg !== null) {
       eyesDetected = true;
-      if (Math.abs(fdLandmarks.eyeTiltFixDeg) >= 0.2) {
+      if (Math.abs(fdLandmarks.eyeTiltFixDeg) >= 1.5) {
         angleDeg = fdLandmarks.eyeTiltFixDeg;
+      } else {
+        angleDeg = 0;
       }
     }
   }
@@ -497,7 +499,6 @@ export async function detectAutoAlignAndCrop(
   let faceRightNorm: number | null = null;
   let shLeftNorm: number | null = null;
   let shRightNorm: number | null = null;
-  let mpFaceAngleDeg = 0;
 
   if (mpMasks) {
     const mw = mpMasks.width;
@@ -508,9 +509,7 @@ export async function detectAutoAlignAndCrop(
     const bArr = new Float32Array(mpMasks.bodySkin);
 
     let fMinX = mw, fMaxX = -1, fTop = mh, fBot = -1, fCnt = 0;
-    let sumX = 0, sumY = 0;
-    const fXs: number[] = [];
-    const fYs: number[] = [];
+    let sumX = 0;
 
     for (let y = 0; y < mh; y++) {
       const row = y * mw;
@@ -521,9 +520,6 @@ export async function detectAutoAlignAndCrop(
           if (y < fTop) fTop = y;
           if (y > fBot) fBot = y;
           sumX += x;
-          sumY += y;
-          fXs.push(x);
-          fYs.push(y);
           fCnt++;
         }
       }
@@ -536,21 +532,8 @@ export async function detectAutoAlignAndCrop(
       faceBotNorm = (fBot + 1) / mh;
       faceCenterXNorm = sumX / fCnt / mw;
 
-      const cx = sumX / fCnt;
-      const cy = sumY / fCnt;
-      let mu20 = 0, mu02 = 0, mu11 = 0;
-      for (let i = 0; i < fXs.length; i++) {
-        const dx = fXs[i] - cx;
-        const dy = fYs[i] - cy;
-        mu20 += dx * dx;
-        mu02 += dy * dy;
-        mu11 += dx * dy;
-      }
-      const rad = 0.5 * Math.atan2(2 * mu11, mu02 - mu20);
-      const rawDeg = (rad * 180) / Math.PI;
-      if (Math.abs(rawDeg) >= 1.2 && Math.abs(rawDeg) <= 20) {
-        mpFaceAngleDeg = Math.round(rawDeg * 10) / 10;
-      }
+      // Skin-mask PCA moment is intentionally NOT used for rotation because neck/ear/lighting
+      // asymmetry frequently tilts upright passport photos artificially.
 
       // Hair crown top: scan upward from faceTop stopping if there's a vertical gap with no hair
       // so dark background objects near y=0 never artificially expand head height.
@@ -606,7 +589,7 @@ export async function detectAutoAlignAndCrop(
     }
   }
 
-  // 3. YCbCr skin fallback if neither MediaPipe model returned face bounds
+  // 3. YCbCr skin fallback if neither MediaPipe model returned face bounds (framing only — no rotation)
   if (faceCenterXNorm === null && !fdBoxNorm) {
     const fb = estimateFallbackYCbCrFace(dCtx, dw, dh);
     if (!fb) return fallbackResult();
@@ -615,9 +598,6 @@ export async function detectAutoAlignAndCrop(
     faceTopNorm = fb.topY / dh;
     faceBotNorm = (fb.botY + 1) / dh;
     faceCenterXNorm = (faceLeftNorm + faceRightNorm) * 0.5;
-    if (angleDeg === 0) angleDeg = fb.angleDeg;
-  } else if (!eyesDetected && angleDeg === 0 && mpFaceAngleDeg !== 0) {
-    angleDeg = mpFaceAngleDeg;
   }
 
   const useLeft = faceLeftNorm ?? fdBoxNorm?.minX ?? 0.3;

@@ -1866,7 +1866,13 @@ export default function PassportPhotoMaker() {
   }, [applyCropValues, completedPercentCrop, imageSrc]);
 
   const handleAutoAlignAndCrop = useCallback(async (sourceOverride?: HTMLImageElement) => {
-    const sourceImg = rawCropImageRef.current || sourceOverride || imgRef.current;
+    const rawCandidate = rawCropImageRef.current;
+    const sourceImg =
+      rawCandidate && rawCandidate.complete && rawCandidate.naturalWidth > 0
+        ? rawCandidate
+        : sourceOverride && sourceOverride.naturalWidth > 0
+          ? sourceOverride
+          : imgRef.current;
     if (!sourceImg || !sourceImg.naturalWidth) return;
 
     const sessionToken = uploadSessionRef.current;
@@ -1912,9 +1918,12 @@ export default function PassportPhotoMaker() {
     setCropNaturalDims({ width: el.naturalWidth, height: el.naturalHeight });
     setImgDimensions({ width, height });
 
-    // Preserve the very first unrotated decoded image for non-destructive tilt adjustments
-    if (!rawCropImageRef.current) {
-      rawCropImageRef.current = el;
+    // Preserve an immutable DETACHED copy of the original unrotated image so updating
+    // imageSrc to an aligned blob URL never mutates rawCropImageRef.current in place.
+    if (!rawCropImageRef.current && rawCropUrlRef.current) {
+      const rawSnapshot = new Image();
+      rawSnapshot.src = rawCropUrlRef.current;
+      rawCropImageRef.current = rawSnapshot;
     }
 
     if (pendingAlignedCropRef.current) {
@@ -4124,6 +4133,12 @@ export default function PassportPhotoMaker() {
       }
       activeObjectUrlRef.current = nextUrl;
       rawCropUrlRef.current = nextUrl;
+      // Pre-decode an immutable detached original image strictly from rawUrl so Auto Align
+      // and Reset Tilt always reference the untouched original photo.
+      const detachedOrig = new Image();
+      detachedOrig.decoding = 'async';
+      detachedOrig.src = nextUrl;
+      rawCropImageRef.current = detachedOrig;
       setImageSrc(nextUrl);
       setIsPreparingImage(false);
     };
