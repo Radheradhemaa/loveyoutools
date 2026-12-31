@@ -63,25 +63,40 @@ function BrandLogo({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <Link
       to="/"
-      className={`inline-flex items-center gap-2.5 focus:outline-none ${
+      className={`inline-flex items-center gap-2 focus:outline-none group ${
         collapsed ? 'justify-center' : ''
       }`}
       aria-label="LoveYouTools home"
     >
-      <span className="w-8 h-8 rounded-xl bg-accent flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(255,107,53,0.3)]">
-        <svg
-          width="17"
-          height="17"
-          viewBox="0 0 24 24"
-          fill="#FFFFFF"
-          aria-hidden="true"
-        >
-          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-        </svg>
-      </span>
+      <svg
+        width="30"
+        height="30"
+        viewBox="0 0 24 24"
+        className="shrink-0 transition-transform duration-150 group-hover:scale-105"
+        aria-hidden="true"
+      >
+        <path
+          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+          fill="#E8621A"
+          stroke="#E8621A"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <g transform="scale(0.55) translate(9.5, 9.5)">
+          <path
+            d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      </svg>
       {!collapsed && (
-        <span className="text-[17px] font-extrabold tracking-tight text-text-primary leading-none">
-          LoveYou<span className="text-accent">Tools</span>
+        <span className="text-[18px] font-extrabold tracking-tight text-text-primary leading-none">
+          LoveYou<span className="text-[#E8621A] dark:text-accent">Tools</span>
         </span>
       )}
     </Link>
