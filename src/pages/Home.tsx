@@ -383,7 +383,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     const shownTools = directoryTools.slice(0, visibleCount);
 
     return (
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <div className="max-w-[1360px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-8 space-y-4 sm:space-y-6">
         <SEO
           title={`${pageTitle} – LoveYouTools`}
           description={pageDesc}
@@ -392,12 +392,12 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         />
 
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-text-primary">
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-text-primary leading-tight">
               {pageTitle}
             </h1>
-            <p className="text-sm text-text-secondary mt-1 max-w-2xl">{pageDesc}</p>
+            <p className="text-xs sm:text-sm text-text-secondary mt-1 max-w-2xl">{pageDesc}</p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <span className="text-xs font-medium text-text-secondary tabular-nums">
@@ -531,7 +531,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
               {shownTools.map((tool) => {
                 const accessedAt = recentMetaMap.get(tool.id);
                 const metaText =
@@ -564,7 +564,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const recentTopSix = recentTools.slice(0, 6);
 
   return (
-    <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-8 sm:space-y-10">
+    <div className="max-w-[1360px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3 sm:py-7 space-y-5 sm:space-y-10">
       <SEO
         title="LoveYouTools – Free Online PDF, Image, AI & Calculator Workspace"
         description={`Everything you need to convert, edit, create and calculate in one clean workspace. Access ${tools.length} free browser-based tools with no signup.`}
@@ -573,27 +573,27 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
       />
 
       {/* 1. WELCOME SECTION */}
-      <section className="bg-surface border border-border rounded-2xl p-5 sm:p-7">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <section className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-7">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-5">
           <div className="max-w-2xl">
             {formattedDate && (
-              <div className="text-xs font-medium text-text-secondary mb-1.5 tabular-nums">
+              <div className="text-[11px] sm:text-xs font-medium text-text-secondary mb-1 sm:mb-1.5 tabular-nums">
                 {formattedDate}
               </div>
             )}
-            <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-text-primary leading-tight">
+            <h1 className="text-xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-text-primary leading-tight">
               Your Digital Workspace
             </h1>
-            <p className="text-sm sm:text-[15px] text-text-secondary mt-2 leading-relaxed">
+            <p className="text-xs sm:text-[15px] text-text-secondary mt-1.5 sm:mt-2 leading-relaxed">
               Everything you need to convert, edit, create and calculate – all in one place.
             </p>
           </div>
 
-          <div className="w-full lg:max-w-md space-y-2.5">
+          <div className="w-full lg:max-w-md space-y-2 sm:space-y-2.5">
             <button
               type="button"
               onClick={() => openSearch('')}
-              className="w-full h-12 px-4 rounded-xl bg-bg border border-border hover:border-accent/60 flex items-center gap-3 text-left text-sm text-text-secondary transition-colors"
+              className="w-full h-10 sm:h-12 px-3 sm:px-4 rounded-xl bg-bg border border-border hover:border-accent/60 flex items-center gap-2.5 sm:gap-3 text-left text-xs sm:text-sm text-text-secondary transition-colors"
               aria-label="Search tools, features and solutions"
             >
               <Search className="w-4 h-4 text-accent shrink-0" />
@@ -602,7 +602,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 Ctrl K
               </kbd>
             </button>
-            <div className="flex items-center justify-between text-xs text-text-secondary px-1">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-text-secondary px-0.5 sm:px-1">
               <span className="tabular-nums">{tools.length} browser-based tools</span>
               <span>Free &middot; No signup</span>
             </div>
@@ -612,32 +612,32 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
       {/* 2. QUICK ACCESS CARDS (4 Cards, 2-col on mobile) */}
       <section aria-label="Quick access categories">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
           {quickAccessCards.map((card) => {
             const Icon = card.icon;
             return (
               <Link
                 key={card.title}
                 to={card.to}
-                className="group bg-surface border border-border rounded-2xl p-4 sm:p-5 hover:border-accent/55 hover:shadow-[0_6px_20px_rgba(23,32,51,0.06)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-150 flex flex-col justify-between min-w-0"
+                className="group bg-surface border border-border rounded-xl sm:rounded-2xl p-3 sm:p-5 hover:border-accent/55 hover:shadow-[0_6px_20px_rgba(23,32,51,0.06)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-150 flex flex-col justify-between min-w-0"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-2 mb-3">
+                  <div className="flex items-start justify-between gap-1.5 sm:gap-2 mb-2 sm:mb-3">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.tint}`}
+                      className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${card.tint}`}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
-                    <ArrowUpRight className="w-4 h-4 text-text-secondary/50 group-hover:text-accent transition-colors shrink-0 mt-1" />
+                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-text-secondary/50 group-hover:text-accent transition-colors shrink-0 mt-0.5 sm:mt-1" />
                   </div>
-                  <h2 className="text-[15px] sm:text-base font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
+                  <h2 className="text-[13.5px] sm:text-base font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
                     {card.title}
                   </h2>
-                  <p className="text-xs sm:text-[13px] text-text-secondary mt-1 leading-relaxed line-clamp-2">
+                  <p className="text-[11px] sm:text-[13px] text-text-secondary mt-0.5 sm:mt-1 leading-relaxed line-clamp-2">
                     {card.description}
                   </p>
                 </div>
-                <div className="mt-3 pt-2.5 border-t border-border/75 flex items-center justify-between text-xs font-medium text-text-secondary">
+                <div className="mt-2 sm:mt-3 pt-2 sm:pt-2.5 border-t border-border/75 flex items-center justify-between text-[11px] sm:text-xs font-medium text-text-secondary">
                   <span className="tabular-nums">{card.count} tools</span>
                   <span className="text-accent font-semibold hidden sm:inline">Explore</span>
                 </div>
@@ -661,22 +661,22 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
             </Link>
           }
         />
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
           {quickActions.map((tool) => (
             <Link
               key={tool.id}
               to={`/${tool.id}`}
               onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
               onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
-              className="group flex items-center gap-2.5 sm:gap-3 bg-surface border border-border rounded-xl px-3 py-3 sm:px-4 sm:py-3.5 min-h-[56px] hover:border-accent/55 transition-colors min-w-0"
+              className="group flex items-center gap-2 sm:gap-3 bg-surface border border-border rounded-xl px-2.5 py-2 sm:px-4 sm:py-3.5 min-h-[46px] sm:min-h-[56px] hover:border-accent/55 transition-colors min-w-0"
             >
               <span
-                className="w-9 h-9 rounded-lg bg-accent-soft flex items-center justify-center text-lg shrink-0"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-accent-soft flex items-center justify-center text-base sm:text-lg shrink-0"
                 aria-hidden="true"
               >
                 {tool.i}
               </span>
-              <span className="text-[12.5px] sm:text-[13.5px] font-semibold text-text-primary group-hover:text-accent transition-colors leading-tight line-clamp-2 min-w-0">
+              <span className="text-[12px] sm:text-[13.5px] font-semibold text-text-primary group-hover:text-accent transition-colors leading-tight line-clamp-2 min-w-0">
                 {tool.n}
               </span>
             </Link>
@@ -906,7 +906,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
               {visibleHomeTools.map((tool) => (
                 <ToolCard key={tool.id} tool={tool} />
               ))}
@@ -994,9 +994,9 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   type="button"
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
                   aria-expanded={isOpen}
-                  className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left hover:bg-bg/70 transition-colors"
+                  className="w-full flex items-center justify-between gap-3 sm:gap-4 px-3.5 sm:px-5 py-3 sm:py-4 text-left hover:bg-bg/70 transition-colors"
                 >
-                  <span className="font-semibold text-sm text-text-primary">{faq.q}</span>
+                  <span className="font-semibold text-[13px] sm:text-sm text-text-primary">{faq.q}</span>
                   <ChevronDown
                     className={`w-4 h-4 text-text-secondary shrink-0 transition-transform duration-150 ${
                       isOpen ? 'rotate-180 text-accent' : ''
@@ -1004,7 +1004,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-5 pb-4 text-sm text-text-secondary leading-relaxed">
+                  <div className="px-3.5 sm:px-5 pb-3.5 sm:pb-4 text-xs sm:text-sm text-text-secondary leading-relaxed">
                     {faq.a}
                   </div>
                 )}

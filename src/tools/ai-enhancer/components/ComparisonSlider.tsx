@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Maximize2, X, MoveHorizontal } from 'lucide-react';
 import PreviewZoomBar from '../../../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../../../lib/usePinchZoom';
 
 type ViewMode = 'compare' | 'original' | 'enhanced';
 
@@ -80,6 +81,24 @@ export default function ComparisonSlider({
   const stageRef = useRef<HTMLDivElement>(null);
   const modalStageRef = useRef<HTMLDivElement>(null);
   const pushedHistoryRef = useRef(false);
+
+  usePinchZoom(stageViewportRef, {
+    zoom,
+    onZoomChange: setZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+  });
+  usePinchZoom(modalViewportRef, {
+    zoom,
+    onZoomChange: setZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+    enabled: isFullscreen,
+  });
 
   const openFullscreen = () => {
     setIsFullscreen(true);

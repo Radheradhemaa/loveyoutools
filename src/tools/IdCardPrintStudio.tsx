@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToolWindowMode } from '../contexts/FocusModeContext';
 import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
@@ -139,6 +140,16 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
   const batchInputRef = useRef<HTMLInputElement>(null);
   const ownedUrlsRef = useRef<Set<string>>(new Set());
   const printUrlsRef = useRef<string[]>([]);
+  const sheetViewportRef = useRef<HTMLDivElement>(null);
+
+  usePinchZoom(sheetViewportRef, {
+    zoom: previewZoom,
+    onZoomChange: setPreviewZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+  });
 
   // Ensure activeCardId always points to an existing card
   const resolvedActiveCard = useMemo(
@@ -1065,7 +1076,11 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
 
               <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
 
-              <div className="overflow-auto flex-1 min-h-0 max-h-[46dvh] lg:max-h-none rounded-lg flex flex-col">
+              <div
+                ref={sheetViewportRef}
+                className="overflow-auto flex-1 min-h-0 max-h-[50dvh] lg:max-h-none rounded-lg flex flex-col"
+                style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
+              >
                 <div
                   className="transition-transform duration-150 flex-1 min-h-0 flex flex-col"
                   style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}

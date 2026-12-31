@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useToolWindowMode } from '../contexts/FocusModeContext';
 import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import { jsPDF } from 'jspdf';
 import {
   Upload,
@@ -219,12 +220,22 @@ export default function A4PhotoSheetMaker() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetViewportRef = useRef<HTMLDivElement>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
   const photosRef = useRef<SheetPhoto[]>([]);
   const settingsRef = useRef<SheetSettings>(settings);
 
   photosRef.current = photos;
   settingsRef.current = settings;
+
+  usePinchZoom(sheetViewportRef, {
+    zoom: previewZoom,
+    onZoomChange: setPreviewZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+  });
 
   const { widthMm: pageWidthMm, heightMm: pageHeightMm } = useMemo(
     () => getPageSizeMm(settings.orientation),
@@ -845,9 +856,11 @@ export default function A4PhotoSheetMaker() {
 
             {/* Interactive A4 Canvas Viewport */}
             <div
-              className={`relative w-full flex-1 min-h-[260px] rounded-xl border ${
+              ref={sheetViewportRef}
+              className={`relative w-full flex-1 min-h-[240px] rounded-xl border ${
                 isFileDragging ? 'border-accent border-dashed bg-accent/10' : 'border-border bg-[#eef2f6] dark:bg-bg-secondary/60'
-              } ${previewZoom > 1 ? 'overflow-auto' : 'overflow-visible lg:overflow-auto'} flex items-start lg:items-center justify-center p-2 sm:p-3`}
+              } overflow-auto flex items-start lg:items-center justify-center p-2 sm:p-3`}
+              style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
               onPointerDown={() => setSelectedId(null)}
             >
               <div

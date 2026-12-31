@@ -4,6 +4,7 @@ import 'react-image-crop/dist/ReactCrop.css';
 import { Download, RefreshCw, Settings, CheckCircle2, AlertCircle, Image as ImageIcon, Type, Maximize2, FileImage, Lock, Unlock, ZoomIn, ZoomOut } from 'lucide-react';
 import ToolLayout from '../components/tool-system/ToolLayout';
 import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 
 export default function PhotoSignResizer() {
   const [image, setImage] = useState<string | null>(null);
@@ -24,6 +25,16 @@ export default function PhotoSignResizer() {
   const [zoom, setZoom] = useState(0.5);
   const [imgDimensions, setImgDimensions] = useState<{ naturalWidth: number; naturalHeight: number; width: number; height: number } | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const cropViewportRef = useRef<HTMLDivElement>(null);
+
+  usePinchZoom(cropViewportRef, {
+    zoom,
+    onZoomChange: setZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 0.5,
+    doubleTapZoom: 1.5,
+  });
 
   // Cleanup result URL on unmount or change
   useEffect(() => {
@@ -565,7 +576,11 @@ export default function PhotoSignResizer() {
                 </div>
                 <PreviewZoomBar zoom={zoom} onZoomChange={setZoom} min={0.1} max={5} step={0.25} resetValue={0.5} />
               </div>
-              <div className="flex-1 w-full min-h-0 overflow-auto p-1.5 sm:p-2">
+              <div
+                ref={cropViewportRef}
+                className="flex-1 w-full min-h-0 overflow-auto p-1.5 sm:p-2"
+                style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
+              >
                 <div className="flex items-start justify-center w-full">
                   <ReactCrop
                     crop={crop}

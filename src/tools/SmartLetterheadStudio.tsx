@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import JSZip from 'jszip';
 import {
   AlertTriangle,
@@ -252,6 +253,16 @@ export default function SmartLetterheadStudio() {
   const editorRef = useRef<HTMLDivElement>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const buildSeqRef = useRef(0);
+
+  usePinchZoom(stageContainerRef, {
+    zoom: zoomPct,
+    onZoomChange: setZoomPct,
+    min: 15,
+    max: 400,
+    precision: 1,
+    resetValue: 85,
+    doubleTapZoom: 170,
+  });
 
   // Drag-to-reposition content overlay state
   const dragStateRef = useRef<{
@@ -796,10 +807,10 @@ export default function SmartLetterheadStudio() {
       }
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        setZoomPct((z) => Math.min(180, z + 10));
+        setZoomPct((z) => Math.min(400, z + 10));
       } else if (e.key === '-') {
         e.preventDefault();
-        setZoomPct((z) => Math.max(40, z - 10));
+        setZoomPct((z) => Math.max(15, z - 10));
       } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
         const step = e.shiftKey ? 2 : 0.5;
@@ -2371,21 +2382,31 @@ export default function SmartLetterheadStudio() {
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
-              <div className="flex items-center gap-0.5 ml-1">
+              <div className="flex items-center gap-1 ml-1">
                 <button
                   type="button"
-                  onClick={() => setZoomPct((z) => Math.max(40, z - 10))}
+                  onClick={() => setZoomPct((z) => Math.max(15, z - 15))}
                   className="p-1 rounded border border-border bg-surface"
                   title="Zoom out"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
+                <input
+                  type="range"
+                  min={15}
+                  max={400}
+                  step={5}
+                  value={Math.max(15, Math.min(400, zoomPct))}
+                  onChange={(e) => setZoomPct(Number(e.target.value))}
+                  aria-label="Letterhead preview zoom level"
+                  className="preview-zoom-slider w-14 sm:w-20"
+                />
                 <span className="text-[11px] font-semibold text-text-primary tabular-nums w-9 text-center">
                   {zoomPct}%
                 </span>
                 <button
                   type="button"
-                  onClick={() => setZoomPct((z) => Math.min(180, z + 10))}
+                  onClick={() => setZoomPct((z) => Math.min(400, z + 15))}
                   className="p-1 rounded border border-border bg-surface"
                   title="Zoom in"
                 >
@@ -2406,7 +2427,8 @@ export default function SmartLetterheadStudio() {
           {/* Interactive Stage */}
           <div
             ref={stageContainerRef}
-            className="relative bg-bg-secondary/60 overflow-auto p-2.5 sm:p-3.5 min-h-[340px] max-h-[470px]"
+            className="relative bg-bg-secondary/60 overflow-auto p-2 sm:p-3.5 min-h-[260px] sm:min-h-[340px] max-h-[55dvh] sm:max-h-[470px]"
+            style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
           >
             {isBuilding && (
               <div className="sticky top-0 z-20 mb-3 flex items-center justify-center">

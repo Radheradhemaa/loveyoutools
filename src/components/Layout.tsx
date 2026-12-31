@@ -345,8 +345,8 @@ export default function Layout() {
       <div className="flex flex-col h-full">
         {/* Sidebar header */}
         <div
-          className={`h-16 flex items-center shrink-0 border-b border-border/80 ${
-            isRail ? 'justify-center px-2' : 'justify-between px-4'
+          className={`h-12 sm:h-16 flex items-center shrink-0 border-b border-border/80 ${
+            isRail ? 'justify-center px-2' : 'justify-between px-3.5 sm:px-4'
           }`}
         >
           <BrandLogo collapsed={isRail} />
@@ -510,25 +510,25 @@ export default function Layout() {
       <div
         className={
           showGlobalChrome
-            ? 'flex-1 flex flex-col min-w-0 pb-16 lg:pb-0'
+            ? 'flex-1 flex flex-col min-w-0 pb-[calc(52px+env(safe-area-inset-bottom))] lg:pb-0'
             : 'flex-1 flex flex-col min-w-0 min-h-[100dvh]'
         }
       >
         {/* Top Header */}
         {showGlobalChrome && (
-        <header className="sticky top-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-b border-border px-3 sm:px-5 lg:px-7 flex items-center gap-3">
+        <header className="sticky top-0 z-30 h-12 sm:h-16 bg-surface/95 backdrop-blur-md border-b border-border px-2 sm:px-5 lg:px-7 flex items-center gap-1.5 sm:gap-3">
           {/* Left: Hamburger + Title / Breadcrumb */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-none lg:w-[240px]">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 lg:flex-none lg:w-[240px]">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden w-10 h-10 rounded-xl flex items-center justify-center text-text-primary hover:bg-bg-secondary shrink-0"
+              className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-text-primary hover:bg-bg-secondary shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <div className="text-[15px] sm:text-base font-bold text-text-primary truncate leading-tight">
+              <div className="text-[14px] sm:text-base font-bold text-text-primary truncate leading-tight">
                 {pageHeader.title}
               </div>
               <div className="text-[11px] font-medium text-text-secondary truncate leading-tight hidden sm:block">
@@ -554,20 +554,20 @@ export default function Layout() {
           </div>
 
           {/* Right: Search icon (mobile) + Theme + Favorites */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => openSearch('')}
-              className="md:hidden w-10 h-10 rounded-xl flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
+              className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
               aria-label="Search tools"
             >
-              <Search className="w-5 h-5" />
+              <Search className="w-[18px] h-[18px]" />
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
               title={isDark ? 'Light mode' : 'Dark mode'}
             >
@@ -576,7 +576,7 @@ export default function Layout() {
 
             <Link
               to="/all?view=favorites"
-              className={`h-10 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-sm font-medium transition-colors ${
+              className={`h-9 sm:h-10 px-2 sm:px-2.5 rounded-xl inline-flex items-center gap-1.5 text-sm font-medium transition-colors ${
                 pathSlug === 'all' && viewParam === 'favorites'
                   ? 'bg-accent-soft text-accent'
                   : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary'
@@ -609,8 +609,8 @@ export default function Layout() {
         {/* Clean Minimal Footer */}
         {showGlobalChrome && (
         <footer className="mt-auto border-t border-border bg-surface">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-text-secondary">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2">
+          <div className="max-w-[1360px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 text-[11.5px] sm:text-xs text-text-secondary">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 sm:gap-x-5 gap-y-1.5 sm:gap-y-2">
               <span className="font-semibold text-text-primary">LoveYouTools</span>
               <Link to="/all" className="hover:text-accent transition-colors">All Tools</Link>
               <Link to="/blog" className="hover:text-accent transition-colors">Blog</Link>
@@ -620,7 +620,7 @@ export default function Layout() {
               <Link to="/terms" className="hover:text-accent transition-colors">Terms</Link>
               <Link to="/disclaimer" className="hover:text-accent transition-colors">Disclaimer</Link>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
               <LanguageSelector />
               <span className="tabular-nums">&copy; {new Date().getFullYear()} LoveYouTools.in</span>
             </div>
@@ -632,7 +632,7 @@ export default function Layout() {
       {/* Mobile Bottom Navigation */}
       {showGlobalChrome && (
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-surface/95 backdrop-blur-md border-t border-border grid grid-cols-4"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[52px] pb-[env(safe-area-inset-bottom)] bg-surface/95 backdrop-blur-md border-t border-border grid grid-cols-4"
         aria-label="Mobile navigation"
       >
         {[
@@ -686,7 +686,7 @@ export default function Layout() {
       {/* Toast Notifications */}
       {toasts.length > 0 && (
         <div
-          className="fixed bottom-[68px] lg:bottom-5 right-4 z-[110] flex flex-col gap-2 pointer-events-none"
+          className="fixed bottom-[calc(60px+env(safe-area-inset-bottom))] lg:bottom-5 right-3 sm:right-4 z-[110] flex flex-col gap-2 pointer-events-none"
           aria-live="polite"
         >
           {toasts.map((toast) => (

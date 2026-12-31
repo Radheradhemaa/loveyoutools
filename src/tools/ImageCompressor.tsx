@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import {
   Download,
   RefreshCw,
@@ -678,22 +679,17 @@ function ImageCompressorWorkspace({ file, onReset, imagesRef }: WorkspaceProps) 
   const handleZoomIn = useCallback(() => adjustZoom(0.25, true), [adjustZoom]);
   const handleZoomOut = useCallback(() => adjustZoom(-0.25, true), [adjustZoom]);
 
-  useEffect(() => {
-    const container = previewContainerRef.current;
-    if (!container) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) return;
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.25 : -0.25;
-      adjustZoom(delta, true, e.clientX, e.clientY);
-    };
-
-    container.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      container.removeEventListener('wheel', handleWheel);
-    };
-  }, [adjustZoom, images.length]);
+  usePinchZoom(previewContainerRef, {
+    zoom: zoomParams.zoom,
+    onZoomChange: (next) => {
+      if (Math.abs(next - 1) < 0.02) resetZoom();
+      else adjustZoom(next, false);
+    },
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+  });
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (zoomStateRef.current.zoom <= 1) return;

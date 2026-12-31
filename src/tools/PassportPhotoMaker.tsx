@@ -382,7 +382,7 @@ export default function PassportPhotoMaker() {
   });
 
   const applyZoom = (targetZoom: number, focalClientX?: number, focalClientY?: number) => {
-    const nextZoom = Math.max(0.3, Math.min(4, Math.round(targetZoom * 100) / 100));
+    const nextZoom = Math.max(0.2, Math.min(5, Math.round(targetZoom * 100) / 100));
     const prevZoom = zoomRef.current;
     if (Math.abs(nextZoom - prevZoom) < 0.005) return;
 
@@ -6078,7 +6078,7 @@ export default function PassportPhotoMaker() {
                       <button
                         type="button"
                         onClick={() => applyZoom(zoom - (zoom > 1.5 ? 0.25 : 0.15))}
-                        disabled={zoom <= 0.31}
+                        disabled={zoom <= 0.21}
                         className="w-6 h-6 sm:w-[24px] sm:h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
                         title="Zoom Out (-)"
                         aria-label="Zoom Out"
@@ -6088,8 +6088,8 @@ export default function PassportPhotoMaker() {
 
                       <input
                         type="range"
-                        min="0.3"
-                        max="4"
+                        min="0.2"
+                        max="5"
                         step="0.05"
                         value={zoom}
                         onChange={(e) => applyZoom(parseFloat(e.target.value))}
@@ -6100,7 +6100,7 @@ export default function PassportPhotoMaker() {
                       <button
                         type="button"
                         onClick={() => applyZoom(zoom + (zoom >= 1.5 ? 0.25 : 0.15))}
-                        disabled={zoom >= 3.99}
+                        disabled={zoom >= 4.99}
                         className="w-6 h-6 sm:w-[24px] sm:h-[26px] flex items-center justify-center hover:bg-slate-200/70 rounded text-slate-700 transition-colors disabled:opacity-35 touch-manipulation cursor-pointer"
                         title="Zoom In (+)"
                         aria-label="Zoom In"

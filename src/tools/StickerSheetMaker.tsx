@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToolWindowMode } from '../contexts/FocusModeContext';
 import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
@@ -101,6 +102,16 @@ export default function StickerSheetMaker() {
   const [activePage, setActivePage] = useState(0);
   const [leftTab, setLeftTab] = useState<LeftTab>('stickers');
   const [previewZoom, setPreviewZoom] = useState(1);
+  const stageViewportRef = useRef<HTMLDivElement>(null);
+
+  usePinchZoom(stageViewportRef, {
+    zoom: previewZoom,
+    onZoomChange: setPreviewZoom,
+    min: 0.1,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+  });
 
   // Undo / Redo history for items
   const [history, setHistory] = useState<StickerItem[][]>([[]]);
@@ -1532,7 +1543,11 @@ export default function StickerSheetMaker() {
               <PreviewZoomBar zoom={previewZoom} onZoomChange={setPreviewZoom} />
 
               {/* Interactive Canvas Stage */}
-              <div className="flex-1 bg-bg-secondary/65 rounded-xl p-3 flex items-start justify-center min-h-[340px] overflow-auto">
+              <div
+                ref={stageViewportRef}
+                className="flex-1 bg-bg-secondary/65 rounded-xl p-2 sm:p-3 flex items-start justify-center min-h-[260px] sm:min-h-[340px] overflow-auto"
+                style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
+              >
                 <div
                   className="transition-transform duration-150 w-full flex justify-center"
                   style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top center' }}
