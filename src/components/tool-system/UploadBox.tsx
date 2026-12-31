@@ -51,6 +51,9 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
       
       if (invalidFiles.length > 0) {
         setError(`Invalid file type. Please upload: ${acceptedTypes.join(', ')}`);
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
         return;
       }
     }
@@ -100,7 +103,11 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
+        onClick={(e) => {
+          if (e.target !== inputRef.current) {
+            inputRef.current?.click();
+          }
+        }}
         className={`
           relative group cursor-pointer
           border-2 border-dashed rounded-2xl px-4 py-5 sm:px-6 sm:py-6
@@ -115,6 +122,7 @@ export default function UploadBox({ onUpload, acceptedTypes, multiple = false }:
         <input
           type="file"
           ref={inputRef}
+          onClick={(e) => e.stopPropagation()}
           onChange={(e) => handleFiles(e.target.files)}
           className="hidden"
           accept={acceptedTypes?.join(',')}

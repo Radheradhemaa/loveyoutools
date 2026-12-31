@@ -469,31 +469,27 @@ export default function Layout() {
     );
   };
 
-  if (!showGlobalChrome) {
-    return (
-      <div className="min-h-[100dvh] bg-bg text-text-primary">
-        <Suspense fallback={<RouteSkeleton />}>
-          <Outlet />
-        </Suspense>
-        <CommandSearch />
-        <SettingsModal />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex bg-bg text-text-primary">
+    <div
+      className={
+        showGlobalChrome
+          ? 'min-h-screen flex bg-bg text-text-primary'
+          : 'min-h-[100dvh] flex flex-col bg-bg text-text-primary'
+      }
+    >
       {/* Desktop Sticky Collapsible Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen bg-surface border-r border-border transition-[width] duration-200 z-40 ${
-          collapsed ? 'w-[72px]' : 'w-[248px]'
-        }`}
-      >
-        {renderSidebarContent(false)}
-      </aside>
+      {showGlobalChrome && (
+        <aside
+          className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen bg-surface border-r border-border transition-[width] duration-200 z-40 ${
+            collapsed ? 'w-[72px]' : 'w-[248px]'
+          }`}
+        >
+          {renderSidebarContent(false)}
+        </aside>
+      )}
 
       {/* Mobile Slide-Out Sidebar */}
-      {mobileSidebarOpen && (
+      {showGlobalChrome && mobileSidebarOpen && (
         <div
           className="fixed inset-0 z-50 lg:hidden flex"
           role="dialog"
@@ -511,8 +507,15 @@ export default function Layout() {
       )}
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
+      <div
+        className={
+          showGlobalChrome
+            ? 'flex-1 flex flex-col min-w-0 pb-16 lg:pb-0'
+            : 'flex-1 flex flex-col min-w-0 min-h-[100dvh]'
+        }
+      >
         {/* Top Header */}
+        {showGlobalChrome && (
         <header className="sticky top-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-b border-border px-3 sm:px-5 lg:px-7 flex items-center gap-3">
           {/* Left: Hamburger + Title / Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-none lg:w-[240px]">
@@ -594,15 +597,17 @@ export default function Layout() {
             </Link>
           </div>
         </header>
+        )}
 
         {/* Main View */}
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 min-w-0 flex flex-col">
           <Suspense fallback={<RouteSkeleton />}>
             <Outlet />
           </Suspense>
         </main>
 
         {/* Clean Minimal Footer */}
+        {showGlobalChrome && (
         <footer className="mt-auto border-t border-border bg-surface">
           <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-text-secondary">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2">
@@ -621,9 +626,11 @@ export default function Layout() {
             </div>
           </div>
         </footer>
+        )}
       </div>
 
       {/* Mobile Bottom Navigation */}
+      {showGlobalChrome && (
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-surface/95 backdrop-blur-md border-t border-border grid grid-cols-4"
         aria-label="Mobile navigation"
@@ -670,6 +677,7 @@ export default function Layout() {
           );
         })}
       </nav>
+      )}
 
       {/* Global Search Modal & Settings Modal */}
       <CommandSearch />
