@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import ToolPage from './pages/ToolPage';
 import ScrollToTop from './components/ScrollToTop';
 import { FocusModeProvider } from './contexts/FocusModeContext';
+import { WorkspaceProvider } from './contexts/WorkspaceContext';
 import { categories } from './data/tools';
 
 function lazyRoute<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
@@ -72,40 +73,42 @@ export default function App() {
   return (
     <HelmetProvider>
       <FocusModeProvider>
-        <Router>
-          <ScrollToTop />
-          <AppErrorBoundary>
-            <Routes>
-              <Route path="/" element={<Layout />}>
-                <Route index element={<Home />} />
-                {categories.map((cat) => (
-                  <Route
-                    key={cat.id}
-                    path={cat.id}
-                    element={<Home categoryProp={cat.id} />}
-                  />
-                ))}
-                {categories.map((cat) => (
-                  <Route
-                    key={`${cat.id}-tools`}
-                    path={`${cat.id}-tools`}
-                    element={<Home categoryProp={cat.id} />}
-                  />
-                ))}
-                <Route path="about" element={<About />} />
-                <Route path="contact" element={<Contact />} />
-                <Route path="privacy" element={<Privacy />} />
-                <Route path="terms" element={<Terms />} />
-                <Route path="disclaimer" element={<Disclaimer />} />
-                <Route path="blog" element={<Blog />} />
-                <Route path="blog/:id" element={<BlogPost />} />
-                <Route path="tool/:id" element={<ToolPage />} />
-                <Route path=":id" element={<ToolPage />} />
-                <Route path="*" element={<ToolPage />} />
-              </Route>
-            </Routes>
-          </AppErrorBoundary>
-        </Router>
+        <WorkspaceProvider>
+          <Router>
+            <ScrollToTop />
+            <AppErrorBoundary>
+              <Routes>
+                <Route path="/" element={<Layout />}>
+                  <Route index element={<Home />} />
+                  {categories.map((cat) => (
+                    <Route
+                      key={cat.id}
+                      path={cat.id}
+                      element={<Home categoryProp={cat.id} />}
+                    />
+                  ))}
+                  {categories.map((cat) => (
+                    <Route
+                      key={`${cat.id}-tools`}
+                      path={`${cat.id}-tools`}
+                      element={<Home categoryProp={cat.id} />}
+                    />
+                  ))}
+                  <Route path="about" element={<About />} />
+                  <Route path="contact" element={<Contact />} />
+                  <Route path="privacy" element={<Privacy />} />
+                  <Route path="terms" element={<Terms />} />
+                  <Route path="disclaimer" element={<Disclaimer />} />
+                  <Route path="blog" element={<Blog />} />
+                  <Route path="blog/:id" element={<BlogPost />} />
+                  <Route path="tool/:id" element={<ToolPage />} />
+                  <Route path=":id" element={<ToolPage />} />
+                  <Route path="*" element={<ToolPage />} />
+                </Route>
+              </Routes>
+            </AppErrorBoundary>
+          </Router>
+        </WorkspaceProvider>
       </FocusModeProvider>
     </HelmetProvider>
   );

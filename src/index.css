@@ -49,16 +49,16 @@
 
 @layer base {
   :root {
-    --color-bg-light: #FFFFFF;
+    --color-bg-light: #F7F8FA;
     --color-surface-light: #FFFFFF;
-    --color-bg-secondary-light: #F8FAFC;
+    --color-bg-secondary-light: #F1F4F8;
     --color-text-primary-light: #172033;
-    --color-text-secondary-light: #64748B;
-    --color-text-muted-light: #64748B;
-    --color-accent-light: #F97316;
-    --color-accent-hover-light: #EA580C;
-    --color-accent-soft-light: #FFF7ED;
-    --color-border-light: #E2E8F0;
+    --color-text-secondary-light: #718096;
+    --color-text-muted-light: #718096;
+    --color-accent-light: #FF6B35;
+    --color-accent-hover-light: #E85A26;
+    --color-accent-soft-light: #FFF3EE;
+    --color-border-light: #E8EDF3;
     --color-success-light: #16A34A;
     --color-error-light: #DC2626;
   }
@@ -66,13 +66,13 @@
   .dark {
     --color-bg-light: #0B1120;
     --color-surface-light: #111827;
-    --color-bg-secondary-light: #1E293B;
+    --color-bg-secondary-light: #1A2333;
     --color-text-primary-light: #F1F5F9;
     --color-text-secondary-light: #94A3B8;
     --color-text-muted-light: #94A3B8;
-    --color-accent-light: #FB923C;
-    --color-accent-hover-light: #F97316;
-    --color-accent-soft-light: #2A1910;
+    --color-accent-light: #FF7A47;
+    --color-accent-hover-light: #FF6B35;
+    --color-accent-soft-light: #2A1810;
     --color-border-light: #243044;
     --color-success-light: #22C55E;
     --color-error-light: #EF4444;
