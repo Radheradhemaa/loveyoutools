@@ -523,7 +523,7 @@ export default function AffidavitDraftMaker() {
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Copied' : 'Copy'}
               </button>
-              <button type="button" onClick={exportDocx} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 cursor-pointer">
+              <button type="button" onClick={exportDocx} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-bold hover:bg-orange-600 cursor-pointer">
                 <FileText className="w-3.5 h-3.5" /> DOCX
               </button>
               <button type="button" onClick={exportPdf} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-bold hover:opacity-95 cursor-pointer">

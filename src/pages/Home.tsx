@@ -13,8 +13,15 @@ import {
   FileText,
   Type,
   Code2,
-  Wrench,
   LayoutGrid,
+  Sparkles,
+  Calculator,
+  SearchCode,
+  Wand2,
+  Share2,
+  TrendingUp,
+  HeartPulse,
+  Briefcase,
 } from 'lucide-react';
 import { categories, tools } from '../data/tools';
 import {
@@ -23,6 +30,8 @@ import {
   HEALTH_CALC_IDS,
   PRODUCTIVITY_TOOL_IDS,
   RECENTLY_ADDED_IDS,
+  getCategoryCount,
+  getGroupCount,
   getRealGroupTools,
   matchTools,
   type ToolItem,
@@ -79,49 +88,54 @@ const POPULAR_TOOL_IDS = [
   'json-formatter-validator',
 ];
 
-const POPULAR_ICON_TINTS: Record<string, string> = {
-  'image-compressor': 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
-  'pdf-to-jpg': 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300',
-  'jpg-to-pdf': 'bg-orange-50 text-[#F97316] dark:bg-orange-950/60 dark:text-orange-300',
-  'qr-code-generator': 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300',
-  'word-counter': 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300',
-  'password-generator': 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300',
-  'json-formatter-validator': 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300',
-};
+const LIGHT_ORANGE_ICON =
+  'bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C]';
 
-const RECENT_ICON_TINTS = [
-  'bg-orange-50 text-orange-500 dark:bg-orange-950/60 dark:text-orange-300',
-  'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
-  'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300',
-  'bg-pink-50 text-pink-600 dark:bg-pink-950/60 dark:text-pink-300',
-  'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300',
-  'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300',
-  'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300',
-  'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300',
+const ALL_CATEGORY_CARDS = [
+  { id: 'image', label: 'Image Tools', desc: 'Compress, resize, crop & edit photos.', to: '/image', icon: ImageIcon, count: () => getCategoryCount('image') },
+  { id: 'pdf', label: 'PDF Tools', desc: 'Merge, split, convert, sign & edit PDFs.', to: '/pdf', icon: FileText, count: () => getCategoryCount('pdf') },
+  { id: 'ai', label: 'AI Tools', desc: 'Background removal, OCR & photo enhance.', to: '/all?group=ai', icon: Sparkles, count: () => getGroupCount('ai') },
+  { id: 'calculator', label: 'Calculators', desc: 'EMI, GST, salary, age & health math.', to: '/calculator', icon: Calculator, count: () => getCategoryCount('calculator') },
+  { id: 'developer', label: 'Developer Tools', desc: 'JSON, XML, SQL, JWT, regex & encoders.', to: '/developer', icon: Code2, count: () => getCategoryCount('developer') },
+  { id: 'text', label: 'Text Tools', desc: 'Word counter, diff checker & formatters.', to: '/text', icon: Type, count: () => getCategoryCount('text') },
+  { id: 'seo', label: 'SEO Tools', desc: 'Meta tags, sitemaps, robots & keywords.', to: '/seo', icon: SearchCode, count: () => getCategoryCount('seo') },
+  { id: 'generator', label: 'Generators', desc: 'QR codes, barcodes, passwords & more.', to: '/generator', icon: Wand2, count: () => getCategoryCount('generator') },
+  { id: 'social', label: 'Social Tools', desc: 'Captions, bios, hashtags & post helpers.', to: '/social', icon: Share2, count: () => getCategoryCount('social') },
+  { id: 'finance', label: 'Finance Tools', desc: 'FD, RD, PPF, EPF, loan & GST planning.', to: '/all?group=finance', icon: TrendingUp, count: () => getGroupCount('finance') },
+  { id: 'health', label: 'Health Tools', desc: 'BMI, pregnancy, ovulation & period trackers.', to: '/all?group=health', icon: HeartPulse, count: () => getGroupCount('health') },
+  { id: 'productivity', label: 'Productivity', desc: 'Resume, invoice, letterhead & card studios.', to: '/all?group=productivity', icon: Briefcase, count: () => getGroupCount('productivity') },
 ];
 
 const HOME_CATEGORY_TABS = [
   { id: 'all', label: 'All Tools', icon: LayoutGrid },
-  { id: 'image', label: 'Images', icon: ImageIcon },
+  { id: 'image', label: 'Image', icon: ImageIcon },
   { id: 'pdf', label: 'PDF', icon: FileText },
-  { id: 'text', label: 'Text', icon: Type },
+  { id: 'group:ai', label: 'AI Tools', icon: Sparkles },
+  { id: 'calculator', label: 'Calculator', icon: Calculator },
   { id: 'developer', label: 'Developer', icon: Code2 },
-  { id: 'utilities', label: 'Utilities', icon: Wrench },
+  { id: 'text', label: 'Text', icon: Type },
+  { id: 'seo', label: 'SEO', icon: SearchCode },
+  { id: 'generator', label: 'Generator', icon: Wand2 },
+  { id: 'social', label: 'Social', icon: Share2 },
+  { id: 'group:finance', label: 'Finance', icon: TrendingUp },
+  { id: 'group:health', label: 'Health', icon: HeartPulse },
+  { id: 'group:productivity', label: 'Productivity', icon: Briefcase },
 ];
-
-const UTILITY_CATEGORIES = new Set(['calculator', 'generator', 'seo', 'social']);
 
 const DIRECTORY_FILTERS = [
   { id: 'all', label: 'All Tools' },
-  { id: 'image', label: 'Images' },
+  { id: 'image', label: 'Image' },
   { id: 'pdf', label: 'PDF' },
-  { id: 'text', label: 'Text' },
-  { id: 'developer', label: 'Developer' },
-  { id: 'calculator', label: 'Calculators' },
-  { id: 'generator', label: 'Generators' },
-  { id: 'seo', label: 'SEO' },
-  { id: 'social', label: 'Social' },
   { id: 'group:ai', label: 'AI Tools' },
+  { id: 'calculator', label: 'Calculator' },
+  { id: 'developer', label: 'Developer' },
+  { id: 'text', label: 'Text' },
+  { id: 'seo', label: 'SEO' },
+  { id: 'generator', label: 'Generator' },
+  { id: 'social', label: 'Social' },
+  { id: 'group:finance', label: 'Finance' },
+  { id: 'group:health', label: 'Health' },
+  { id: 'group:productivity', label: 'Productivity' },
 ];
 
 const RECENT_ADDED_ORDER = new Map(RECENTLY_ADDED_IDS.map((id, idx) => [id, idx]));
@@ -272,8 +286,14 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   // Compute filtered list for homepage explorer
   const homepageFilteredTools = useMemo(() => {
     let base: ToolItem[] = tools;
-    if (activeFilter === 'utilities') {
-      base = tools.filter((t) => UTILITY_CATEGORIES.has(t.c));
+    if (activeFilter === 'group:ai') {
+      base = getRealGroupTools(AI_TOOL_IDS);
+    } else if (activeFilter === 'group:finance') {
+      base = getRealGroupTools(FINANCE_CALC_IDS);
+    } else if (activeFilter === 'group:health') {
+      base = getRealGroupTools(HEALTH_CALC_IDS);
+    } else if (activeFilter === 'group:productivity') {
+      base = getRealGroupTools(PRODUCTIVITY_TOOL_IDS);
     } else if (activeFilter !== 'all') {
       base = tools.filter((t) => t.c === activeFilter);
     }
@@ -494,9 +514,9 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
         </div>
 
-        {/* Horizontal scrollable category links */}
+        {/* Category links — scroll smoothly on mobile, wrap cleanly on desktop */}
         {!viewParam && (
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 -mx-2.5 px-2.5 sm:mx-0 sm:px-0">
+          <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto md:overflow-visible no-scrollbar pb-1 -mx-2.5 px-2.5 sm:mx-0 sm:px-0">
             {DIRECTORY_FILTERS.map((f) => {
               const isGroup = f.id.startsWith('group:');
               const target = isGroup ? `/all?group=${f.id.slice(6)}` : `/${f.id}`;
@@ -752,9 +772,6 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
           {popularTools.map((tool) => {
-            const tint =
-              POPULAR_ICON_TINTS[tool.id] ||
-              'bg-accent-soft text-accent';
             return (
               <Link
                 key={tool.id}
@@ -765,7 +782,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
               >
                 <div>
                   <div
-                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl mb-2.5 sm:mb-3.5 transition-transform duration-150 group-hover:scale-105 ${tint}`}
+                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl mb-2.5 sm:mb-3.5 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
                     aria-hidden="true"
                   >
                     {tool.i}
@@ -777,7 +794,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                     {tool.d}
                   </p>
                 </div>
-                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-secondary transition-colors">
+                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-accent-hover transition-colors">
                   Open tool
                   <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>
@@ -809,6 +826,55 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         </div>
       </section>
 
+      {/* 2B. ALL CATEGORIES SHOWCASE */}
+      <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
+        <SectionHeading
+          title="All Categories"
+          subtitle="Explore every tool category available on LoveYouTools."
+          action={
+            <Link
+              to="/all"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-accent hover:text-accent-hover transition-colors"
+            >
+              All {tools.length} tools <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          }
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
+          {ALL_CATEGORY_CARDS.map((cat) => {
+            const Icon = cat.icon;
+            return (
+              <Link
+                key={cat.id}
+                to={cat.to}
+                className="group pb-card bg-surface border border-border hover:border-accent/50 rounded-2xl p-3 sm:p-4 flex items-start gap-2.5 sm:gap-3 min-w-0"
+              >
+                <div
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
+                  aria-hidden="true"
+                >
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="text-[12.5px] sm:text-[14.5px] font-bold text-text-primary group-hover:text-accent transition-colors truncate">
+                      {cat.label}
+                    </h3>
+                    <span className="text-[10.5px] sm:text-[11px] font-semibold text-accent tabular-nums shrink-0">
+                      {cat.count()}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] sm:text-[12px] text-text-secondary mt-0.5 line-clamp-2 leading-snug">
+                    {cat.desc}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 3. CATEGORY NAVIGATION & FILTERABLE DIRECTORY */}
       <section
         id="explore"
@@ -817,7 +883,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
       >
         <SectionHeading
           title="Browse by Category"
-          subtitle="Slide or tap a category to explore matching free tools."
+          subtitle="Filter all tools by category — every category is listed below."
           action={
             <span className="text-xs font-semibold text-text-secondary tabular-nums">
               {homepageFilteredTools.length} tools
@@ -825,9 +891,9 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           }
         />
 
-        {/* Horizontal Rounded Category Navigation (Left-Right Slide on Mobile) */}
+        {/* Category Filter Tabs — Scroll smoothly on mobile, wrap to show ALL on desktop */}
         <div
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 -mx-2.5 px-2.5 sm:mx-0 sm:px-0 mb-3.5 sm:mb-5"
+          className="flex flex-nowrap md:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto md:overflow-visible no-scrollbar pb-2 -mx-2.5 px-2.5 sm:mx-0 sm:px-0 mb-3.5 sm:mb-5"
           role="tablist"
           aria-label="Tool categories"
         >
@@ -841,7 +907,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveFilter(cat.id)}
-                className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                   active
                     ? 'pb-gradient text-white shadow-[0_8px_20px_-8px_rgba(249,115,22,0.60)]'
                     : 'bg-surface border border-border text-text-primary hover:border-accent/50 hover:text-accent'
@@ -1013,8 +1079,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         />
 
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-          {recentlyAddedTools.map((tool, idx) => {
-            const tint = RECENT_ICON_TINTS[idx % RECENT_ICON_TINTS.length];
+          {recentlyAddedTools.map((tool) => {
             return (
               <Link
                 key={tool.id}
@@ -1029,7 +1094,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
                 <div>
                   <div
-                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl mb-2.5 sm:mb-3 transition-transform duration-150 group-hover:scale-105 ${tint}`}
+                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl mb-2.5 sm:mb-3 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
                     aria-hidden="true"
                   >
                     {tool.i}
@@ -1042,7 +1107,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   </p>
                 </div>
 
-                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-secondary transition-colors">
+                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-accent-hover transition-colors">
                   Try now
                   <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>

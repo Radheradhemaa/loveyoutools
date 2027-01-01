@@ -24,9 +24,15 @@ import {
   Share2,
   ArrowRight,
   Home as HomeIcon,
+  SearchCode,
+  Wand2,
+  Share,
+  TrendingUp,
+  HeartPulse,
+  Briefcase,
 } from 'lucide-react';
 import { tools } from '../data/tools';
-import { CATEGORY_NAME_MAP } from '../data/toolGroups';
+import { CATEGORY_NAME_MAP, getCategoryCount, getGroupCount } from '../data/toolGroups';
 import { useFocusMode } from '../contexts/FocusModeContext';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { recordRecentTool } from '../utils/recentTools';
@@ -60,7 +66,7 @@ const NAV_DROPDOWNS: DropdownConfig[] = [
       'image-cropper',
       'ai-photo-enhancer',
     ],
-    accentBg: 'bg-[#EEF2FF] text-[#2463EB] dark:bg-[#1E2952] dark:text-[#60A5FA]',
+    accentBg: 'bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C]',
   },
   {
     id: 'pdf',
@@ -92,7 +98,7 @@ const NAV_DROPDOWNS: DropdownConfig[] = [
       'lorem-ipsum-generator',
       'ai-text-humanizer',
     ],
-    accentBg: 'bg-[#E0F2FE] text-[#0284C7] dark:bg-[#0C2D48] dark:text-[#38BDF8]',
+    accentBg: 'bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C]',
   },
   {
     id: 'developer',
@@ -108,8 +114,19 @@ const NAV_DROPDOWNS: DropdownConfig[] = [
       'regex-tester',
       'sql-query-formatter',
     ],
-    accentBg: 'bg-[#ECFDF5] text-[#059669] dark:bg-[#0E3127] dark:text-[#34D399]',
+    accentBg: 'bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C]',
   },
+];
+
+const EXTRA_CATEGORY_LINKS = [
+  { id: 'ai', label: 'AI Tools', to: '/all?group=ai', icon: Sparkles, count: () => getGroupCount('ai') },
+  { id: 'calculator', label: 'Calculators', to: '/calculator', icon: Calculator, count: () => getCategoryCount('calculator') },
+  { id: 'seo', label: 'SEO Tools', to: '/seo', icon: SearchCode, count: () => getCategoryCount('seo') },
+  { id: 'generator', label: 'Generators', to: '/generator', icon: Wand2, count: () => getCategoryCount('generator') },
+  { id: 'social', label: 'Social Tools', to: '/social', icon: Share, count: () => getCategoryCount('social') },
+  { id: 'finance', label: 'Finance Tools', to: '/all?group=finance', icon: TrendingUp, count: () => getGroupCount('finance') },
+  { id: 'health', label: 'Health Tools', to: '/all?group=health', icon: HeartPulse, count: () => getGroupCount('health') },
+  { id: 'productivity', label: 'Productivity', to: '/all?group=productivity', icon: Briefcase, count: () => getGroupCount('productivity') },
 ];
 
 const RouteSkeleton = () => (
@@ -458,6 +475,76 @@ export default function Layout() {
                   </div>
                 );
               })}
+
+              {/* All Categories / More Dropdown */}
+              <div
+                className="relative"
+                onMouseEnter={() => handleEnterDropdown('more')}
+                onMouseLeave={handleLeaveDropdown}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown(openDropdown === 'more' ? null : 'more')}
+                  aria-expanded={openDropdown === 'more'}
+                  aria-haspopup="menu"
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    openDropdown === 'more'
+                      ? 'text-accent bg-accent-soft'
+                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary/70'
+                  }`}
+                >
+                  <span>More</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      openDropdown === 'more' ? 'rotate-180 text-accent' : 'opacity-70'
+                    }`}
+                  />
+                </button>
+
+                {openDropdown === 'more' && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full pt-2 w-[300px] z-50"
+                  >
+                    <div className="bg-surface border border-border rounded-2xl p-2 shadow-[0_18px_40px_-12px_rgba(17,20,58,0.18)] dark:shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)]">
+                      <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-border/70 mb-1.5">
+                        <span className="text-xs font-bold text-text-primary">More Categories</span>
+                        <Link
+                          to="/all"
+                          onClick={() => setOpenDropdown(null)}
+                          className="text-[11px] font-semibold text-accent hover:underline"
+                        >
+                          All {tools.length} Tools
+                        </Link>
+                      </div>
+                      <div className="grid grid-cols-1 gap-0.5">
+                        {EXTRA_CATEGORY_LINKS.map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <Link
+                              key={item.id}
+                              to={item.to}
+                              role="menuitem"
+                              onClick={() => setOpenDropdown(null)}
+                              className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl hover:bg-bg-secondary/80 transition-colors group"
+                            >
+                              <span className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-text-primary group-hover:text-accent">
+                                <span className="w-7 h-7 rounded-lg bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C] inline-flex items-center justify-center shrink-0">
+                                  <Icon className="w-3.5 h-3.5" />
+                                </span>
+                                {item.label}
+                              </span>
+                              <span className="text-[11px] font-semibold text-text-secondary tabular-nums">
+                                {item.count()}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </nav>
 
             {/* Right: Search, Social Icons, Theme, Favorites */}
@@ -503,7 +590,7 @@ export default function Layout() {
                   href="https://twitter.com/intent/tweet?text=Check%20out%20LoveYouTools%20%E2%80%93%20Free%20Online%20Tools&url=https://loveyoutools.in"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary hover:text-[#2463EB] hover:bg-bg-secondary transition-colors"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-text-secondary hover:text-[#F97316] hover:bg-bg-secondary transition-colors"
                   aria-label="Share on X / Twitter"
                 >
                   <Twitter className="w-4 h-4" />
@@ -639,13 +726,24 @@ export default function Layout() {
                     </div>
                   );
                 })}
-                <Link
-                  to="/calculator"
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold text-text-primary hover:bg-bg-secondary"
-                >
-                  <Calculator className="w-4 h-4 text-accent shrink-0" />
-                  Calculators &amp; Utilities
-                </Link>
+                {EXTRA_CATEGORY_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.id}
+                      to={item.to}
+                      className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold text-text-primary hover:bg-bg-secondary"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Icon className="w-4 h-4 text-accent shrink-0" />
+                        {item.label}
+                      </span>
+                      <span className="text-[11px] font-medium text-text-secondary tabular-nums">
+                        {item.count()}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
 
               <div className="pt-2 mt-2 border-t border-border/70 space-y-0.5">
@@ -746,7 +844,7 @@ export default function Layout() {
                     href="https://twitter.com/intent/tweet?text=Check%20out%20LoveYouTools&url=https://loveyoutools.in"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-8 h-8 rounded-lg bg-bg border border-border flex items-center justify-center text-text-secondary hover:text-[#2463EB] hover:border-[#2463EB]/40 transition-colors"
+                    className="w-8 h-8 rounded-lg bg-bg border border-border flex items-center justify-center text-text-secondary hover:text-[#F97316] hover:border-[#F97316]/40 transition-colors"
                     aria-label="Twitter"
                   >
                     <Twitter className="w-3.5 h-3.5" />
@@ -772,36 +870,23 @@ export default function Layout() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:col-span-7 gap-5 text-xs sm:text-[13px]">
-                <div className="space-y-2">
+                <div className="space-y-2 col-span-2 sm:col-span-1">
                   <div className="font-bold text-text-primary text-[12px] sm:text-[13px]">
-                    Categories
+                    All Categories
                   </div>
-                  <ul className="space-y-1.5 text-text-secondary">
-                    <li>
-                      <Link to="/image" className="hover:text-accent transition-colors">
-                        Image Tools
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/pdf" className="hover:text-accent transition-colors">
-                        PDF Tools
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/text" className="hover:text-accent transition-colors">
-                        Text Tools
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/developer" className="hover:text-accent transition-colors">
-                        Developer Tools
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/calculator" className="hover:text-accent transition-colors">
-                        Calculators
-                      </Link>
-                    </li>
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-text-secondary">
+                    <li><Link to="/image" className="hover:text-accent transition-colors">Image</Link></li>
+                    <li><Link to="/pdf" className="hover:text-accent transition-colors">PDF</Link></li>
+                    <li><Link to="/text" className="hover:text-accent transition-colors">Text</Link></li>
+                    <li><Link to="/developer" className="hover:text-accent transition-colors">Developer</Link></li>
+                    <li><Link to="/calculator" className="hover:text-accent transition-colors">Calculators</Link></li>
+                    <li><Link to="/seo" className="hover:text-accent transition-colors">SEO</Link></li>
+                    <li><Link to="/generator" className="hover:text-accent transition-colors">Generators</Link></li>
+                    <li><Link to="/social" className="hover:text-accent transition-colors">Social</Link></li>
+                    <li><Link to="/all?group=ai" className="hover:text-accent transition-colors">AI Tools</Link></li>
+                    <li><Link to="/all?group=finance" className="hover:text-accent transition-colors">Finance</Link></li>
+                    <li><Link to="/all?group=health" className="hover:text-accent transition-colors">Health</Link></li>
+                    <li><Link to="/all?group=productivity" className="hover:text-accent transition-colors">Productivity</Link></li>
                   </ul>
                 </div>
 

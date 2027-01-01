@@ -1008,8 +1008,8 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                   {toolId === 'photo-filters' && (
                     <div className="space-y-4">
                       <div className="flex bg-slate-100 p-1 rounded-xl">
-                        <button onClick={() => setFilterMode('preset')} className={`flex-1 py-1.5 text-sm font-bold rounded-lg transition-all ${filterMode === 'preset' ? 'bg-white shadow text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Presets</button>
-                        <button onClick={() => setFilterMode('custom')} className={`flex-1 py-1.5 text-sm font-bold rounded-lg transition-all ${filterMode === 'custom' ? 'bg-white shadow text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Custom Setup</button>
+                        <button onClick={() => setFilterMode('preset')} className={`flex-1 py-1.5 text-sm font-bold rounded-lg transition-all ${filterMode === 'preset' ? 'bg-white shadow text-orange-500' : 'text-slate-500 hover:text-slate-700'}`}>Presets</button>
+                        <button onClick={() => setFilterMode('custom')} className={`flex-1 py-1.5 text-sm font-bold rounded-lg transition-all ${filterMode === 'custom' ? 'bg-white shadow text-orange-500' : 'text-slate-500 hover:text-slate-700'}`}>Custom Setup</button>
                       </div>
 
                       {filterMode === 'preset' ? (
@@ -1034,37 +1034,37 @@ export default function ImageTools({ toolId }: { toolId: string }) {
                         <div className="space-y-3 mt-4">
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Brightness</span><span>{brightness}%</span></label>
-                            <input type="range" min="0" max="200" value={brightness} onChange={e => setBrightness(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="200" value={brightness} onChange={e => setBrightness(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Contrast</span><span>{contrast}%</span></label>
-                            <input type="range" min="0" max="200" value={contrast} onChange={e => setContrast(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="200" value={contrast} onChange={e => setContrast(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Saturation</span><span>{saturation}%</span></label>
-                            <input type="range" min="0" max="300" value={saturation} onChange={e => setSaturation(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="300" value={saturation} onChange={e => setSaturation(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Blur</span><span>{blur}px</span></label>
-                            <input type="range" min="0" max="20" step="0.5" value={blur} onChange={e => setBlur(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="20" step="0.5" value={blur} onChange={e => setBlur(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Hue Rotate</span><span>{hueRotate}°</span></label>
-                            <input type="range" min="0" max="360" value={hueRotate} onChange={e => setHueRotate(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="360" value={hueRotate} onChange={e => setHueRotate(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <div className="grid grid-cols-2 gap-3">
                             <div className="fg">
                               <label className="fl flex justify-between"><span>Sepia</span><span>{sepia}%</span></label>
-                              <input type="range" min="0" max="100" value={sepia} onChange={e => setSepia(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                              <input type="range" min="0" max="100" value={sepia} onChange={e => setSepia(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                             </div>
                             <div className="fg">
                               <label className="fl flex justify-between"><span>Grayscale</span><span>{grayscale}%</span></label>
-                              <input type="range" min="0" max="100" value={grayscale} onChange={e => setGrayscale(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                              <input type="range" min="0" max="100" value={grayscale} onChange={e => setGrayscale(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                             </div>
                           </div>
                           <div className="fg">
                             <label className="fl flex justify-between"><span>Invert</span><span>{invert}%</span></label>
-                            <input type="range" min="0" max="100" value={invert} onChange={e => setInvert(Number(e.target.value))} className="w-full accent-blue-600 outline-none" />
+                            <input type="range" min="0" max="100" value={invert} onChange={e => setInvert(Number(e.target.value))} className="w-full accent-orange-500 outline-none" />
                           </div>
                           <button onClick={() => {
                             setBrightness(100); setContrast(100); setSaturation(100); setBlur(0); setHueRotate(0); setSepia(0); setGrayscale(0); setInvert(0);

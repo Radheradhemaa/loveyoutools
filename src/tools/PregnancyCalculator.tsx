@@ -214,9 +214,9 @@ export default function PregnancyCalculator() {
             </div>
           </div>
           
-          <div className="bg-blue-50 p-6 rounded-3xl flex items-start gap-4">
-            <Info className="w-6 h-6 text-blue-500 shrink-0 mt-0.5" />
-            <div className="text-sm text-blue-800">
+          <div className="bg-orange-50 p-6 rounded-3xl flex items-start gap-4">
+            <Info className="w-6 h-6 text-orange-500 shrink-0 mt-0.5" />
+            <div className="text-sm text-orange-800">
               <p><strong>Note:</strong> This pregnancy calendar uses Naegele's rule, which assumes a standard 28-day menstrual cycle with ovulation occurring on day 14. Only about 5% of babies are born precisely on their estimated due date. Always consult with your healthcare provider for the most accurate medical advice.</p>
             </div>
           </div>

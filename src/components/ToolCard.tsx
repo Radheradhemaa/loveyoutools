@@ -11,16 +11,8 @@ interface ToolCardProps {
   compact?: boolean;
 }
 
-const CATEGORY_ICON_TINTS: Record<string, string> = {
-  pdf: 'bg-rose-50 text-rose-600 dark:bg-rose-950/55 dark:text-rose-300',
-  image: 'bg-blue-50 text-blue-600 dark:bg-blue-950/55 dark:text-blue-300',
-  text: 'bg-sky-50 text-sky-600 dark:bg-sky-950/55 dark:text-sky-300',
-  developer: 'bg-orange-50 text-[#F97316] dark:bg-orange-950/55 dark:text-orange-300',
-  calculator: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/55 dark:text-emerald-300',
-  generator: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/55 dark:text-indigo-300',
-  seo: 'bg-amber-50 text-amber-600 dark:bg-amber-950/55 dark:text-amber-300',
-  social: 'bg-pink-50 text-pink-600 dark:bg-pink-950/55 dark:text-pink-300',
-};
+const LIGHT_ORANGE_ICON =
+  'bg-[#FFF4EC] text-[#F97316] dark:bg-[#2E1D12] dark:text-[#FB923C]';
 
 export default function ToolCard({
   tool,
@@ -32,7 +24,6 @@ export default function ToolCard({
   const fav = isFavorite(tool.id);
   const isCompact = compact || settings.density === 'compact';
   const catLabel = CATEGORY_NAME_MAP.get(tool.c) || tool.c;
-  const iconTint = CATEGORY_ICON_TINTS[tool.c] || 'bg-accent-soft text-accent';
 
   return (
     <div
@@ -52,7 +43,7 @@ export default function ToolCard({
           }`}
         >
           <div
-            className={`rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${iconTint} ${
+            className={`rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON} ${
               isCompact
                 ? 'w-8 h-8 text-base sm:w-9 sm:h-9 sm:text-lg'
                 : 'w-9 h-9 text-lg sm:w-11 sm:h-11 sm:text-xl'
@@ -90,7 +81,7 @@ export default function ToolCard({
             }`}
           >
             <span className="truncate tabular-nums">{metaText || catLabel}</span>
-            <span className="inline-flex items-center gap-0.5 text-accent group-hover:text-secondary transition-colors shrink-0">
+            <span className="inline-flex items-center gap-0.5 text-accent group-hover:text-accent-hover transition-colors shrink-0">
               <span className="hidden sm:inline">Open</span>
               <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
             </span>

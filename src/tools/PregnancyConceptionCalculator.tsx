@@ -56,8 +56,8 @@ export default function PregnancyConceptionCalculator() {
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-rose-100 rounded-2xl flex items-center justify-center">
-            <Heart className="w-8 h-8 text-rose-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center">
+            <Heart className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Pregnancy & Conception Calculator</h2>
@@ -74,7 +74,7 @@ export default function PregnancyConceptionCalculator() {
               type="date"
               value={lmpDateStr}
               onChange={(e) => setLmpDateStr(e.target.value)}
-              className="w-full px-4 py-3 bg-rose-50/30 border border-rose-100 rounded-xl focus:ring-2 focus:ring-rose-400 focus:border-rose-400 transition-colors"
+              className="w-full px-4 py-3 bg-orange-50/40 border border-orange-100 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
             />
           </div>
           <div>
@@ -85,7 +85,7 @@ export default function PregnancyConceptionCalculator() {
               max="45"
               value={cycleLength}
               onChange={(e) => setCycleLength(parseInt(e.target.value) || 28)}
-              className="w-full px-4 py-3 bg-rose-50/30 border border-rose-100 rounded-xl focus:ring-2 focus:ring-rose-400 focus:border-rose-400 transition-colors"
+              className="w-full px-4 py-3 bg-orange-50/40 border border-orange-100 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
             />
           </div>
         </div>
@@ -93,7 +93,7 @@ export default function PregnancyConceptionCalculator() {
           <button
             onClick={calculate}
             disabled={!lmpDateStr}
-            className="w-full py-4 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-rose-600/20 text-lg"
+            className="w-full py-4 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-200 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-orange-500/20 text-lg"
           >
             Calculate Dates
           </button>
@@ -102,30 +102,30 @@ export default function PregnancyConceptionCalculator() {
 
       {results && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="grid md:grid-cols-2 gap-6">
-          <div className="bg-white p-8 rounded-3xl border border-rose-100 shadow-sm relative overflow-hidden">
+          <div className="bg-white p-8 rounded-3xl border border-orange-100 shadow-sm relative overflow-hidden">
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-1">Estimated Conception Date</h3>
-            <p className="text-3xl font-black text-rose-600 mb-6">{formatDate(results.conceptionDate)}</p>
+            <p className="text-3xl font-black text-orange-500 mb-6">{formatDate(results.conceptionDate)}</p>
             
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-1">Estimated Due Date</h3>
             <p className="text-2xl font-bold text-slate-800">{formatDate(results.dueDate)}</p>
 
-            <CalendarDays className="absolute -bottom-8 -right-8 w-40 h-40 text-rose-50 opacity-50" />
+            <CalendarDays className="absolute -bottom-8 -right-8 w-40 h-40 text-orange-100 opacity-50" />
           </div>
 
-          <div className="bg-gradient-to-br from-rose-50 to-orange-50 p-8 rounded-3xl border border-rose-100 flex flex-col justify-center">
+          <div className="bg-gradient-to-br from-orange-50 to-orange-50 p-8 rounded-3xl border border-orange-100 flex flex-col justify-center">
             <div className="flex items-center gap-3 mb-4">
-              <Activity className="w-6 h-6 text-rose-500" />
+              <Activity className="w-6 h-6 text-orange-500" />
               <h3 className="text-lg font-bold text-rose-900">Current Gestational Age</h3>
             </div>
             
             <div className="flex items-baseline gap-2 mb-2">
-              <span className="text-6xl font-black text-rose-600">{results.currentWeek}</span>
+              <span className="text-6xl font-black text-orange-500">{results.currentWeek}</span>
               <span className="text-xl font-bold text-rose-800">w</span>
-              <span className="text-4xl font-black text-rose-600 ml-2">{results.currentDays}</span>
+              <span className="text-4xl font-black text-orange-500 ml-2">{results.currentDays}</span>
               <span className="text-xl font-bold text-rose-800">d</span>
             </div>
             
-            <p className="text-rose-700 font-medium">Trimester {results.trimester}</p>
+            <p className="text-orange-700 font-medium">Trimester {results.trimester}</p>
           </div>
 
           <div className="md:col-span-2 bg-slate-50 p-6 rounded-3xl flex items-start gap-4 border border-slate-200">

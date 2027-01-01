@@ -52,8 +52,8 @@ export default function OvulationCalculator() {
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-pink-100 rounded-2xl flex items-center justify-center">
-            <HeartPulse className="w-8 h-8 text-pink-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center">
+            <HeartPulse className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Ovulation Calculator</h2>
@@ -71,7 +71,7 @@ export default function OvulationCalculator() {
               type="date"
               value={lmpDate}
               onChange={(e) => setLmpDate(e.target.value)}
-              className="w-full px-4 py-3 bg-pink-50/50 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-400 focus:border-pink-400 transition-colors"
+              className="w-full px-4 py-3 bg-orange-50/50 border border-orange-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
             />
           </div>
           <div>
@@ -83,7 +83,7 @@ export default function OvulationCalculator() {
                 max="45"
                 value={cycleLength}
                 onChange={(e) => setCycleLength(parseInt(e.target.value) || 28)}
-                className="w-full px-4 py-3 bg-pink-50/50 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-400 focus:border-pink-400 transition-colors"
+                className="w-full px-4 py-3 bg-orange-50/50 border border-orange-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
               />
               <span className="text-slate-500 font-medium">Days</span>
             </div>
@@ -98,7 +98,7 @@ export default function OvulationCalculator() {
                 max="16"
                 value={lutealPhase}
                 onChange={(e) => setLutealPhase(parseInt(e.target.value) || 14)}
-                className="w-full px-4 py-3 bg-pink-50/50 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-400 focus:border-pink-400 transition-colors opacity-80"
+                className="w-full px-4 py-3 bg-orange-50/50 border border-orange-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors opacity-80"
               />
               <span className="text-slate-500 font-medium opacity-80">Days</span>
             </div>
@@ -109,7 +109,7 @@ export default function OvulationCalculator() {
             <button
               onClick={calculateOvulation}
               disabled={!lmpDate}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-pink-600 hover:bg-pink-700 disabled:bg-pink-300 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-pink-600/20"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-200 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-orange-500/20"
             >
               Calculate Fertility
             </button>
@@ -120,32 +120,32 @@ export default function OvulationCalculator() {
         <div className="md:col-span-2">
           {results ? (
             <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-              <div className="bg-pink-600 p-8 rounded-3xl text-white shadow-lg shadow-pink-600/20 relative overflow-hidden">
+              <div className="bg-orange-500 p-8 rounded-3xl text-white shadow-lg shadow-orange-500/20 relative overflow-hidden">
                 <div className="relative z-10">
-                  <h3 className="text-pink-100 font-bold mb-1">Expected Ovulation Date</h3>
+                  <h3 className="text-orange-100 font-bold mb-1">Expected Ovulation Date</h3>
                   <p className="text-4xl sm:text-5xl font-black mb-4">{formatDate(results.ovulation)}</p>
-                  <p className="text-pink-100/90 text-sm max-w-sm">
+                  <p className="text-orange-100/90 text-sm max-w-sm">
                     This is your most fertile day. Ovulation occurs when an egg is released from the ovary.
                   </p>
                 </div>
-                <HeartPulse className="absolute -bottom-10 -right-10 w-48 h-48 text-pink-500/50 rotate-12" />
+                <HeartPulse className="absolute -bottom-10 -right-10 w-48 h-48 text-orange-400/50 rotate-12" />
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <div className="bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
+                <div className="bg-white p-6 rounded-3xl border border-orange-100 shadow-sm">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center">
+                    <div className="w-10 h-10 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center">
                       <Calendar className="w-5 h-5" />
                     </div>
                     <h4 className="font-bold text-slate-800">Fertile Window</h4>
                   </div>
-                  <p className="text-lg font-black text-rose-600">
+                  <p className="text-lg font-black text-orange-500">
                     {results.fertileWindowStart.getDate()} {results.fertileWindowStart.toLocaleString('default', { month: 'short' })} — {results.fertileWindowEnd.getDate()} {results.fertileWindowEnd.toLocaleString('default', { month: 'short' })}
                   </p>
                   <p className="text-sm text-slate-500 mt-2">These are the days you are most likely to conceive. Have intercourse every 1-2 days during this window.</p>
                 </div>
 
-                <div className="bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
+                <div className="bg-white p-6 rounded-3xl border border-orange-100 shadow-sm">
                   <div className="flex items-center gap-3 mb-4">
                     <div className="w-10 h-10 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center">
                       <Activity className="w-5 h-5" />
@@ -169,9 +169,9 @@ export default function OvulationCalculator() {
         </div>
       </div>
 
-      <div className="bg-blue-50 p-6 rounded-3xl flex items-start gap-4">
-        <Info className="w-6 h-6 text-blue-500 shrink-0 mt-0.5" />
-        <div className="text-sm text-blue-800 space-y-3">
+      <div className="bg-orange-50 p-6 rounded-3xl flex items-start gap-4">
+        <Info className="w-6 h-6 text-orange-500 shrink-0 mt-0.5" />
+        <div className="text-sm text-orange-800 space-y-3">
           <p><strong>Science behind the calculator:</strong></p>
           <ul className="list-disc pl-5 space-y-1">
             <li><strong>Sperm Survival:</strong> Sperm can live inside the female reproductive tract for up to 5 days, waiting to fertilize an egg.</li>

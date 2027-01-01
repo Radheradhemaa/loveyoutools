@@ -50,8 +50,8 @@ export default function DueDateCalculator() {
     <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center">
-            <Calendar className="w-8 h-8 text-blue-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center">
+            <Calendar className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Due Date Calculator</h2>
@@ -71,7 +71,7 @@ export default function DueDateCalculator() {
             key={m.id}
             onClick={() => { setMethod(m.id as any); setResultDate(null); }}
             className={`px-4 py-2.5 rounded-xl font-bold text-sm transition-colors ${
-              method === m.id ? 'bg-blue-600 text-white shadow-md' : 'bg-transparent text-slate-600 hover:bg-slate-100'
+              method === m.id ? 'bg-orange-500 text-white shadow-md' : 'bg-transparent text-slate-600 hover:bg-slate-100'
             }`}
           >
             {m.label}
@@ -91,7 +91,7 @@ export default function DueDateCalculator() {
                     type="date"
                     value={dateInput}
                     onChange={(e) => setDateInput(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                   />
                 </div>
                 <div>
@@ -102,7 +102,7 @@ export default function DueDateCalculator() {
                     max="45"
                     value={cycleLength}
                     onChange={(e) => setCycleLength(parseInt(e.target.value) || 28)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                   />
                   <p className="text-xs text-slate-500 mt-2">Typically 28 days.</p>
                 </div>
@@ -116,7 +116,7 @@ export default function DueDateCalculator() {
                   type="date"
                   value={dateInput}
                   onChange={(e) => setDateInput(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                 />
               </div>
             )}
@@ -129,7 +129,7 @@ export default function DueDateCalculator() {
                     type="date"
                     value={dateInput}
                     onChange={(e) => setDateInput(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                   />
                 </div>
                 <div>
@@ -137,7 +137,7 @@ export default function DueDateCalculator() {
                   <select
                     value={ivfType}
                     onChange={(e) => setIvfType(e.target.value as any)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                   >
                     <option value="3day">Day 3 Embryo</option>
                     <option value="5day">Day 5 Embryo (Blastocyst)</option>
@@ -154,7 +154,7 @@ export default function DueDateCalculator() {
                     type="date"
                     value={dateInput}
                     onChange={(e) => setDateInput(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                   />
                 </div>
                 <div>
@@ -168,7 +168,7 @@ export default function DueDateCalculator() {
                           max="42"
                           value={usWeeks}
                           onChange={(e) => setUsWeeks(parseInt(e.target.value) || 0)}
-                          className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                          className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                         />
                         <span className="text-slate-500 font-medium">Weeks</span>
                       </div>
@@ -181,7 +181,7 @@ export default function DueDateCalculator() {
                           max="6"
                           value={usDays}
                           onChange={(e) => setUsDays(parseInt(e.target.value) || 0)}
-                          className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-colors"
+                          className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
                         />
                         <span className="text-slate-500 font-medium">Days</span>
                       </div>
@@ -194,7 +194,7 @@ export default function DueDateCalculator() {
             <button
               onClick={calculateDueDate}
               disabled={!dateInput}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-xl font-bold transition-all active:scale-95"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-200 text-white rounded-xl font-bold transition-all active:scale-95"
             >
               <Calculator className="w-5 h-5" /> Calculate Due Date
             </button>
@@ -203,11 +203,11 @@ export default function DueDateCalculator() {
           <div className="bg-slate-50 rounded-2xl p-6 sm:p-8 flex flex-col justify-center items-center text-center border border-slate-100">
             {resultDate ? (
               <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="space-y-4">
-                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Calendar className="w-8 h-8 text-blue-600" />
+                <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Calendar className="w-8 h-8 text-orange-500" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest">Your Estimated Due Date</h3>
-                <p className="text-4xl sm:text-5xl font-black text-blue-600">
+                <p className="text-4xl sm:text-5xl font-black text-orange-500">
                   {resultDate.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
                 </p>
                 <p className="text-slate-600 pt-4 text-sm max-w-sm px-4">

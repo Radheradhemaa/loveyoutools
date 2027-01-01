@@ -106,8 +106,8 @@ export default function PregnancyWeightGainCalculator() {
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-teal-100 rounded-2xl flex items-center justify-center">
-            <Scale className="w-8 h-8 text-teal-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center">
+            <Scale className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Pregnancy Weight Gain Calculator</h2>
@@ -122,7 +122,7 @@ export default function PregnancyWeightGainCalculator() {
           <div>
             <label className="block text-sm font-semibold text-slate-700 mb-2">Height</label>
             <div className="flex gap-2">
-              <div className="flex-1 flex items-center border bg-slate-50 border-slate-200 rounded-xl px-3 focus-within:ring-2 focus-within:ring-teal-400">
+              <div className="flex-1 flex items-center border bg-slate-50 border-slate-200 rounded-xl px-3 focus-within:ring-2 focus-within:ring-orange-400">
                 <input
                   type="number" min="3" max="7" value={heightFt}
                   onChange={(e) => setHeightFt(parseInt(e.target.value) || 0)}
@@ -130,7 +130,7 @@ export default function PregnancyWeightGainCalculator() {
                 />
                 <span className="text-slate-400 font-medium">ft</span>
               </div>
-              <div className="flex-1 flex items-center border bg-slate-50 border-slate-200 rounded-xl px-3 focus-within:ring-2 focus-within:ring-teal-400">
+              <div className="flex-1 flex items-center border bg-slate-50 border-slate-200 rounded-xl px-3 focus-within:ring-2 focus-within:ring-orange-400">
                 <input
                   type="number" min="0" max="11" value={heightIn}
                   onChange={(e) => setHeightIn(parseInt(e.target.value) || 0)}
@@ -146,7 +146,7 @@ export default function PregnancyWeightGainCalculator() {
             <input
               type="number" value={preWeight}
               onChange={(e) => setPreWeight(parseFloat(e.target.value) || 0)}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
             />
           </div>
 
@@ -155,7 +155,7 @@ export default function PregnancyWeightGainCalculator() {
             <input
               type="number" value={currentWeight}
               onChange={(e) => setCurrentWeight(parseFloat(e.target.value) || 0)}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
             />
           </div>
 
@@ -164,7 +164,7 @@ export default function PregnancyWeightGainCalculator() {
             <input
               type="number" min="1" max="42" value={currentWeek}
               onChange={(e) => setCurrentWeek(parseInt(e.target.value) || 1)}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
             />
           </div>
 
@@ -172,14 +172,14 @@ export default function PregnancyWeightGainCalculator() {
             <input
               type="checkbox" id="twins" checked={isTwins}
               onChange={(e) => setIsTwins(e.target.checked)}
-              className="w-5 h-5 text-teal-600 rounded border-slate-300 focus:ring-teal-500"
+              className="w-5 h-5 text-orange-500 rounded border-slate-300 focus:ring-orange-500"
             />
             <label htmlFor="twins" className="text-sm font-semibold text-slate-700">Expecting Twins?</label>
           </div>
 
           <button
             onClick={calculateWeightGain}
-            className="w-full py-4 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-teal-600/20"
+            className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-orange-500/20"
           >
             Calculate Status
           </button>
@@ -190,9 +190,9 @@ export default function PregnancyWeightGainCalculator() {
           {results ? (
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="space-y-6">
               <div className={`p-8 rounded-3xl text-white shadow-lg relative overflow-hidden ${
-                results.status === 'normal' ? 'bg-gradient-to-br from-teal-500 to-emerald-600' :
+                results.status === 'normal' ? 'bg-gradient-to-br from-[#FB923C] to-[#EA580C]' :
                 results.status === 'high' ? 'bg-gradient-to-br from-orange-500 to-red-500' :
-                'bg-gradient-to-br from-blue-400 to-blue-600'
+                'bg-gradient-to-br from-[#FB923C] to-[#EA580C]'
               }`}>
                 <div className="relative z-10 flex flex-col sm:flex-row items-center gap-6">
                   <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center shrink-0 border-2 border-white/30 backdrop-blur-sm">

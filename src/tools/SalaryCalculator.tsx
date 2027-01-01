@@ -136,8 +136,8 @@ export default function SalaryCalculator() {
       {/* Header */}
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center shadow-inner">
-            <Calculator className="w-8 h-8 text-blue-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center shadow-inner">
+            <Calculator className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Simple Salary Calculator</h2>
@@ -151,7 +151,7 @@ export default function SalaryCalculator() {
             <button
               onClick={() => handleCurrencySwitch('USD')}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                currency === 'USD' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'
+                currency === 'USD' ? 'bg-orange-500 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
               🇺🇸 USD
@@ -159,7 +159,7 @@ export default function SalaryCalculator() {
             <button
               onClick={() => handleCurrencySwitch('INR')}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                currency === 'INR' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'
+                currency === 'INR' ? 'bg-orange-500 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
               🇮🇳 INR
@@ -174,7 +174,7 @@ export default function SalaryCalculator() {
           {/* Income Input Card */}
           <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
             <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
-              <Wallet className="w-5 h-5 text-blue-600" /> Your Income
+              <Wallet className="w-5 h-5 text-orange-500" /> Your Income
             </h3>
             
             <div className="space-y-4">
@@ -186,7 +186,7 @@ export default function SalaryCalculator() {
                   type="number"
                   value={baseInput}
                   onChange={(e) => setBaseInput(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 font-bold text-lg text-slate-800 transition-all"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 font-bold text-lg text-slate-800 transition-all"
                   placeholder={currency === 'INR' ? "e.g. 1200000" : "e.g. 50000"}
                 />
               </div>
@@ -198,7 +198,7 @@ export default function SalaryCalculator() {
                     onClick={() => setInputFrequency(f.id)}
                     className={`py-2 px-3 rounded-lg text-sm font-semibold transition-all ${
                       inputFrequency === f.id 
-                        ? 'bg-blue-600 text-white shadow-md' 
+                        ? 'bg-orange-500 text-white shadow-md' 
                         : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
                     }`}
                   >
@@ -219,7 +219,7 @@ export default function SalaryCalculator() {
                     <select
                       value={selectedMonth}
                       onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-blue-700 outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400 transition-all cursor-pointer"
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-orange-600 outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all cursor-pointer"
                     >
                       {months.map((m, i) => (
                         <option key={i} value={i}>{m} {results.currentYear}</option>
@@ -244,7 +244,7 @@ export default function SalaryCalculator() {
                       }}
                       className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold transition-all ${
                         workingDaysSelection.includes(d.id)
-                          ? 'bg-blue-600 text-white shadow-md shadow-blue-200'
+                          ? 'bg-orange-500 text-white shadow-md shadow-orange-200'
                           : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700'
                       }`}
                     >
@@ -263,7 +263,7 @@ export default function SalaryCalculator() {
                     type="number"
                     value={holidays}
                     onChange={(e) => setHolidays(Math.max(0, Number(e.target.value)))}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-400 outline-none hover:bg-white transition-colors"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-orange-400 outline-none hover:bg-white transition-colors"
                   />
                 </div>
                 <div>
@@ -272,7 +272,7 @@ export default function SalaryCalculator() {
                     type="number"
                     value={hoursPerDay}
                     onChange={(e) => setHoursPerDay(Math.max(1, Number(e.target.value)))}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-400 outline-none hover:bg-white transition-colors"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-orange-400 outline-none hover:bg-white transition-colors"
                   />
                 </div>
               </div>
@@ -320,19 +320,19 @@ export default function SalaryCalculator() {
         </div>
 
         {/* Right Column: Formulas Column */}
-        <div className="bg-blue-50/80 p-6 md:p-8 rounded-3xl border border-blue-100 flex flex-col h-full shadow-sm">
+        <div className="bg-orange-50/80 p-6 md:p-8 rounded-3xl border border-orange-100 flex flex-col h-full shadow-sm">
           <h3 className="text-xl font-black text-blue-950 flex items-center gap-2 mb-8">
-            <BookOpen className="w-6 h-6 text-blue-600" /> How It's Calculated
+            <BookOpen className="w-6 h-6 text-orange-500" /> How It's Calculated
           </h3>
           
           <div className="space-y-8 flex-1 text-sm text-slate-700">
             {/* Step 1 */}
             <div className="flex gap-4">
-              <div className="mt-1 shrink-0 w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm shadow-md">1</div>
+              <div className="mt-1 shrink-0 w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-black text-sm shadow-md">1</div>
               <div>
                 <h4 className="text-base font-bold text-slate-900 mb-2">Find the Annual Gross Salary</h4>
                 <p className="mb-3 leading-relaxed text-slate-600">First, we convert your input into a total yearly amount. We assume there are exactly 52 working weeks in a standard year.</p>
-                <div className="bg-white p-4 rounded-2xl border border-blue-100 font-mono text-sm text-blue-800 shadow-sm overflow-x-auto whitespace-nowrap">
+                <div className="bg-white p-4 rounded-2xl border border-orange-100 font-mono text-sm text-orange-800 shadow-sm overflow-x-auto whitespace-nowrap">
                   {inputFrequency === 'hourly' && <>Annual = <span className="font-bold">Hourly ({formatCurrency(results.input)})</span> × {results.hpd} hrs/day × {results.netYearWorkDays} days/yr<br /><span className="text-slate-400 mt-1 block">Annual = {formatCurrency(results.annually)}</span></>}
                   {inputFrequency === 'daily' && <>Annual = <span className="font-bold">Daily ({formatCurrency(results.input)})</span> × {results.netYearWorkDays} days/yr<br /><span className="text-slate-400 mt-1 block">Annual = {formatCurrency(results.annually)}</span></>}
                   {inputFrequency === 'weekly' && <>Annual = <span className="font-bold">Weekly ({formatCurrency(results.input)})</span> × 52 wks<br /><span className="text-slate-400 mt-1 block">Annual = {formatCurrency(results.annually)}</span></>}
@@ -345,38 +345,38 @@ export default function SalaryCalculator() {
 
             {/* Step 2 */}
             <div className="flex gap-4">
-              <div className="mt-1 shrink-0 w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-sm shadow-md">2</div>
+              <div className="mt-1 shrink-0 w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-black text-sm shadow-md">2</div>
               <div className="w-full">
                 <h4 className="text-base font-bold text-slate-900 mb-2">Break It Down Into Frequencies</h4>
                 <p className="mb-3 leading-relaxed text-slate-600">Once we have the Annual Salary ({formatCurrency(results.annually)}), we divide it using standard payroll formulas.</p>
-                <div className="bg-white p-5 rounded-2xl border border-blue-100 shadow-sm">
+                <div className="bg-white p-5 rounded-2xl border border-orange-100 shadow-sm">
                   <ul className="space-y-4 font-mono text-[13px]">
                     <li className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2">
                        <span className="text-slate-500">Monthly</span> 
-                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 12 <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.monthly)}</span></span>
+                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 12 <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.monthly)}</span></span>
                     </li>
                     <li className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2">
                        <span className="text-slate-500">Bi-Weekly</span> 
-                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 26 <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.biweekly)}</span></span>
+                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 26 <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.biweekly)}</span></span>
                     </li>
                     <li className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2">
                        <span className="text-slate-500">Weekly</span> 
-                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 52 <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.weekly)}</span></span>
+                       <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">Annual ÷ 52 <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.weekly)}</span></span>
                     </li>
                     <li className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2">
                        <span className="text-slate-500">Daily</span> 
                        <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">
                          {inputFrequency === 'monthly' ? (
-                            <>Monthly ÷ {results.netMonthWorkDays} net work days <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.daily)}</span></>
+                            <>Monthly ÷ {results.netMonthWorkDays} net work days <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.daily)}</span></>
                          ) : (
-                            <>Annual ÷ {results.netYearWorkDays} net days/yr <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.daily)}</span></>
+                            <>Annual ÷ {results.netYearWorkDays} net days/yr <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.daily)}</span></>
                          )}
                        </span>
                     </li>
                     <li className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                        <span className="text-slate-500">Hourly</span> 
                        <span className="bg-slate-50 px-2 py-1 rounded text-slate-700">
-                            Daily ÷ {results.hpd} hrs/day <span className="text-blue-500 font-bold ml-2">→ {formatCurrency(results.hourly)}</span>
+                            Daily ÷ {results.hpd} hrs/day <span className="text-orange-500 font-bold ml-2">→ {formatCurrency(results.hourly)}</span>
                        </span>
                     </li>
                   </ul>
@@ -385,8 +385,8 @@ export default function SalaryCalculator() {
             </div>
           </div>
 
-          <div className="bg-blue-100/60 p-5 rounded-2xl mt-8 flex items-start gap-3">
-            <Info className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+          <div className="bg-orange-100/60 p-5 rounded-2xl mt-8 flex items-start gap-3">
+            <Info className="w-5 h-5 text-orange-600 shrink-0 mt-0.5" />
             <p className="text-xs text-blue-900 leading-relaxed font-medium">
               <strong>Gross Pay Only:</strong> These calculations reflect Gross Pay (before taxes, retirement, insurance, or deductions). True take-home pay will be lower.
             </p>
