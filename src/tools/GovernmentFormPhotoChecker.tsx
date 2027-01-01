@@ -208,7 +208,7 @@ export default function GovernmentFormPhotoChecker() {
     zoom: imgViewZoom,
     onZoomChange: setImgViewZoom,
     min: 0.5,
-    max: 5,
+    max: 6,
     resetValue: 1,
     doubleTapZoom: 2,
     enabled: Boolean(uploaded) && (previewTab !== 'framed' || kind !== 'photo'),
@@ -1157,7 +1157,10 @@ export default function GovernmentFormPhotoChecker() {
             {/* Compact direct mouse / touch interactive preview stage with pinch & manual zoom on ALL tabs */}
             <div className="rounded-xl border border-border bg-bg-secondary/75 p-2 flex flex-col items-center justify-center gap-2 min-w-0">
               {previewTab === 'framed' && kind === 'photo' ? (
-                <div className="relative inline-flex max-w-full items-center justify-center select-none">
+                <div
+                  className="relative inline-flex max-w-full items-center justify-center select-none"
+                  data-pinch-zoom-owner="true"
+                >
                   <canvas
                     ref={previewCanvasRef}
                     aria-label="Live passport preview canvas"
@@ -1236,7 +1239,7 @@ export default function GovernmentFormPhotoChecker() {
                   zoom={imgViewZoom}
                   onZoomChange={setImgViewZoom}
                   min={0.5}
-                  max={5}
+                  max={6}
                   step={0.25}
                   resetValue={1}
                 />

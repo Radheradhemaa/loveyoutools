@@ -27,8 +27,8 @@ export default function ToolCard({
 
   return (
     <div
-      className={`group pb-card relative flex flex-col justify-between bg-surface border border-border hover:border-accent/45 rounded-2xl min-w-0 ${
-        isCompact ? 'p-2.5 sm:p-3.5' : 'p-2.5 sm:p-4 lg:p-[18px]'
+      className={`group pb-card relative flex flex-col justify-between bg-surface border border-border hover:border-accent/45 rounded-xl sm:rounded-2xl min-w-0 ${
+        isCompact ? 'p-2 sm:p-3.5' : 'p-2 sm:p-4 lg:p-[18px]'
       }`}
     >
       <Link
@@ -38,15 +38,15 @@ export default function ToolCard({
         className="flex-1 flex flex-col min-w-0 focus:outline-none"
       >
         <div
-          className={`flex items-start justify-between gap-1.5 ${
-            isCompact ? 'mb-2' : 'mb-2 sm:mb-3'
+          className={`flex items-start justify-between gap-1 ${
+            isCompact ? 'mb-1.5' : 'mb-1.5 sm:mb-3'
           }`}
         >
           <div
-            className={`rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON} ${
+            className={`rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON} ${
               isCompact
-                ? 'w-8 h-8 text-base sm:w-9 sm:h-9 sm:text-lg'
-                : 'w-9 h-9 text-lg sm:w-11 sm:h-11 sm:text-xl'
+                ? 'w-7 h-7 text-sm sm:w-9 sm:h-9 sm:text-lg'
+                : 'w-8 h-8 text-base sm:w-11 sm:h-11 sm:text-xl'
             }`}
             aria-hidden="true"
           >
@@ -58,17 +58,17 @@ export default function ToolCard({
         <h3
           className={`font-bold text-text-primary group-hover:text-accent transition-colors leading-snug line-clamp-2 ${
             isCompact
-              ? 'text-[12.5px] sm:text-[14px] mb-0.5 sm:mb-1'
-              : 'text-[13px] sm:text-[15px] mb-1 sm:mb-1.5'
+              ? 'text-[11.5px] sm:text-[14px] mb-0.5 sm:mb-1'
+              : 'text-[12px] sm:text-[15px] mb-0.5 sm:mb-1.5'
           }`}
         >
           {tool.n}
         </h3>
         <p
-          className={`text-text-secondary leading-relaxed ${
+          className={`text-text-secondary leading-snug sm:leading-relaxed ${
             isCompact
-              ? 'text-[11px] sm:text-xs line-clamp-2'
-              : 'text-[11px] sm:text-[13px] line-clamp-2'
+              ? 'text-[10px] sm:text-xs line-clamp-2'
+              : 'text-[10.5px] sm:text-[13px] line-clamp-2'
           }`}
         >
           {tool.d}
@@ -76,8 +76,8 @@ export default function ToolCard({
 
         {(showCategory || metaText) && (
           <div
-            className={`flex items-center justify-between gap-1.5 border-t border-border/75 text-[10.5px] sm:text-[11.5px] font-semibold text-text-secondary ${
-              isCompact ? 'mt-2 pt-1.5' : 'mt-2.5 pt-2 sm:mt-3.5 sm:pt-2.5'
+            className={`flex items-center justify-between gap-1 border-t border-border/75 text-[10px] sm:text-[11.5px] font-semibold text-text-secondary ${
+              isCompact ? 'mt-1.5 pt-1' : 'mt-2 pt-1.5 sm:mt-3.5 sm:pt-2.5'
             }`}
           >
             <span className="truncate tabular-nums">{metaText || catLabel}</span>

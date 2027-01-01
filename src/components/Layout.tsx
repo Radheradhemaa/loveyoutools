@@ -40,6 +40,7 @@ import { prefetchToolChunk } from '../utils/toolPrefetch';
 import CommandSearch from './CommandSearch';
 import SettingsModal from './SettingsModal';
 import LanguageSelector from './LanguageSelector';
+import { useGlobalPinchZoom } from '../lib/useGlobalPinchZoom';
 
 interface DropdownConfig {
   id: string;
@@ -210,6 +211,9 @@ export default function Layout() {
   const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>(null);
   const navContainerRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const shellScrollRef = useRef<HTMLDivElement>(null);
+  const pinchShellRef = useRef<HTMLDivElement>(null);
+  useGlobalPinchZoom(pinchShellRef, shellScrollRef);
 
   const pathSlug = location.pathname.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
   const resolvedSlug = pathSlug.startsWith('tool/') ? pathSlug.slice(5) : pathSlug;
@@ -328,12 +332,21 @@ export default function Layout() {
 
   return (
     <div
-      className={
-        showGlobalChrome
-          ? 'min-h-screen flex flex-col bg-bg text-text-primary lg:overflow-x-clip'
-          : 'min-h-[100dvh] flex flex-col bg-bg text-text-primary'
-      }
+      ref={shellScrollRef}
+      className="min-h-[100dvh] w-full overflow-x-auto lg:overflow-x-visible bg-bg text-text-primary"
+      style={{
+        WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-x pan-y pinch-zoom',
+      }}
     >
+      <div
+        ref={pinchShellRef}
+        className={
+          showGlobalChrome
+            ? 'min-h-screen w-full flex flex-col bg-bg text-text-primary lg:overflow-x-clip'
+            : 'min-h-[100dvh] w-full flex flex-col bg-bg text-text-primary'
+        }
+      >
       {/* 1. Top Gradient Announcement Bar (non-sticky so mobile sticky height stays minimal) */}
       {showGlobalChrome && (
         <div className="pb-gradient text-white">
@@ -822,13 +835,7 @@ export default function Layout() {
       )}
 
       {/* Main Content — single stable tree so active tools never unmount in focus mode */}
-      <main
-        className="flex-1 min-w-0 flex flex-col overflow-x-auto lg:overflow-x-visible"
-        style={{
-          WebkitOverflowScrolling: 'touch',
-          touchAction: 'pan-x pan-y pinch-zoom',
-        }}
-      >
+      <main className="flex-1 min-w-0 flex flex-col">
         <Suspense fallback={<RouteSkeleton />}>
           <Outlet />
         </Suspense>
@@ -966,7 +973,9 @@ export default function Layout() {
         </footer>
       )}
 
-      {/* Global Search Modal & Settings Modal */}
+      </div>
+
+      {/* Global Search Modal & Settings Modal (outside zoomed shell so dialogs stay centered) */}
       <CommandSearch />
       <SettingsModal />
 

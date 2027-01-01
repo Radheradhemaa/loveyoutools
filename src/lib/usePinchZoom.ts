@@ -156,6 +156,7 @@ export function usePinchZoom<T extends HTMLElement>(
       }
     };
 
+    el.dataset.pinchZoomOwner = 'true';
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd, { passive: true });
@@ -164,6 +165,7 @@ export function usePinchZoom<T extends HTMLElement>(
 
     const pinchState = pinchRef.current;
     return () => {
+      delete el.dataset.pinchZoomOwner;
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);

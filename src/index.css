@@ -110,7 +110,7 @@
 
 @layer components {
   .ws {
-    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-1.5 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-auto lg:overflow-x-clip;
+    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-1 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-auto lg:overflow-x-clip;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y pinch-zoom;
   }
@@ -131,22 +131,22 @@
     @apply flex flex-col gap-1 sm:gap-[7px] min-w-0;
   }
   .fl {
-    @apply text-[11.5px] sm:text-sm font-bold text-text-secondary;
+    @apply text-[11px] sm:text-sm font-bold text-text-secondary;
   }
   .fi {
-    @apply bg-bg-secondary border border-border rounded-[9px] px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all max-w-full min-w-0;
+    @apply bg-bg-secondary border border-border rounded-[9px] px-2 py-1 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all max-w-full min-w-0;
   }
   .fta {
-    @apply bg-bg-secondary border border-border rounded-[9px] px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all font-mono min-h-[84px] sm:min-h-[120px] resize-y max-w-full min-w-0;
+    @apply bg-bg-secondary border border-border rounded-[9px] px-2 py-1 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all font-mono min-h-[76px] sm:min-h-[120px] resize-y max-w-full min-w-0;
   }
   .fsl {
-    @apply bg-bg-secondary border border-border rounded-[9px] px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all appearance-none bg-no-repeat bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%235c5248%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-[position:right_0.65rem_center] bg-[length:1em_1em] pr-8 max-w-full min-w-0;
+    @apply bg-bg-secondary border border-border rounded-[9px] px-2 py-1 sm:px-4 sm:py-2.5 text-[16px] sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition-all appearance-none bg-no-repeat bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%235c5248%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-[position:right_0.55rem_center] bg-[length:1em_1em] pr-7 max-w-full min-w-0;
   }
   .frow {
-    @apply grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4;
+    @apply grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4;
   }
   .btn {
-    @apply inline-flex items-center justify-center rounded-[9px] px-3 py-1.5 sm:px-5 sm:py-2.5 text-[13px] sm:text-base font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center rounded-[9px] px-2.5 py-1.5 sm:px-5 sm:py-2.5 text-[12.5px] sm:text-base font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn.bp {
     background-image: linear-gradient(110deg, #FB923C, #EA580C);
@@ -159,7 +159,7 @@
     @apply bg-success text-white hover:bg-emerald-700 shadow-sm hover:shadow-md hover:-translate-y-[1px];
   }
   .brow {
-    @apply flex flex-wrap gap-2 sm:gap-3 mt-2.5 sm:mt-4;
+    @apply flex flex-wrap gap-1.5 sm:gap-3 mt-2 sm:mt-4;
   }
   .obox {
     @apply bg-bg-secondary border border-border rounded-[9px] p-2.5 sm:p-4 relative min-h-[44px] sm:min-h-[60px] max-w-full overflow-x-auto;

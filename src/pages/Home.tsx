@@ -619,7 +619,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const visibleHomeTools = homepageFilteredTools.slice(0, visibleCount);
 
   return (
-    <div className="pb-10 sm:pb-16 space-y-8 sm:space-y-14">
+    <div className="pb-8 sm:pb-16 space-y-5 sm:space-y-14">
       <SEO
         title="LoveYouTools – Free Online Tools, Made Simple"
         description={`Fast, easy and secure online tools for everyday tasks. Access ${tools.length} free browser-based PDF, image, text, developer, and utility tools with no sign-up.`}
@@ -629,16 +629,16 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
       {/* 1. HERO SECTION */}
       <section className="pb-hero-bg border-b border-border/60 overflow-x-clip">
-        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-7 sm:pt-12 sm:pb-14 lg:pt-14 lg:pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-10">
+        <div className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8 pt-4 pb-5 sm:pt-12 sm:pb-14 lg:pt-14 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-10">
             {/* Left Copy & Search */}
             <div className="lg:col-span-7 text-center lg:text-left min-w-0">
-              <h1 className="text-[28px] sm:text-5xl lg:text-[54px] font-extrabold tracking-[-0.03em] text-text-primary leading-[1.08]">
+              <h1 className="text-[24px] sm:text-5xl lg:text-[54px] font-extrabold tracking-[-0.03em] text-text-primary leading-[1.08]">
                 Free Online Tools,
                 <br />
                 <span className="pb-gradient-text">Made Simple</span>
               </h1>
-              <p className="mt-2.5 sm:mt-4 text-[13px] sm:text-lg text-text-secondary max-w-xl mx-auto lg:mx-0 leading-relaxed">
+              <p className="mt-2 sm:mt-4 text-[12.5px] sm:text-lg text-text-secondary max-w-xl mx-auto lg:mx-0 leading-snug sm:leading-relaxed">
                 Fast, easy and secure tools for everyday tasks.
               </p>
 
@@ -721,7 +721,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
               </div>
 
               {/* Feature Indicators (quiet unboxed inline strip) */}
-              <div className="mt-4 sm:mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 sm:gap-x-3.5 gap-y-1 text-[11px] sm:text-[13px] font-semibold text-text-secondary">
+              <div className="mt-3 sm:mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-2 sm:gap-x-3.5 gap-y-0.5 text-[10.5px] sm:text-[13px] font-semibold text-text-secondary">
                 <span className="text-text-primary">100+ Tools</span>
                 <span className="text-border" aria-hidden="true">|</span>
                 <span>Free to Use</span>
@@ -734,7 +734,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
             {/* Right Illustration */}
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="relative w-full max-w-[290px] sm:max-w-[400px] lg:max-w-[470px] aspect-[4/3] flex items-center justify-center">
+              <div className="relative w-full max-w-[215px] sm:max-w-[400px] lg:max-w-[470px] aspect-[4/3] flex items-center justify-center">
                 {!heroImgFailed ? (
                   <img
                     src={heroLaptopImg}
@@ -770,7 +770,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           }
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-4">
           {popularTools.map((tool) => {
             return (
               <Link
@@ -778,23 +778,23 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 to={`/${tool.id}`}
                 onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
                 onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
-                className="group pb-card bg-surface border border-border hover:border-accent/45 rounded-2xl p-3 sm:p-5 flex flex-col justify-between min-w-0"
+                className="group pb-card bg-surface border border-border hover:border-accent/45 rounded-xl sm:rounded-2xl p-2 sm:p-5 flex flex-col justify-between min-w-0"
               >
                 <div>
                   <div
-                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl mb-2.5 sm:mb-3.5 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
+                    className={`w-8 h-8 sm:w-12 sm:h-12 rounded-lg sm:rounded-2xl flex items-center justify-center text-base sm:text-2xl mb-1.5 sm:mb-3.5 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
                     aria-hidden="true"
                   >
                     {tool.i}
                   </div>
-                  <h3 className="text-[13px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug line-clamp-2">
+                  <h3 className="text-[12px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug line-clamp-2">
                     {tool.n}
                   </h3>
-                  <p className="text-[11px] sm:text-[13px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+                  <p className="text-[10.5px] sm:text-[13px] text-text-secondary mt-0.5 sm:mt-1 line-clamp-2 leading-snug sm:leading-relaxed">
                     {tool.d}
                   </p>
                 </div>
-                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-accent-hover transition-colors">
+                <div className="mt-1.5 sm:mt-3.5 inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-bold text-accent group-hover:text-accent-hover transition-colors">
                   Open tool
                   <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>
@@ -805,20 +805,20 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           {/* 8th balanced Explore card */}
           <Link
             to="/all"
-            className="group pb-card bg-gradient-to-br from-[#FFF4EC] to-[#FFF9F2] dark:from-[#2B1C13] dark:to-[#192038] border border-accent/25 hover:border-accent/55 rounded-2xl p-3 sm:p-5 flex flex-col justify-between min-w-0"
+            className="group pb-card bg-gradient-to-br from-[#FFF4EC] to-[#FFF9F2] dark:from-[#2B1C13] dark:to-[#192038] border border-accent/25 hover:border-accent/55 rounded-xl sm:rounded-2xl p-2 sm:p-5 flex flex-col justify-between min-w-0"
           >
             <div>
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl pb-gradient text-white flex items-center justify-center mb-2.5 sm:mb-3.5 shadow-sm">
-                <LayoutGrid className="w-5 h-5 sm:w-6 sm:h-6" />
+              <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-lg sm:rounded-2xl pb-gradient text-white flex items-center justify-center mb-1.5 sm:mb-3.5 shadow-sm">
+                <LayoutGrid className="w-4 h-4 sm:w-6 sm:h-6" />
               </div>
-              <h3 className="text-[13px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
+              <h3 className="text-[12px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
                 Explore All {tools.length}+ Tools
               </h3>
-              <p className="text-[11px] sm:text-[13px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+              <p className="text-[10.5px] sm:text-[13px] text-text-secondary mt-0.5 sm:mt-1 line-clamp-2 leading-snug sm:leading-relaxed">
                 Browse calculators, print studios, converters &amp; developer helpers.
               </p>
             </div>
-            <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent">
+            <div className="mt-1.5 sm:mt-3.5 inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-bold text-accent">
               Browse directory
               <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
             </div>
@@ -827,7 +827,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
       </section>
 
       {/* 2B. ALL CATEGORIES SHOWCASE */}
-      <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
+      <section className="max-w-[1320px] mx-auto px-2 sm:px-6 lg:px-8">
         <SectionHeading
           title="All Categories"
           subtitle="Explore every tool category available on LoveYouTools."
@@ -841,17 +841,17 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           }
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3.5">
           {ALL_CATEGORY_CARDS.map((cat) => {
             const Icon = cat.icon;
             return (
               <Link
                 key={cat.id}
                 to={cat.to}
-                className="group pb-card bg-surface border border-border hover:border-accent/50 rounded-2xl p-3 sm:p-4 flex items-start gap-2.5 sm:gap-3 min-w-0"
+                className="group pb-card bg-surface border border-border hover:border-accent/50 rounded-xl sm:rounded-2xl p-2 sm:p-4 flex items-start gap-2 sm:gap-3 min-w-0"
               >
                 <div
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${LIGHT_ORANGE_ICON}`}
                   aria-hidden="true"
                 >
                   <Icon className="w-4 h-4 sm:w-5 sm:h-5" />

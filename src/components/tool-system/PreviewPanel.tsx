@@ -9,8 +9,8 @@ interface PreviewPanelProps {
   type?: 'image' | 'pdf' | 'doc';
 }
 
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 5;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 6;
 
 export default function PreviewPanel({ file, type }: PreviewPanelProps) {
   const [zoom, setZoom] = useState(1);
