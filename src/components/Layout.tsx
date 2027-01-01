@@ -330,7 +330,7 @@ export default function Layout() {
     <div
       className={
         showGlobalChrome
-          ? 'min-h-screen flex flex-col bg-bg text-text-primary overflow-x-clip'
+          ? 'min-h-screen flex flex-col bg-bg text-text-primary lg:overflow-x-clip'
           : 'min-h-[100dvh] flex flex-col bg-bg text-text-primary'
       }
     >
@@ -822,7 +822,13 @@ export default function Layout() {
       )}
 
       {/* Main Content — single stable tree so active tools never unmount in focus mode */}
-      <main className="flex-1 min-w-0 flex flex-col">
+      <main
+        className="flex-1 min-w-0 flex flex-col overflow-x-auto lg:overflow-x-visible"
+        style={{
+          WebkitOverflowScrolling: 'touch',
+          touchAction: 'pan-x pan-y pinch-zoom',
+        }}
+      >
         <Suspense fallback={<RouteSkeleton />}>
           <Outlet />
         </Suspense>

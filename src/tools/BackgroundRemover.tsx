@@ -1884,7 +1884,7 @@ export default function BackgroundRemover() {
                             </div>
 
                             {/* Source Tabs */}
-                            <div className="grid grid-cols-4 gap-1 p-1 bg-bg-secondary rounded-xl border border-border/60">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-bg-secondary rounded-xl border border-border/60">
                               {(
                                 [
                                   { id: 'colors', label: 'Colors' },

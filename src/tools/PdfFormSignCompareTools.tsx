@@ -388,7 +388,7 @@ function PdfFormFiller() {
             {/* Click-to-place text / check / date stamps */}
             <div className="rounded-xl border border-border bg-bg-secondary/35 p-3 space-y-2.5">
               <div className="text-xs font-bold">Click Anywhere on Page to Fill</div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[
                   { id: 'text', label: 'Text', icon: Type },
                   { id: 'check', label: 'Check', icon: Check },

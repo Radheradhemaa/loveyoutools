@@ -2312,11 +2312,11 @@ export default function ImageToText() {
 
               {/* Sticky Bottom Copy & Export Footer */}
               <div className="p-3 sm:p-4 bg-white border-t border-gray-200 space-y-2.5 shrink-0">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-gray-600 uppercase flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5" /> Export
                   </span>
-                  <div className="grid grid-cols-4 gap-1 bg-gray-100 p-0.5 rounded-lg flex-1 max-w-[230px]">
+                  <div className="grid grid-cols-4 gap-1 bg-gray-100 p-0.5 rounded-lg flex-1 min-w-[180px] sm:max-w-[230px]">
                     {(['txt', 'md', 'doc', 'json'] as ExportExt[]).map((ext) => (
                       <button
                         key={ext}

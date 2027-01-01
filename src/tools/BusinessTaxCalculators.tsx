@@ -241,7 +241,7 @@ function GstCalculatorIndia() {
 
             <div className="space-y-1.5">
               <label className="fl text-xs">Indian GST Slab Rate (%)</label>
-              <div className="grid grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {INDIA_GST_SLABS.map((slab) => (
                   <button
                     key={slab}

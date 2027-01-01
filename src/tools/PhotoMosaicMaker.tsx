@@ -487,7 +487,7 @@ export default function PhotoMosaicMaker() {
             {/* 5 Tile Shapes */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-text-secondary">Tile Shape</label>
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
                 {(['square', 'rounded', 'circle', 'hexagon', 'diamond'] as TileShape[]).map((sh) => (
                   <button
                     key={sh}

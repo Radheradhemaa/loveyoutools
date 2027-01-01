@@ -432,7 +432,7 @@ export default function ImageBorderFrameMaker() {
 
             <div className="space-y-1.5">
               <label className="fl">Output Canvas Fit</label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(['original', '1:1', '4:5', '16:9'] as AspectFitId[]).map((fit) => (
                   <button
                     key={fit}

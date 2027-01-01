@@ -820,7 +820,7 @@ export default function RotateFlipImage() {
                         <span className="text-[10px] font-bold text-gray-600 uppercase">
                           Corner Fill Background
                         </span>
-                        <div className="grid grid-cols-4 gap-1.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                           {(
                             [
                               { id: 'transparent', label: 'Clear' },

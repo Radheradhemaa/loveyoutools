@@ -1104,7 +1104,7 @@ export default function IdCardPrintStudio({ variant }: IdCardPrintStudioProps) {
               </div>
 
               {/* Compact 4-button Export Strip */}
-              <div className="grid grid-cols-4 gap-1.5 shrink-0 pt-0.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 shrink-0 pt-0.5">
                 <button
                   type="button"
                   disabled={exporting !== null}

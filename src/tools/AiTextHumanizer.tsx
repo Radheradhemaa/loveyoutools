@@ -694,7 +694,7 @@ export default function AiTextHumanizer() {
 
           {/* Input Metrics & Action */}
           <div className="space-y-4 pt-2">
-            <div className="grid grid-cols-4 gap-2 py-2 px-3 bg-bg-primary border border-border rounded-xl text-center text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 py-2 px-3 bg-bg-primary border border-border rounded-xl text-center text-xs">
               <div>
                 <p className="text-text-muted text-[10px] font-semibold uppercase">Words</p>
                 <p className="font-bold text-text-primary mt-0.5">{inputMetrics.words}</p>
@@ -790,7 +790,7 @@ export default function AiTextHumanizer() {
 
           {/* Output Metrics & Actions */}
           <div className="space-y-4 pt-2">
-            <div className="grid grid-cols-4 gap-2 py-2 px-3 bg-bg-primary border border-border rounded-xl text-center text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 py-2 px-3 bg-bg-primary border border-border rounded-xl text-center text-xs">
               <div>
                 <p className="text-text-muted text-[10px] font-semibold uppercase">Words</p>
                 <p className="font-bold text-text-primary mt-0.5">{outputMetrics.words}</p>

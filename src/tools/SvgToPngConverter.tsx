@@ -731,7 +731,7 @@ export default function SvgToPngConverter() {
 
                     <div className="space-y-2">
                       <span className="text-[10px] font-bold text-text-muted uppercase block">Resolution</span>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(['1x', '2x', '4x', 'custom'] as const).map((res) => (
                           <button
                             key={res}

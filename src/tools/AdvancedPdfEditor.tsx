@@ -3370,7 +3370,7 @@ const PdfEditorWorkspace = React.forwardRef(
 
     return (
       <div
-        className={`flex flex-col h-screen overflow-hidden bg-[#f0f2f5] font-sans ${state.isDarkMode ? "dark" : ""}`}
+        className={`flex flex-col min-h-[100dvh] lg:h-screen lg:overflow-hidden bg-[#f0f2f5] font-sans ${state.isDarkMode ? "dark" : ""}`}
       >
         {/* Top Navbar */}
         <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4 z-50 shrink-0 shadow-sm">

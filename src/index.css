@@ -110,7 +110,8 @@
 
 @layer components {
   .ws {
-    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-1.5 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-clip;
+    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-1.5 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-auto lg:overflow-x-clip;
+    -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y pinch-zoom;
   }
   .ws table,
