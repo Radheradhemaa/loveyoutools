@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Copy, Twitter, CheckCircle2, Facebook, MessageCircle, Instagram, BookOpen, Star } from 'lucide-react';
+import { ChevronRight, Copy, Twitter, CheckCircle2, Facebook, MessageCircle, Instagram, BookOpen, Star, ZoomIn, ZoomOut } from 'lucide-react';
 import { tools, categories } from '../data/tools';
 import { getRankedTools } from '../utils/toolRanking';
 import type { BlogPost } from '../data/blog';
@@ -148,6 +148,7 @@ export default function ToolPage() {
   const resolvedId = cleanId === 'pdf-to-text' ? 'pdf-to-word' : cleanId;
   const tool = tools.find(t => t.id.toLowerCase() === resolvedId);
   const [copied, setCopied] = useState(false);
+  const [uiZoom, setUiZoom] = useState(1);
   const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
   const [fallbackHandoffFiles, setFallbackHandoffFiles] = useState<File[] | null>(null);
   const toolRef = useRef<HTMLDivElement>(null);
@@ -156,6 +157,7 @@ export default function ToolPage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
+    setUiZoom(1);
   }, [id, tool]);
 
   useEffect(() => {
@@ -665,7 +667,11 @@ export default function ToolPage() {
   const toolIsFav = isFavorite(tool.id);
 
   return (
-    <div className={`${isFocusMode ? 'w-full min-h-[100dvh] p-0 m-0' : 'max-w-[1360px] mx-auto px-2 sm:px-6 lg:px-8 py-2 sm:py-6'}`} ref={toolRef}>
+    <div
+      className={`${isFocusMode ? 'w-full min-h-[100dvh] max-w-full overflow-x-clip px-1.5 sm:px-3 py-1.5 sm:py-2 m-0' : 'max-w-[1360px] mx-auto px-1.5 sm:px-6 lg:px-8 py-2 sm:py-6 overflow-x-clip'}`}
+      style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+      ref={toolRef}
+    >
       <SEO 
         title={pageTitle}
         description={pageDesc}
@@ -774,6 +780,41 @@ export default function ToolPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Compact manual view zoom bar for all tools on small mobile screens */}
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-border/60 lg:hidden">
+                  <span className="text-[10.5px] font-medium text-text-muted">
+                    Pinch screen or adjust view size
+                  </span>
+                  <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-bg p-0.5 shrink-0" role="group" aria-label="Tool view zoom">
+                    <button
+                      type="button"
+                      onClick={() => setUiZoom((z) => Math.max(0.65, Math.round((z - 0.1) * 100) / 100))}
+                      disabled={uiZoom <= 0.651}
+                      aria-label="Make tool view smaller"
+                      className="w-7 h-6 rounded-full flex items-center justify-center text-text-primary hover:bg-surface disabled:opacity-35 cursor-pointer"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUiZoom(1)}
+                      aria-label="Reset tool view size to 100%"
+                      className="min-w-[40px] px-1 text-[10.5px] font-bold text-text-primary tabular-nums cursor-pointer"
+                    >
+                      {Math.round(uiZoom * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUiZoom((z) => Math.min(1.6, Math.round((z + 0.1) * 100) / 100))}
+                      disabled={uiZoom >= 1.599}
+                      aria-label="Make tool view larger"
+                      className="w-7 h-6 rounded-full flex items-center justify-center text-text-primary hover:bg-surface disabled:opacity-35 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -816,7 +857,13 @@ export default function ToolPage() {
           )}
 
           {/* Tool Workspace */}
-          <div className={isFocusMode ? 'flex-1 min-h-0 flex flex-col' : 'ws'}>
+          <div
+            className={isFocusMode ? 'flex-1 min-h-0 max-w-full overflow-x-auto flex flex-col' : 'ws overflow-x-auto'}
+            style={{
+              touchAction: 'pan-x pan-y pinch-zoom',
+              ...(uiZoom !== 1 ? { zoom: uiZoom } : {}),
+            }}
+          >
             <Suspense fallback={<ToolLoader />}>
               {renderTool()}
             </Suspense>

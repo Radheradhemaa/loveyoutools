@@ -9,6 +9,10 @@ interface SEOProps {
   type?: 'website' | 'article' | 'SoftwareApplication';
   schema?: unknown;
   noindex?: boolean;
+  publishedTime?: string;
+  modifiedTime?: string;
+  section?: string;
+  author?: string;
 }
 
 const BASE_URL = 'https://loveyoutools.in';
@@ -45,6 +49,10 @@ export default function SEO({
   type = 'website',
   schema,
   noindex = false,
+  publishedTime,
+  modifiedTime,
+  section,
+  author,
 }: SEOProps) {
   const siteName = 'LoveYouTools';
   const trimmedTitle = title.trim();
@@ -80,6 +88,18 @@ export default function SEO({
       <meta property="og:image" content={absoluteImage} />
       <meta property="og:site_name" content={siteName} />
       <meta property="og:locale" content="en_US" />
+      {type === 'article' && publishedTime && (
+        <meta property="article:published_time" content={publishedTime} />
+      )}
+      {type === 'article' && modifiedTime && (
+        <meta property="article:modified_time" content={modifiedTime} />
+      )}
+      {type === 'article' && section && (
+        <meta property="article:section" content={section} />
+      )}
+      {type === 'article' && author && (
+        <meta property="article:author" content={author} />
+      )}
 
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />

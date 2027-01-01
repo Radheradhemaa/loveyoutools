@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useToolWindowMode } from '../contexts/FocusModeContext';
+import PreviewZoomBar from '../components/tool-system/PreviewZoomBar';
+import { usePinchZoom } from '../lib/usePinchZoom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,8 +27,6 @@ import {
   Unlock,
   Upload,
   XCircle,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   DEFAULT_CUSTOM_DOC_RULE,
@@ -149,7 +150,7 @@ function NumberField({ label, value, min, max, suffix, onChange }: NumberFieldPr
           const clamped = Math.max(min, Math.min(max, parsed));
           if (clamped !== value) onChange(clamped);
         }}
-        className="w-full rounded-lg border border-border bg-bg-secondary px-2 py-1 font-mono text-xs text-text-primary focus:outline-none focus:border-accent"
+        className="w-full rounded-lg border border-border bg-bg-secondary px-2 py-1.5 font-mono text-[16px] sm:text-xs text-text-primary focus:outline-none focus:border-accent"
       />
     </label>
   );
@@ -189,6 +190,7 @@ export default function GovernmentFormPhotoChecker() {
   useToolWindowMode(Boolean(uploaded));
   const [fixed, setFixed] = useState<FixedResult | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('framed');
+  const [imgViewZoom, setImgViewZoom] = useState<number>(1);
   const [bgFixMode, setBgFixMode] = useState<BgFixMode>('white');
   const [docFixMode, setDocFixMode] = useState<DocFixMode>('color-clean');
   const [isDragging, setIsDragging] = useState(false);
@@ -198,8 +200,19 @@ export default function GovernmentFormPhotoChecker() {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const imgViewStageRef = useRef<HTMLDivElement>(null);
   const uploadedUrlRef = useRef<string | null>(null);
   const fixedUrlRef = useRef<string | null>(null);
+
+  usePinchZoom(imgViewStageRef, {
+    zoom: imgViewZoom,
+    onZoomChange: setImgViewZoom,
+    min: 0.5,
+    max: 5,
+    resetValue: 1,
+    doubleTapZoom: 2,
+    enabled: Boolean(uploaded) && (previewTab !== 'framed' || kind !== 'photo'),
+  });
   const alignedCacheRef = useRef<{
     img: HTMLImageElement;
     angleDeg: number;
@@ -633,6 +646,7 @@ export default function GovernmentFormPhotoChecker() {
       uploadedUrlRef.current = url;
       setFixed(null);
       setFraming({ ...DEFAULT_PHOTO_FRAMING });
+      setImgViewZoom(1);
       setAlignMessage(null);
       setPreviewTab('framed');
       setUploaded({ file, url, img });
@@ -652,6 +666,7 @@ export default function GovernmentFormPhotoChecker() {
     setUploaded(null);
     setFixed(null);
     setFraming({ ...DEFAULT_PHOTO_FRAMING });
+    setImgViewZoom(1);
     setAlignMessage(null);
     setPreviewTab('framed');
     setErrorMsg(null);
@@ -745,27 +760,87 @@ export default function GovernmentFormPhotoChecker() {
 
   const extLabel = FORMAT_LABELS[outputFormat];
 
+  const jumpToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2 sm:space-y-2.5 max-w-full min-w-0">
+      {/* Compact sticky navigation bar shown while a photo is loaded (focus mode) so all sections stay reachable on mobile */}
+      {uploaded && (
+        <div className="sticky top-0 z-30 -mx-1.5 px-2 sm:mx-0 sm:px-3 py-1.5 bg-surface/95 backdrop-blur-md border-b border-border flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[11.5px] sm:text-xs font-extrabold text-text-primary truncate">
+              Form Checker
+            </span>
+            {displayReport && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono shrink-0 ${
+                  displayReport.overallStatus === 'pass'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : displayReport.overallStatus === 'warn'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                }`}
+              >
+                {displayReport.score}%
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpToSection('gov-rules-panel')}
+              className="px-2 py-1 rounded-md text-[10.5px] font-bold bg-bg-secondary border border-border text-text-secondary hover:text-accent cursor-pointer"
+            >
+              Rules
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToSection('gov-preview-panel')}
+              className="px-2 py-1 rounded-md text-[10.5px] font-bold bg-bg-secondary border border-border text-text-secondary hover:text-accent cursor-pointer"
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToSection('gov-report-panel')}
+              className="px-2 py-1 rounded-md text-[10.5px] font-bold bg-accent/10 border border-accent/30 text-accent cursor-pointer"
+            >
+              Report
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              aria-label="Close and upload new image"
+              className="px-2 py-1 rounded-md text-[10.5px] font-bold text-text-muted hover:text-text-primary hover:bg-bg-secondary cursor-pointer"
+            >
+              New
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Privacy bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-emerald-900 dark:text-emerald-200">
         <div className="flex items-center gap-1.5 min-w-0">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span className="truncate">Instant local check &amp; Auto-Fix — no files stored.</span>
+          <span className="leading-snug">Instant local check &amp; Auto-Fix — no files stored.</span>
         </div>
-        <span className="text-[10.5px] font-mono bg-surface/75 px-2 py-0.5 rounded-full border border-emerald-500/20 shrink-0">
+        <span className="text-[10px] sm:text-[10.5px] font-mono bg-surface/80 px-2 py-0.5 rounded-full border border-emerald-500/20 whitespace-nowrap">
           {activeRule.minKb}–{activeRule.maxKb} KB · {activeRule.recommendedWidthPx}×{activeRule.recommendedHeightPx} px · {extLabel}
         </span>
       </div>
 
       {/* Portal Presets + Mode Tabs + Manual Size & Dimensions */}
-      <div className="rounded-xl border border-border bg-surface p-3 space-y-2 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 bg-bg-secondary p-0.5 rounded-lg border border-border">
+      <div id="gov-rules-panel" className="scroll-mt-14 rounded-xl border border-border bg-surface p-2 sm:p-3 space-y-2 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1 bg-bg-secondary p-0.5 rounded-lg border border-border max-w-full overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => handleSelectKind('photo')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                 kind === 'photo' ? 'bg-accent text-white shadow-xs' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -774,7 +849,7 @@ export default function GovernmentFormPhotoChecker() {
             <button
               type="button"
               onClick={() => handleSelectKind('signature')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                 kind === 'signature' ? 'bg-accent text-white shadow-xs' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -783,7 +858,7 @@ export default function GovernmentFormPhotoChecker() {
             <button
               type="button"
               onClick={() => handleSelectKind('document')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                 kind === 'document' ? 'bg-accent text-white shadow-xs' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -792,19 +867,19 @@ export default function GovernmentFormPhotoChecker() {
           </div>
 
           {activePreset && (
-            <span className="text-[11px] text-text-muted truncate max-w-full sm:max-w-[55%]">
+            <span className="text-[10.5px] sm:text-[11px] text-text-muted leading-snug max-w-full sm:max-w-[55%]">
               <strong>{activePreset.authority}:</strong> {activePreset.note}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-nowrap sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5">
           {GOV_EXAM_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => handleSelectPreset(p.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
                 presetId === p.id
                   ? 'bg-accent text-white border-accent'
                   : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
@@ -816,7 +891,7 @@ export default function GovernmentFormPhotoChecker() {
           <button
             type="button"
             onClick={() => handleSelectPreset('custom')}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 transition-all ${
+            className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 transition-all ${
               isCustom
                 ? 'bg-accent text-white border-accent'
                 : 'bg-bg-secondary border-border text-text-primary hover:border-accent/50'
@@ -1020,14 +1095,14 @@ export default function GovernmentFormPhotoChecker() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start min-w-0">
           {/* Compact Preview, Direct Touch/Mouse Adjustment & Auto-Fix Panel */}
-          <div className="lg:col-span-5 rounded-xl border border-border bg-surface p-3 space-y-2.5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div id="gov-preview-panel" className="scroll-mt-14 lg:col-span-5 rounded-xl border border-border bg-surface p-2 sm:p-3 space-y-2 shadow-xs min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setPreviewTab('framed')}
+                  onClick={() => { setPreviewTab('framed'); setImgViewZoom(1); }}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                     previewTab === 'framed'
                       ? 'bg-accent text-white shadow-xs'
@@ -1038,7 +1113,7 @@ export default function GovernmentFormPhotoChecker() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPreviewTab('original')}
+                  onClick={() => { setPreviewTab('original'); setImgViewZoom(1); }}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                     previewTab === 'original'
                       ? 'bg-accent text-white shadow-xs'
@@ -1050,7 +1125,7 @@ export default function GovernmentFormPhotoChecker() {
                 {fixed && (
                   <button
                     type="button"
-                    onClick={() => setPreviewTab('fixed')}
+                    onClick={() => { setPreviewTab('fixed'); setImgViewZoom(1); }}
                     className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                       previewTab === 'fixed'
                         ? 'bg-emerald-600 text-white shadow-xs'
@@ -1061,7 +1136,7 @@ export default function GovernmentFormPhotoChecker() {
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => inputRef.current?.click()}
@@ -1079,9 +1154,9 @@ export default function GovernmentFormPhotoChecker() {
               </div>
             </div>
 
-            {/* Compact direct mouse / touch interactive preview stage */}
-            <div className="rounded-xl border border-border bg-bg-secondary/75 p-2.5 flex flex-col items-center justify-center gap-1.5">
-              {previewTab === 'framed' ? (
+            {/* Compact direct mouse / touch interactive preview stage with pinch & manual zoom on ALL tabs */}
+            <div className="rounded-xl border border-border bg-bg-secondary/75 p-2 flex flex-col items-center justify-center gap-2 min-w-0">
+              {previewTab === 'framed' && kind === 'photo' ? (
                 <div className="relative inline-flex max-w-full items-center justify-center select-none">
                   <canvas
                     ref={previewCanvasRef}
@@ -1090,15 +1165,11 @@ export default function GovernmentFormPhotoChecker() {
                     onPointerMove={handleCanvasPointerMove}
                     onPointerUp={handleCanvasPointerUp}
                     onPointerCancel={handleCanvasPointerUp}
-                    className={`max-h-[300px] sm:max-h-[330px] max-w-full w-auto h-auto rounded-lg shadow-sm border border-black/15 dark:border-white/15 bg-white object-contain ${
-                      kind === 'photo'
-                        ? isPanning
-                          ? 'cursor-grabbing touch-none'
-                          : 'cursor-grab touch-none'
-                        : ''
+                    className={`max-h-[260px] sm:max-h-[330px] max-w-full w-auto h-auto rounded-lg shadow-sm border border-black/15 dark:border-white/15 bg-white object-contain ${
+                      isPanning ? 'cursor-grabbing touch-none' : 'cursor-grab touch-none'
                     }`}
                   />
-                  {kind === 'photo' && showPassportGuide && (
+                  {showPassportGuide && (
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 rounded-lg overflow-hidden"
@@ -1112,10 +1183,62 @@ export default function GovernmentFormPhotoChecker() {
                   )}
                 </div>
               ) : (
-                <img
-                  src={previewTab === 'fixed' && fixed ? fixed.url : uploaded.url}
-                  alt={previewTab === 'fixed' ? 'Auto-fixed preview' : 'Uploaded original preview'}
-                  className="max-h-[300px] sm:max-h-[330px] w-auto max-w-full rounded-lg shadow-sm border border-border bg-white object-contain"
+                <div
+                  ref={imgViewStageRef}
+                  className="w-full max-h-[280px] sm:max-h-[340px] overflow-auto rounded-lg bg-surface/60 border border-border/70 p-1.5 custom-scrollbar"
+                  style={{ touchAction: 'pan-x pan-y pinch-zoom', WebkitOverflowScrolling: 'touch' }}
+                >
+                  <div className={`min-w-full min-h-full flex items-center justify-center ${imgViewZoom <= 1 ? 'w-full' : 'w-max mx-auto'}`}>
+                    {previewTab === 'framed' ? (
+                      <canvas
+                        ref={previewCanvasRef}
+                        aria-label={`Live ${kind} preview canvas`}
+                        style={{
+                          width: imgViewZoom === 1 ? 'auto' : `${Math.round(Math.min(540, Math.max(260, activeRule.recommendedWidthPx)) * imgViewZoom)}px`,
+                          maxWidth: imgViewZoom <= 1 ? '100%' : 'none',
+                          maxHeight: imgViewZoom <= 1 ? '250px' : 'none',
+                        }}
+                        className="w-auto h-auto rounded-md shadow-sm border border-black/15 dark:border-white/15 bg-white object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={previewTab === 'fixed' && fixed ? fixed.url : uploaded.url}
+                        alt={previewTab === 'fixed' ? 'Auto-fixed preview' : 'Uploaded original preview'}
+                        style={{
+                          width: imgViewZoom === 1 ? 'auto' : `${Math.round(320 * imgViewZoom)}px`,
+                          maxWidth: imgViewZoom <= 1 ? '100%' : 'none',
+                          maxHeight: imgViewZoom <= 1 ? '250px' : 'none',
+                        }}
+                        className="w-auto rounded-md shadow-sm border border-border bg-white object-contain"
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Docked universal PreviewZoomBar for hand zoom + pinch hint */}
+              {previewTab === 'framed' && kind === 'photo' ? (
+                <PreviewZoomBar
+                  zoom={framing.zoom}
+                  onZoomChange={(nextZoom) =>
+                    setFraming((prev) => ({
+                      ...prev,
+                      zoom: Math.max(0.35, Math.min(6, nextZoom)),
+                    }))
+                  }
+                  min={0.35}
+                  max={6}
+                  step={0.1}
+                  resetValue={1}
+                />
+              ) : (
+                <PreviewZoomBar
+                  zoom={imgViewZoom}
+                  onZoomChange={setImgViewZoom}
+                  min={0.5}
+                  max={5}
+                  step={0.25}
+                  resetValue={1}
                 />
               )}
 
@@ -1125,18 +1248,14 @@ export default function GovernmentFormPhotoChecker() {
                     <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-text-secondary">
                       {activeRule.recommendedWidthPx}×{activeRule.recommendedHeightPx} px
                     </span>
-                    {kind === 'photo' && (
-                      <>
-                        <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-text-secondary">
-                          {Math.round(framing.zoom * 100)}%
-                          {Math.abs(framing.rotationDeg ?? 0) >= 0.1
-                            ? ` · ${(framing.rotationDeg ?? 0) > 0 ? '+' : ''}${(framing.rotationDeg ?? 0).toFixed(1)}°`
-                            : ''}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-sans text-text-muted">
-                          <Move className="w-3 h-3" /> Drag · Pinch/scroll
-                        </span>
-                      </>
+                    {kind === 'photo' ? (
+                      <span className="inline-flex items-center gap-1 font-sans text-text-muted">
+                        <Move className="w-3 h-3" /> Drag photo · Pinch/twist to zoom
+                      </span>
+                    ) : (
+                      <span className="font-sans text-text-muted">
+                        Pinch or slide to zoom in/out
+                      </span>
                     )}
                   </>
                 ) : previewTab === 'fixed' && fixed ? (
@@ -1159,7 +1278,7 @@ export default function GovernmentFormPhotoChecker() {
                     type="button"
                     disabled={isAligning}
                     onClick={handleAutoFaceAlign}
-                    className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent hover:bg-accent/90 disabled:opacity-70 text-white px-2.5 py-1.5 text-[11.5px] font-bold shadow-xs transition-all"
+                    className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent hover:bg-accent/90 disabled:opacity-70 text-white px-2.5 py-1.5 text-[11.5px] font-bold shadow-xs transition-all"
                   >
                     {isAligning ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1168,37 +1287,6 @@ export default function GovernmentFormPhotoChecker() {
                     )}
                     {isAligning ? 'Aligning...' : 'Auto Face Align'}
                   </button>
-
-                  <div className="inline-flex items-center rounded-lg border border-border bg-bg-secondary overflow-hidden">
-                    <button
-                      type="button"
-                      aria-label="Zoom out"
-                      onClick={() => {
-                        setFraming((prev) => ({
-                          ...prev,
-                          zoom: Math.max(0.35, Math.round((prev.zoom - 0.1) * 100) / 100),
-                        }));
-                        if (previewTab !== 'framed') setPreviewTab('framed');
-                      }}
-                      className="p-1.5 hover:bg-surface text-text-primary transition-colors"
-                    >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Zoom in"
-                      onClick={() => {
-                        setFraming((prev) => ({
-                          ...prev,
-                          zoom: Math.min(6, Math.round((prev.zoom + 0.1) * 100) / 100),
-                        }));
-                        if (previewTab !== 'framed') setPreviewTab('framed');
-                      }}
-                      className="p-1.5 border-l border-border hover:bg-surface text-text-primary transition-colors"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
 
                   <button
                     type="button"
@@ -1264,24 +1352,24 @@ export default function GovernmentFormPhotoChecker() {
             )}
 
             {displayReport && (
-              <div className="grid grid-cols-4 gap-1.5 text-[11px]">
-                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border min-w-0">
                   <div className="text-[9.5px] uppercase tracking-wider text-text-muted font-bold">Size</div>
-                  <div className="font-mono font-bold text-text-primary">{displayReport.fileKb.toFixed(1)} KB</div>
+                  <div className="font-mono font-bold text-text-primary whitespace-nowrap">{displayReport.fileKb.toFixed(1)} KB</div>
                 </div>
-                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border">
+                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border min-w-0">
                   <div className="text-[9.5px] uppercase tracking-wider text-text-muted font-bold">Pixels</div>
-                  <div className="font-mono font-bold text-text-primary truncate">
+                  <div className="font-mono font-bold text-text-primary whitespace-nowrap">
                     {displayReport.widthPx}×{displayReport.heightPx}
                   </div>
                 </div>
-                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border">
+                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border min-w-0">
                   <div className="text-[9.5px] uppercase tracking-wider text-text-muted font-bold">Format</div>
-                  <div className="font-mono font-bold text-text-primary">{displayReport.formatLabel}</div>
+                  <div className="font-mono font-bold text-text-primary whitespace-nowrap">{displayReport.formatLabel}</div>
                 </div>
-                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border">
+                <div className="rounded-lg bg-bg-secondary px-2 py-1.5 border border-border min-w-0">
                   <div className="text-[9.5px] uppercase tracking-wider text-text-muted font-bold">Print</div>
-                  <div className="font-mono font-bold text-text-primary text-[10px] truncate">{displayReport.estimatedPrintCm}</div>
+                  <div className="font-mono font-bold text-text-primary text-[10.5px] whitespace-nowrap">{displayReport.estimatedPrintCm}</div>
                 </div>
               </div>
             )}
@@ -1343,7 +1431,7 @@ export default function GovernmentFormPhotoChecker() {
                 </div>
               )}
 
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap sm:flex-nowrap gap-1.5">
                 <button
                   type="button"
                   disabled={isFixing}
@@ -1357,10 +1445,10 @@ export default function GovernmentFormPhotoChecker() {
                   type="button"
                   disabled={isFixing}
                   onClick={() => handleAutoFix(true)}
-                  className="btn bp flex-1 py-2 text-xs sm:text-sm gap-1.5 justify-center"
+                  className="btn bp flex-1 min-w-[160px] py-2 text-xs sm:text-sm gap-1.5 justify-center text-center leading-tight"
                 >
-                  {isFixing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  {isFixing ? fixStatus || 'Fixing...' : `Auto-Fix & Download ${extLabel}`}
+                  {isFixing ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Sparkles className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="break-words">{isFixing ? fixStatus || 'Fixing...' : `Auto-Fix & Download ${extLabel}`}</span>
                 </button>
               </div>
 
@@ -1387,17 +1475,17 @@ export default function GovernmentFormPhotoChecker() {
           </div>
 
           {/* Checklist Panel */}
-          <div className="lg:col-span-7 space-y-2.5">
+          <div id="gov-report-panel" className="scroll-mt-14 lg:col-span-7 space-y-2.5 min-w-0">
             {displayReport && (
               <>
-                <div className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 ${bannerTone(displayReport.overallStatus)}`}>
-                  <div>
-                    <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-80">
+                <div className={`rounded-xl border px-3 sm:px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 ${bannerTone(displayReport.overallStatus)}`}>
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wider opacity-80">
                       {previewTab === 'fixed' && fixed
                         ? 'Auto-Fixed File Report'
                         : `${activePreset?.shortName ?? 'Custom'} ${kind === 'photo' ? 'Photo' : kind === 'signature' ? 'Signature' : 'Document'} Report`}
                     </div>
-                    <h3 className="text-base font-extrabold leading-tight">
+                    <h3 className="text-sm sm:text-base font-extrabold leading-tight">
                       {displayReport.overallStatus === 'pass'
                         ? 'Ready to Upload!'
                         : displayReport.overallStatus === 'warn'
@@ -1405,7 +1493,7 @@ export default function GovernmentFormPhotoChecker() {
                           : 'Not Compliant — Click Auto-Fix'}
                     </h3>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="text-xl font-black font-mono leading-none">{displayReport.score}%</div>
                     <div className="text-[10px] font-semibold opacity-80">Score</div>
                   </div>
@@ -1413,18 +1501,18 @@ export default function GovernmentFormPhotoChecker() {
 
                 <div className="rounded-xl border border-border bg-surface divide-y divide-border overflow-hidden shadow-xs">
                   {displayReport.checks.map((c) => (
-                    <div key={c.id} className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <div key={c.id} className="px-2.5 sm:px-3 py-2 sm:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                       <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                           <span className="text-xs sm:text-sm font-bold text-text-primary">{c.label}</span>
                           {statusBadge(c.status)}
                         </div>
-                        <div className="text-[11px] text-text-secondary">
+                        <div className="text-[10.5px] sm:text-[11px] text-text-secondary break-words leading-snug">
                           <span className="font-semibold">Req:</span> {c.expected} · <span className="text-text-muted">{c.tip}</span>
                         </div>
                       </div>
                       <div className="sm:text-right shrink-0">
-                        <div className="text-[11px] font-mono font-bold text-text-primary bg-bg-secondary border border-border px-2 py-0.5 rounded-md inline-block">
+                        <div className="text-[10.5px] sm:text-[11px] font-mono font-bold text-text-primary bg-bg-secondary border border-border px-2 py-0.5 rounded-md inline-block max-w-full break-all">
                           {c.actual}
                         </div>
                       </div>
@@ -1435,17 +1523,17 @@ export default function GovernmentFormPhotoChecker() {
             )}
 
             {/* Quick cross-links */}
-            <div className="rounded-xl border border-border bg-surface px-3 py-2.5 flex flex-wrap items-center gap-2">
+            <div className="rounded-xl border border-border bg-surface px-2.5 sm:px-3 py-2.5 flex flex-wrap items-center gap-2">
               <span className="text-[10.5px] font-bold text-text-secondary uppercase tracking-wider shrink-0">More tools:</span>
               <div className="flex flex-wrap gap-1.5">
                 {RELATED_LINKS.map((link) => (
-                  <a
+                  <Link
                     key={link.href}
-                    href={link.href}
+                    to={link.href}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg-secondary hover:border-accent/60 px-2.5 py-1 text-[11px] font-semibold text-text-primary transition-colors"
                   >
                     {link.label} <ArrowRight className="w-3 h-3 text-accent" />
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>

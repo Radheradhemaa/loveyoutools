@@ -84,7 +84,7 @@ export default function BlogToolPreviewCard({ tool, title }: BlogToolPreviewCard
               to={`/${tool.id}`}
               onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
               onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
-              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[42px] px-6 sm:px-7 rounded-full bg-[#111827] hover:bg-black active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-md hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[42px] px-6 sm:px-7 rounded-full bg-gradient-to-r from-[#FB923C] via-[#F97316] to-[#EA580C] hover:brightness-105 active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-md shadow-orange-500/20 hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               <span>Open Tool</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

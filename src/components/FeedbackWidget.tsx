@@ -35,7 +35,7 @@ export default function FeedbackWidget() {
       </button>
 
       {isOpen && (
-        <div className="fixed bottom-24 right-6 w-[360px] bg-surface border border-border shadow-2xl rounded-2xl overflow-hidden z-50 flex flex-col">
+        <div className="fixed bottom-20 sm:bottom-24 right-3 sm:right-6 w-[min(360px,calc(100vw-1.5rem))] bg-surface border border-border shadow-2xl rounded-2xl overflow-hidden z-50 flex flex-col">
           <div className="bg-bg-secondary p-4 flex justify-between items-center border-b border-border">
             <h3 className="font-bold text-lg text-text-primary">
               {mode === 'whatsapp' ? 'WhatsApp Updates' : 'We value your input!'}

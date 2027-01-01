@@ -725,8 +725,11 @@ export default function BarcodeGenerator() {
 
       {/* Right Preview */}
       <main className="tool-main-preview">
-        <div className="preview-content-wrapper p-4 lg:p-8 flex flex-col gap-4">
-          <div className="flex-1 flex flex-col items-center justify-center p-4 overflow-hidden relative touch-none bg-bg-secondary/30 rounded-2xl border border-border shadow-inner min-h-[460px]">
+        <div className="preview-content-wrapper p-2 sm:p-4 lg:p-8 flex flex-col gap-3">
+          <div
+            className="flex-1 flex flex-col items-center justify-center p-3 sm:p-4 overflow-auto relative bg-bg-secondary/30 rounded-2xl border border-border shadow-inner min-h-[260px] sm:min-h-[420px]"
+            style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+          >
             
             {/* Top Toolbar in Preview */}
             <div className="absolute top-4 left-4 right-4 flex items-center justify-between pointer-events-none z-10">

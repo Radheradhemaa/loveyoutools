@@ -87,6 +87,7 @@
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    touch-action: pan-x pan-y pinch-zoom;
   }
 
   body {
@@ -109,7 +110,8 @@
 
 @layer components {
   .ws {
-    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-2 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-clip;
+    @apply bg-surface border border-border rounded-xl sm:rounded-[14px] p-1.5 sm:p-4 lg:p-5 shadow-sm max-w-full min-w-0 overflow-x-clip;
+    touch-action: pan-x pan-y pinch-zoom;
   }
   .ws table,
   .prose table {
@@ -268,13 +270,15 @@
       flex: 0 0 auto;
       height: auto;
       min-height: 180px;
-      max-height: 46dvh;
+      max-height: 58dvh;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
       @apply shrink-0 shadow-xs;
     }
 
     .tool-main-preview.is-cropping-mobile {
-      height: 48dvh;
-      max-height: 48dvh;
+      height: 54dvh;
+      max-height: 54dvh;
     }
 
     .tool-sidebar {
