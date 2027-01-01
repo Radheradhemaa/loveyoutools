@@ -50,7 +50,7 @@ export default function PhotoSeoSection() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-2 border-t border-stone-200 dark:border-stone-800 pt-4">
           <div className="inline-flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-            <Sparkles className="w-4 h-4 text-[#e8501a]" />
+            <Sparkles className="w-4 h-4 text-[#F97316]" />
             Real Browser AI Masking
           </div>
           <p className="text-xs sm:text-sm leading-relaxed text-stone-600 dark:text-stone-400">
@@ -62,7 +62,7 @@ export default function PhotoSeoSection() {
 
         <div className="space-y-2 border-t border-stone-200 dark:border-stone-800 pt-4">
           <div className="inline-flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-            <Film className="w-4 h-4 text-[#e8501a]" />
+            <Film className="w-4 h-4 text-[#F97316]" />
             Video Chroma Key &amp; AI Mode
           </div>
           <p className="text-xs sm:text-sm leading-relaxed text-stone-600 dark:text-stone-400">
@@ -74,7 +74,7 @@ export default function PhotoSeoSection() {
 
         <div className="space-y-2 border-t border-stone-200 dark:border-stone-800 pt-4">
           <div className="inline-flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-            <Layers className="w-4 h-4 text-[#e8501a]" />
+            <Layers className="w-4 h-4 text-[#F97316]" />
             Realistic Compositing &amp; Export
           </div>
           <p className="text-xs sm:text-sm leading-relaxed text-stone-600 dark:text-stone-400">
@@ -101,22 +101,22 @@ export default function PhotoSeoSection() {
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-xs sm:text-sm text-stone-600 dark:text-stone-400">
           <div className="space-y-1">
-            <span className="font-mono text-xs font-semibold text-[#e8501a]">01</span>
+            <span className="font-mono text-xs font-semibold text-[#F97316]">01</span>
             <h3 className="font-semibold text-stone-900 dark:text-stone-100">Upload or Capture</h3>
             <p>Drop a JPG, PNG, WebP, MP4, or WebM file, or take a photo directly with your camera.</p>
           </div>
           <div className="space-y-1">
-            <span className="font-mono text-xs font-semibold text-[#e8501a]">02</span>
+            <span className="font-mono text-xs font-semibold text-[#F97316]">02</span>
             <h3 className="font-semibold text-stone-900 dark:text-stone-100">Isolate Subject</h3>
             <p>Run automatic AI removal, switch on Green Screen chroma key, or refine edges with brush tools.</p>
           </div>
           <div className="space-y-1">
-            <span className="font-mono text-xs font-semibold text-[#e8501a]">03</span>
+            <span className="font-mono text-xs font-semibold text-[#F97316]">03</span>
             <h3 className="font-semibold text-stone-900 dark:text-stone-100">Replace &amp; Blend</h3>
             <p>Pick a library scene, color, gradient, blur, or custom background image/video and adjust shadow &amp; tone.</p>
           </div>
           <div className="space-y-1">
-            <span className="font-mono text-xs font-semibold text-[#e8501a]">04</span>
+            <span className="font-mono text-xs font-semibold text-[#F97316]">04</span>
             <h3 className="font-semibold text-stone-900 dark:text-stone-100">Preview &amp; Export</h3>
             <p>Compare before and after, then download Transparent PNG, JPG, WebP, MP4, or WebM locally.</p>
           </div>
@@ -136,7 +136,7 @@ export default function PhotoSeoSection() {
                 <button
                   type="button"
                   onClick={() => setOpenIdx(isOpen ? null : idx)}
-                  className="w-full flex items-center justify-between gap-4 py-4 text-left text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-[#e8501a] transition-colors"
+                  className="w-full flex items-center justify-between gap-4 py-4 text-left text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-[#F97316] transition-colors"
                   aria-expanded={isOpen}
                 >
                   <span>{item.q}</span>

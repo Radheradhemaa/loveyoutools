@@ -447,7 +447,7 @@ export default function PhotoFilters() {
                       step="0.05"
                       value={zoom}
                       onChange={(e) => setZoom(parseFloat(e.target.value))}
-                      className="w-20 sm:w-28 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                      className="w-20 sm:w-28 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                     />
                     <button
                       type="button"
@@ -519,7 +519,7 @@ export default function PhotoFilters() {
                       </div>
                     )}
                     {!isComparing && settings.isUltraHD && (
-                      <div className="absolute top-3 left-3 px-2.5 py-1 bg-[#e8501a]/90 text-white text-[10px] font-bold rounded-full shadow-sm uppercase tracking-wider flex items-center gap-1">
+                      <div className="absolute top-3 left-3 px-2.5 py-1 bg-[#F97316]/90 text-white text-[10px] font-bold rounded-full shadow-sm uppercase tracking-wider flex items-center gap-1">
                         <Sparkles className="w-3 h-3" /> Ultra HD
                       </div>
                     )}
@@ -536,13 +536,13 @@ export default function PhotoFilters() {
                 {isExporting && (
                   <div className="absolute inset-0 bg-black/45 backdrop-blur-xs z-40 flex items-center justify-center p-4">
                     <div className="bg-white rounded-xl p-4 shadow-xl border border-gray-200 max-w-xs w-full text-center space-y-2.5">
-                      <Loader2 className="w-8 h-8 animate-spin text-[#e8501a] mx-auto" />
+                      <Loader2 className="w-8 h-8 animate-spin text-[#F97316] mx-auto" />
                       <div className="text-sm font-extrabold text-gray-900">
                         Rendering Ultra HD Photo...
                       </div>
                       <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-[#e8501a] transition-all duration-150"
+                          className="h-full bg-[#F97316] transition-all duration-150"
                           style={{ width: `${Math.max(8, exportProgress)}%` }}
                         />
                       </div>
@@ -565,7 +565,7 @@ export default function PhotoFilters() {
                     onClick={() => setActiveTab('filters')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                       activeTab === 'filters'
-                        ? 'bg-white text-[#e8501a] shadow-xs'
+                        ? 'bg-white text-[#F97316] shadow-xs'
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
@@ -576,7 +576,7 @@ export default function PhotoFilters() {
                     onClick={() => setActiveTab('beautify')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                       activeTab === 'beautify'
-                        ? 'bg-white text-[#e8501a] shadow-xs'
+                        ? 'bg-white text-[#F97316] shadow-xs'
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
@@ -587,7 +587,7 @@ export default function PhotoFilters() {
                     onClick={() => setActiveTab('adjust')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                       activeTab === 'adjust'
-                        ? 'bg-white text-[#e8501a] shadow-xs'
+                        ? 'bg-white text-[#F97316] shadow-xs'
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
@@ -605,20 +605,20 @@ export default function PhotoFilters() {
                     onClick={() => updateSetting('isUltraHD', !settings.isUltraHD)}
                     className={`p-2.5 rounded-xl border text-left transition-all flex items-center justify-between ${
                       settings.isUltraHD
-                        ? 'border-[#e8501a] bg-[#e8501a]/8 ring-1 ring-[#e8501a]'
+                        ? 'border-[#F97316] bg-[#F97316]/8 ring-1 ring-[#F97316]'
                         : 'border-gray-200 bg-gray-50 hover:border-gray-300'
                     }`}
                   >
                     <div>
                       <div className="text-xs font-extrabold text-gray-900 flex items-center gap-1">
-                        <Sparkles className={`w-3.5 h-3.5 ${settings.isUltraHD ? 'text-[#e8501a]' : 'text-gray-500'}`} />
+                        <Sparkles className={`w-3.5 h-3.5 ${settings.isUltraHD ? 'text-[#F97316]' : 'text-gray-500'}`} />
                         Ultra HD
                       </div>
                       <div className="text-[10px] text-gray-500">Crisp 4K Detail</div>
                     </div>
                     <div
                       className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                        settings.isUltraHD ? 'bg-[#e8501a] text-white' : 'bg-gray-200'
+                        settings.isUltraHD ? 'bg-[#F97316] text-white' : 'bg-gray-200'
                       }`}
                     >
                       {settings.isUltraHD && <Check className="w-2.5 h-2.5" />}
@@ -658,7 +658,7 @@ export default function PhotoFilters() {
                       <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5">
                         <div className="flex justify-between text-xs font-bold text-gray-700">
                           <span>Filter Strength</span>
-                          <span className="text-[#e8501a] tabular-nums">{settings.presetIntensity}%</span>
+                          <span className="text-[#F97316] tabular-nums">{settings.presetIntensity}%</span>
                         </div>
                         <input
                           type="range"
@@ -666,7 +666,7 @@ export default function PhotoFilters() {
                           max="100"
                           value={settings.presetIntensity}
                           onChange={(e) => updateSetting('presetIntensity', Number(e.target.value))}
-                          className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                          className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                         />
                       </div>
                     )}
@@ -682,7 +682,7 @@ export default function PhotoFilters() {
                             onClick={() => updateSetting('presetId', preset.id)}
                             className={`group rounded-xl overflow-hidden border text-center transition-all bg-white ${
                               active
-                                ? 'border-[#e8501a] ring-2 ring-[#e8501a]/40 shadow-sm'
+                                ? 'border-[#F97316] ring-2 ring-[#F97316]/40 shadow-sm'
                                 : 'border-gray-200 hover:border-gray-300'
                             }`}
                           >
@@ -704,7 +704,7 @@ export default function PhotoFilters() {
                             </div>
                             <div
                               className={`py-1.5 px-1 text-[10px] font-bold truncate ${
-                                active ? 'text-[#e8501a] bg-[#e8501a]/5' : 'text-gray-700'
+                                active ? 'text-[#F97316] bg-[#F97316]/5' : 'text-gray-700'
                               }`}
                             >
                               {preset.name}
@@ -732,7 +732,7 @@ export default function PhotoFilters() {
                         <button
                           type="button"
                           onClick={applyAutoBeautify}
-                          className="flex-1 py-1.5 px-3 bg-[#e8501a] hover:bg-[#d04313] text-white text-xs font-bold rounded-lg transition-colors"
+                          className="flex-1 py-1.5 px-3 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold rounded-lg transition-colors"
                         >
                           Auto Beautify
                         </button>
@@ -914,7 +914,7 @@ export default function PhotoFilters() {
                     type="button"
                     onClick={handleDirectDownload}
                     disabled={isExporting || !naturalDims}
-                    className="flex-1 py-2.5 px-4 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-md shadow-[#e8501a]/20 disabled:opacity-50"
+                    className="flex-1 py-2.5 px-4 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-md shadow-[#F97316]/20 disabled:opacity-50"
                   >
                     {isExporting ? (
                       <>
@@ -960,7 +960,7 @@ function SliderControl({
     <div className="space-y-1.5">
       <div className="flex justify-between text-xs font-bold text-gray-700">
         <span>{label}</span>
-        <span className="text-[#e8501a] tabular-nums">
+        <span className="text-[#F97316] tabular-nums">
           {displayVal}
           {unit}
         </span>
@@ -971,7 +971,7 @@ function SliderControl({
         max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+        className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
       />
     </div>
   );

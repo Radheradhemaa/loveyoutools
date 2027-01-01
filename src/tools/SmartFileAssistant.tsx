@@ -1501,7 +1501,7 @@ export default function SmartFileAssistant() {
                         onChange={(e) =>
                           setOptions((o) => ({ ...o, quality: Number(e.target.value) / 100 }))
                         }
-                        className="mt-2 w-full accent-[#e8501a]"
+                        className="mt-2 w-full accent-[#F97316]"
                       />
                     </div>
                   )}
@@ -1559,7 +1559,7 @@ export default function SmartFileAssistant() {
                       type="checkbox"
                       checked={options.lockAspect !== false}
                       onChange={(e) => setOptions((o) => ({ ...o, lockAspect: e.target.checked }))}
-                      className="h-4 w-4 accent-[#e8501a]"
+                      className="h-4 w-4 accent-[#F97316]"
                     />
                     Lock aspect ratio
                   </label>
@@ -1582,7 +1582,7 @@ export default function SmartFileAssistant() {
                     step={0.2}
                     value={options.pdfScale ?? 1.8}
                     onChange={(e) => setOptions((o) => ({ ...o, pdfScale: Number(e.target.value) }))}
-                    className="mt-2 w-full accent-[#e8501a]"
+                    className="mt-2 w-full accent-[#F97316]"
                   />
                 </div>
               )}
@@ -1717,7 +1717,7 @@ export default function SmartFileAssistant() {
                                     return { ...o, selectedZipEntries: Array.from(set) };
                                   });
                                 }}
-                                className="h-3.5 w-3.5 accent-[#e8501a]"
+                                className="h-3.5 w-3.5 accent-[#F97316]"
                               />
                               <span className="truncate text-ink">{entry.name}</span>
                             </span>

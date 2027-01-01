@@ -174,7 +174,7 @@ export default function CameraCaptureModal({
                 onClick={() => setMirror((m) => !m)}
                 className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
                   mirror
-                    ? 'border-[#e8501a]/40 bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                    ? 'border-[#F97316]/40 bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                     : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
                 }`}
               >
@@ -187,7 +187,7 @@ export default function CameraCaptureModal({
             type="button"
             onClick={handleSnap}
             disabled={!ready}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] disabled:opacity-45 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] disabled:opacity-45 transition-colors whitespace-nowrap"
           >
             <Camera className="w-3.5 h-3.5" />
             Capture Photo

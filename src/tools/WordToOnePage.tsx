@@ -1520,7 +1520,7 @@ Department leads should submit final sign-off notes by Friday afternoon so leade
                           setPdfGapMm(g);
                           scheduleReoptimize(settings, pdfGridCols, g, pdfDrawBorders, pdfFitMode);
                         }}
-                        className="w-full accent-[#e8501a] cursor-pointer"
+                        className="w-full accent-[#F97316] cursor-pointer"
                       />
                     </div>
 
@@ -1533,7 +1533,7 @@ Department leads should submit final sign-off notes by Friday afternoon so leade
                           setPdfDrawBorders(b);
                           scheduleReoptimize(settings, pdfGridCols, pdfGapMm, b, pdfFitMode);
                         }}
-                        className="rounded border-border accent-[#e8501a]"
+                        className="rounded border-border accent-[#F97316]"
                       />
                       Draw subtle border around each page
                     </label>
@@ -1556,7 +1556,7 @@ Department leads should submit final sign-off notes by Friday afternoon so leade
                       step={0.5}
                       value={settings.minFontPt}
                       onChange={(e) => updateSettings({ minFontPt: Number(e.target.value) })}
-                      className="w-full accent-[#e8501a] cursor-pointer"
+                      className="w-full accent-[#F97316] cursor-pointer"
                     />
                     <div className="flex justify-between text-[10px] text-text-muted tabular-nums">
                       <span>7 pt</span>
@@ -1689,7 +1689,7 @@ Department leads should submit final sign-off notes by Friday afternoon so leade
                           type="checkbox"
                           checked={settings.preserveFont}
                           onChange={(e) => updateSettings({ preserveFont: e.target.checked })}
-                          className="rounded border-border accent-[#e8501a]"
+                          className="rounded border-border accent-[#F97316]"
                         />
                         Preserve original font
                       </label>
@@ -1698,7 +1698,7 @@ Department leads should submit final sign-off notes by Friday afternoon so leade
                           type="checkbox"
                           checked={settings.preserveColors}
                           onChange={(e) => updateSettings({ preserveColors: e.target.checked })}
-                          className="rounded border-border accent-[#e8501a]"
+                          className="rounded border-border accent-[#F97316]"
                         />
                         Preserve original colors
                       </label>

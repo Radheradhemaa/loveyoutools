@@ -545,7 +545,7 @@ export default function AiTextHumanizer() {
       {isFocusMode && (
         <div className="flex items-center justify-between mb-4 bg-surface border border-border p-4 rounded-2xl shadow-sm">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-orange-500/10 text-orange-500 flex items-center justify-center font-bold">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>

@@ -107,7 +107,7 @@ export default function CommandSearch() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[10vh] sm:pt-[12vh] bg-[#172033]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[10vh] sm:pt-[12vh] bg-[#11143A]/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Search tools"

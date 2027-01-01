@@ -34,6 +34,7 @@
   --color-accent: var(--color-accent-light);
   --color-accent-hover: var(--color-accent-hover-light);
   --color-accent-soft: var(--color-accent-soft-light);
+  --color-secondary: var(--color-secondary-light);
   --color-border: var(--color-border-light);
   --color-success: var(--color-success-light);
   --color-error: var(--color-error-light);
@@ -49,33 +50,37 @@
 
 @layer base {
   :root {
-    --color-bg-light: #F7F8FA;
+    --color-bg-light: #FFFBF7;
     --color-surface-light: #FFFFFF;
-    --color-bg-secondary-light: #F1F4F8;
-    --color-text-primary-light: #172033;
-    --color-text-secondary-light: #718096;
-    --color-text-muted-light: #718096;
-    --color-accent-light: #FF6B35;
-    --color-accent-hover-light: #E85A26;
-    --color-accent-soft-light: #FFF3EE;
-    --color-border-light: #E8EDF3;
+    --color-bg-secondary-light: #FFF4EC;
+    --color-text-primary-light: #11143A;
+    --color-text-secondary-light: #565B7E;
+    --color-text-muted-light: #686E93;
+    --color-accent-light: #F97316;
+    --color-accent-hover-light: #EA580C;
+    --color-accent-soft-light: #FFF4EC;
+    --color-secondary-light: #2463EB;
+    --color-border-light: #F3E4D8;
     --color-success-light: #16A34A;
     --color-error-light: #DC2626;
+    --pb-gradient: linear-gradient(110deg, #FB923C, #EA580C);
   }
 
   .dark {
-    --color-bg-light: #0B1120;
-    --color-surface-light: #111827;
-    --color-bg-secondary-light: #1A2333;
-    --color-text-primary-light: #F1F5F9;
-    --color-text-secondary-light: #94A3B8;
-    --color-text-muted-light: #94A3B8;
-    --color-accent-light: #FF7A47;
-    --color-accent-hover-light: #FF6B35;
-    --color-accent-soft-light: #2A1810;
-    --color-border-light: #243044;
+    --color-bg-light: #0E1120;
+    --color-surface-light: #161A2E;
+    --color-bg-secondary-light: #22263F;
+    --color-text-primary-light: #EEF0FF;
+    --color-text-secondary-light: #A6ACCE;
+    --color-text-muted-light: #8D94BA;
+    --color-accent-light: #FB923C;
+    --color-accent-hover-light: #F97316;
+    --color-accent-soft-light: #2E1D12;
+    --color-secondary-light: #60A5FA;
+    --color-border-light: #2E3350;
     --color-success-light: #22C55E;
     --color-error-light: #EF4444;
+    --pb-gradient: linear-gradient(110deg, #FB923C, #EA580C);
   }
 
   html, body {
@@ -141,7 +146,8 @@
     @apply inline-flex items-center justify-center rounded-[9px] px-3 py-1.5 sm:px-5 sm:py-2.5 text-[13px] sm:text-base font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn.bp {
-    @apply bg-accent text-white hover:bg-accent-hover shadow-sm hover:shadow-md hover:-translate-y-[1px];
+    background-image: linear-gradient(110deg, #FB923C, #EA580C);
+    @apply text-white shadow-sm hover:shadow-md hover:-translate-y-[1px] hover:brightness-105;
   }
   .btn.bs, .btn.bs2 {
     @apply bg-bg-secondary text-text-primary hover:bg-border;
@@ -315,7 +321,7 @@
   .ReactCrop__handle {
     width: 18px !important;
     height: 18px !important;
-    background-color: #e8501a !important; /* accent color */
+    background-color: #F97316 !important; /* accent color */
     border: 2px solid white !important;
     border-radius: 50% !important;
     box-shadow: 0 2px 4px rgba(0,0,0,0.3) !important;
@@ -324,7 +330,7 @@
   }
 
   .ReactCrop__crop-selection {
-    border: 1px solid #e8501a !important;
+    border: 1px solid #F97316 !important;
     box-shadow: 0 0 0 9999em rgba(0, 0, 0, 0.5) !important;
     transition: none !important;
     animation: none !important;
@@ -535,7 +541,7 @@
     background: linear-gradient(
       to bottom,
       transparent 0%,
-      rgba(232, 80, 26, 0.24) 50%,
+      rgba(249, 115, 22, 0.24) 50%,
       transparent 100%
     );
   }
@@ -545,13 +551,13 @@
     height: 2px;
     background: linear-gradient(
       to right,
-      rgba(232, 80, 26, 0.2) 0%,
-      #ff7a45 20%,
+      rgba(249, 115, 22, 0.2) 0%,
+      #FB923C 20%,
       #ffffff 50%,
-      #ff7a45 80%,
-      rgba(232, 80, 26, 0.2) 100%
+      #FB923C 80%,
+      rgba(249, 115, 22, 0.2) 100%
     );
-    box-shadow: 0 0 12px 2px rgba(232, 80, 26, 0.85), 0 0 24px 4px rgba(232, 80, 26, 0.4);
+    box-shadow: 0 0 12px 2px rgba(249, 115, 22, 0.85), 0 0 24px 4px rgba(249, 115, 22, 0.4);
   }
 
   @keyframes ai-scanner-sweep {
@@ -633,6 +639,63 @@
     50% {
       transform: scale(1.15) rotate(22deg);
       opacity: 1;
+    }
+  }
+
+  /* Light Orange Theme Utilities */
+  .pb-gradient {
+    background-image: linear-gradient(110deg, #FB923C, #EA580C);
+  }
+  .pb-gradient-text {
+    background-image: linear-gradient(110deg, #FB923C, #EA580C);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .pb-hero-bg {
+    background:
+      radial-gradient(ellipse 68% 60% at 82% 28%, rgba(251, 146, 60, 0.18), transparent 68%),
+      radial-gradient(ellipse 58% 55% at 15% 75%, rgba(36, 99, 235, 0.08), transparent 68%),
+      linear-gradient(180deg, #FFF5EA 0%, #FFFBF7 62%, #FFFFFF 100%);
+  }
+  .dark .pb-hero-bg {
+    background:
+      radial-gradient(ellipse 68% 60% at 82% 28%, rgba(251, 146, 60, 0.22), transparent 68%),
+      radial-gradient(ellipse 58% 55% at 15% 75%, rgba(36, 99, 235, 0.14), transparent 68%),
+      linear-gradient(180deg, #181726 0%, #0E1120 100%);
+  }
+  .pb-card {
+    box-shadow: 0 4px 20px -6px rgba(17, 20, 58, 0.07);
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+  }
+  .pb-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -10px rgba(249, 115, 22, 0.22);
+  }
+  .dark .pb-card {
+    box-shadow: 0 4px 20px -6px rgba(0, 0, 0, 0.45);
+  }
+  .dark .pb-card:hover {
+    box-shadow: 0 14px 30px -10px rgba(251, 146, 60, 0.30);
+  }
+  @keyframes pb-float-slow {
+    0%, 100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -6px, 0);
+    }
+  }
+  .pb-float {
+    animation: pb-float-slow 4.8s ease-in-out infinite;
+    will-change: transform;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pb-float {
+      animation: none;
+    }
+    .pb-card:hover {
+      transform: none;
     }
   }
 }

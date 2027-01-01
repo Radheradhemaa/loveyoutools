@@ -882,7 +882,7 @@ export default function ImageWatermarkRemover() {
       const r = rectPreviewRef.current;
       ctx.save();
       ctx.fillStyle = 'rgba(232, 80, 26, 0.32)';
-      ctx.strokeStyle = '#e8501a';
+      ctx.strokeStyle = '#F97316';
       ctx.lineWidth = Math.max(2, Math.round(canvas.width / 350));
       ctx.fillRect(r.x, r.y, r.w, r.h);
       ctx.strokeRect(r.x, r.y, r.w, r.h);
@@ -891,7 +891,7 @@ export default function ImageWatermarkRemover() {
 
     if ((toolMode === 'clone' || toolMode === 'heal') && cloneSource) {
       ctx.save();
-      ctx.strokeStyle = toolMode === 'heal' ? '#8b5cf6' : '#10b981';
+      ctx.strokeStyle = toolMode === 'heal' ? '#F97316' : '#10b981';
       ctx.lineWidth = Math.max(2, Math.round(canvas.width / 300));
       ctx.beginPath();
       ctx.arc(cloneSource.x, cloneSource.y, Math.max(8, brushSize / 2), 0, Math.PI * 2);
@@ -981,7 +981,7 @@ export default function ImageWatermarkRemover() {
       ctx.strokeStyle = 'rgba(0,0,0,1)';
     } else {
       ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = '#e8501a';
+      ctx.strokeStyle = '#F97316';
     }
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
@@ -1148,7 +1148,7 @@ export default function ImageWatermarkRemover() {
       if (mc && r.w > 2 && r.h > 2) {
         const ctx = mc.getContext('2d');
         if (ctx) {
-          ctx.fillStyle = '#e8501a';
+          ctx.fillStyle = '#F97316';
           ctx.fillRect(r.x, r.y, r.w, r.h);
         }
       }
@@ -1332,7 +1332,7 @@ export default function ImageWatermarkRemover() {
             </div>
 
             {(toolMode === 'clone' || toolMode === 'heal') && (
-              <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-2.5 text-xs text-purple-700 dark:text-purple-300 flex items-center justify-between gap-2">
+              <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-2.5 text-xs text-orange-700 dark:text-orange-300 flex items-center justify-between gap-2">
                 <span>
                   {cloneSource
                     ? toolMode === 'heal'

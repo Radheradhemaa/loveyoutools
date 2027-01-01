@@ -489,7 +489,7 @@ export default function RotateFlipImage() {
                       step="0.05"
                       value={zoom}
                       onChange={(e) => setZoom(parseFloat(e.target.value))}
-                      className="w-20 sm:w-28 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                      className="w-20 sm:w-28 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                     />
                     <button
                       type="button"
@@ -519,7 +519,7 @@ export default function RotateFlipImage() {
                       onClick={() => setShowGrid((v) => !v)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors ${
                         showGrid
-                          ? 'bg-[#e8501a]/10 text-[#e8501a]'
+                          ? 'bg-[#F97316]/10 text-[#F97316]'
                           : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                       }`}
                       title="Toggle alignment / horizon grid"
@@ -571,7 +571,7 @@ export default function RotateFlipImage() {
                         <div className="absolute inset-y-0 left-1/3 border-l border-white/60 shadow-[1px_0_2px_rgba(0,0,0,0.35)]" />
                         <div className="absolute inset-y-0 left-2/3 border-l border-white/60 shadow-[1px_0_2px_rgba(0,0,0,0.35)]" />
                         {isObliqueAngle && (
-                          <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-[#e8501a]/80" />
+                          <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-[#F97316]/80" />
                         )}
                       </div>
                     )}
@@ -585,7 +585,7 @@ export default function RotateFlipImage() {
                       ) : (
                         <>
                           {t.angle !== 0 && (
-                            <span className="px-2 py-0.5 bg-[#e8501a]/90 text-white text-[10px] font-bold rounded-full shadow-xs tabular-nums">
+                            <span className="px-2 py-0.5 bg-[#F97316]/90 text-white text-[10px] font-bold rounded-full shadow-xs tabular-nums">
                               {t.angle > 0 ? `+${t.angle}°` : `${t.angle}°`}
                             </span>
                           )}
@@ -620,14 +620,14 @@ export default function RotateFlipImage() {
             <aside className="w-full lg:w-[320px] xl:w-[340px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col h-auto lg:h-full z-10 shadow-lg order-2 lg:order-2 shrink-0 min-h-0 lg:overflow-hidden">
               <div className="p-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2 font-extrabold text-sm text-gray-900">
-                  <RefreshCw className="w-4 h-4 text-[#e8501a]" />
+                  <RefreshCw className="w-4 h-4 text-[#F97316]" />
                   Rotate &amp; Flip Controls
                 </div>
                 {hasChanges && (
                   <button
                     type="button"
                     onClick={() => updateActiveTransform(() => ({ ...DEFAULT_TRANSFORM }))}
-                    className="text-xs font-bold text-gray-500 hover:text-[#e8501a] transition-colors"
+                    className="text-xs font-bold text-gray-500 hover:text-[#F97316] transition-colors"
                   >
                     Reset
                   </button>
@@ -649,9 +649,9 @@ export default function RotateFlipImage() {
                           angle: normalizeAngle(prev.angle - 90),
                         }))
                       }
-                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#e8501a]/10 hover:border-[#e8501a]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
+                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#F97316]/10 hover:border-[#F97316]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
                     >
-                      <RotateCcw className="w-4 h-4 text-[#e8501a]" />
+                      <RotateCcw className="w-4 h-4 text-[#F97316]" />
                       <span>Left 90°</span>
                     </button>
                     <button
@@ -662,9 +662,9 @@ export default function RotateFlipImage() {
                           angle: normalizeAngle(prev.angle + 90),
                         }))
                       }
-                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#e8501a]/10 hover:border-[#e8501a]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
+                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#F97316]/10 hover:border-[#F97316]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
                     >
-                      <RotateCw className="w-4 h-4 text-[#e8501a]" />
+                      <RotateCw className="w-4 h-4 text-[#F97316]" />
                       <span>Right 90°</span>
                     </button>
                     <button
@@ -675,9 +675,9 @@ export default function RotateFlipImage() {
                           angle: normalizeAngle(prev.angle + 180),
                         }))
                       }
-                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#e8501a]/10 hover:border-[#e8501a]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
+                      className="py-2.5 px-2 bg-gray-50 hover:bg-[#F97316]/10 hover:border-[#F97316]/40 border border-gray-200 rounded-xl font-bold text-xs text-gray-800 flex flex-col items-center gap-1 transition-all"
                     >
-                      <RefreshCw className="w-4 h-4 text-[#e8501a]" />
+                      <RefreshCw className="w-4 h-4 text-[#F97316]" />
                       <span>180°</span>
                     </button>
                   </div>
@@ -696,7 +696,7 @@ export default function RotateFlipImage() {
                       }
                       className={`py-2.5 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${
                         t.flipH
-                          ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-sm'
+                          ? 'bg-[#F97316] text-white border-[#F97316] shadow-sm'
                           : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-300'
                       }`}
                     >
@@ -709,7 +709,7 @@ export default function RotateFlipImage() {
                       }
                       className={`py-2.5 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${
                         t.flipV
-                          ? 'bg-[#e8501a] text-white border-[#e8501a] shadow-sm'
+                          ? 'bg-[#F97316] text-white border-[#F97316] shadow-sm'
                           : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-300'
                       }`}
                     >
@@ -740,7 +740,7 @@ export default function RotateFlipImage() {
                             }));
                           }
                         }}
-                        className="w-16 px-1.5 py-0.5 text-xs font-bold text-center border border-gray-300 rounded-md bg-white focus:outline-none focus:border-[#e8501a] tabular-nums"
+                        className="w-16 px-1.5 py-0.5 text-xs font-bold text-center border border-gray-300 rounded-md bg-white focus:outline-none focus:border-[#F97316] tabular-nums"
                       />
                       <span className="text-xs font-bold text-gray-500">°</span>
                     </div>
@@ -758,7 +758,7 @@ export default function RotateFlipImage() {
                         angle: Number(e.target.value),
                       }))
                     }
-                    className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#e8501a]"
+                    className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#F97316]"
                   />
 
                   <div className="grid grid-cols-5 gap-1">
@@ -794,7 +794,7 @@ export default function RotateFlipImage() {
                         }
                         className={`py-2 px-2 rounded-lg text-[11px] font-bold border flex items-center justify-center gap-1 transition-all ${
                           t.framing === 'fit'
-                            ? 'bg-[#e8501a] text-white border-[#e8501a]'
+                            ? 'bg-[#F97316] text-white border-[#F97316]'
                             : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
                         }`}
                       >
@@ -807,7 +807,7 @@ export default function RotateFlipImage() {
                         }
                         className={`py-2 px-2 rounded-lg text-[11px] font-bold border flex items-center justify-center gap-1 transition-all ${
                           t.framing === 'auto-crop'
-                            ? 'bg-[#e8501a] text-white border-[#e8501a]'
+                            ? 'bg-[#F97316] text-white border-[#F97316]'
                             : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
                         }`}
                       >
@@ -906,7 +906,7 @@ export default function RotateFlipImage() {
                     type="button"
                     onClick={handleDownloadAll}
                     disabled={isExporting}
-                    className="flex-1 py-2.5 px-4 bg-[#e8501a] hover:bg-[#d04313] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-md shadow-[#e8501a]/20 disabled:opacity-50"
+                    className="flex-1 py-2.5 px-4 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-md shadow-[#F97316]/20 disabled:opacity-50"
                   >
                     {isExporting ? (
                       <>

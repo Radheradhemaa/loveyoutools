@@ -678,7 +678,7 @@ export default function ToolPage() {
       {/* Breadcrumb */}
       {!isFocusMode && (
         <nav className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs text-text-secondary mb-2 sm:mb-3 overflow-hidden" aria-label="Breadcrumb">
-          <Link to="/" className="hover:text-accent transition-colors shrink-0">Overview</Link>
+          <Link to="/" className="hover:text-accent transition-colors shrink-0">Home</Link>
           <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 opacity-60" />
           <Link to={`/${tool.c}`} className="hover:text-accent transition-colors shrink-0">
             {category?.name}
@@ -693,9 +693,9 @@ export default function ToolPage() {
         <div className={isFocusMode ? 'flex-1 min-h-0 flex flex-col' : 'space-y-2.5 sm:space-y-4 min-w-0'}>
           {/* Consistent Workspace Header */}
           {!isFocusMode && (
-            <div className="bg-surface border border-border rounded-xl sm:rounded-2xl p-2.5 sm:p-5 flex items-start gap-2.5 sm:gap-3.5">
+            <div className="bg-surface border border-border rounded-2xl p-2.5 sm:p-5 flex items-start gap-2.5 sm:gap-3.5 shadow-[0_4px_20px_-8px_rgba(17,20,58,0.08)]">
               <div 
-                className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-accent-soft flex items-center justify-center text-lg sm:text-2xl shrink-0"
+                className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-accent-soft flex items-center justify-center text-lg sm:text-2xl shrink-0"
                 aria-hidden="true"
               >
                 {tool.i}
@@ -714,7 +714,7 @@ export default function ToolPage() {
                       onClick={() => toggleFavorite(tool.id)}
                       aria-pressed={toolIsFav}
                       aria-label={toolIsFav ? `Remove ${tool.n} from favorites` : `Save ${tool.n} to favorites`}
-                      className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                      className={`inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full border text-xs font-semibold transition-colors ${
                         toolIsFav
                           ? 'bg-accent-soft border-accent/40 text-accent'
                           : 'bg-bg border-border text-text-secondary hover:text-accent hover:border-accent/40'

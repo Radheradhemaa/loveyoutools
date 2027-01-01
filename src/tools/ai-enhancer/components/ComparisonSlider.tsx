@@ -240,7 +240,7 @@ export default function ComparisonSlider({
 
       <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-black/80 shadow-2xl flex items-center justify-center">
         <div
-          className="absolute -inset-1.5 rounded-full border-2 border-transparent border-t-[#ff7a45]/90 border-r-[#ff7a45]/40 animate-spin"
+          className="absolute -inset-1.5 rounded-full border-2 border-transparent border-t-[#FB923C]/90 border-r-[#FB923C]/40 animate-spin"
           style={{ animationDuration: '2.2s' }}
         />
 
@@ -258,7 +258,7 @@ export default function ComparisonSlider({
             cy="50"
             r={ringRadius}
             fill="none"
-            stroke="#ff6b35"
+            stroke="#F97316"
             strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray={ringCircumference}

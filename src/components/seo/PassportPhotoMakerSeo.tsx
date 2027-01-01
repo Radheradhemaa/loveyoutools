@@ -80,7 +80,7 @@ export default function PassportPhotoMakerSeo({ tool, categoryName, relatedTools
           </div>
 
           <div className="flex gap-4 p-6 bg-bg-secondary rounded-[16px] border border-border">
-            <div className="shrink-0 text-purple-500"><Printer className="w-8 h-8" /></div>
+            <div className="shrink-0 text-orange-500"><Printer className="w-8 h-8" /></div>
             <div>
               <h3 className="font-bold text-lg text-text-primary mb-2">Print-Ready Collage Sheets</h3>
               <p className="text-sm text-text-secondary">Don't waste expensive photo paper. Automatically tile your generated passport photos onto standard 4x6" or A4 canvas sizes so you can print multiple copies for pennies.</p>

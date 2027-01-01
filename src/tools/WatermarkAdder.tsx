@@ -410,7 +410,7 @@ export default function WatermarkAdder() {
         ctx.translate(box.cx, box.cy);
         ctx.rotate((layer.rotation * Math.PI) / 180);
         const pad = Math.max(6, Math.round(Math.min(outW, outH) * 0.008));
-        ctx.strokeStyle = '#e8501a';
+        ctx.strokeStyle = '#F97316';
         ctx.lineWidth = Math.max(2, Math.round(Math.min(outW, outH) / 360));
         ctx.setLineDash([6, 4]);
         ctx.strokeRect(-box.w / 2 - pad, -box.h / 2 - pad, box.w + pad * 2, box.h + pad * 2);

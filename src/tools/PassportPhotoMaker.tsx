@@ -3929,7 +3929,7 @@ export default function PassportPhotoMaker() {
         <div className="mb-2.5 flex items-center gap-2 text-[11px] font-bold text-gray-700 bg-white/90 px-3 py-1 rounded-full border border-gray-200 shadow-xs">
           <span>{paperSize.name}</span>
           <span className="text-gray-300">•</span>
-          <span className="text-[#e8501a]">
+          <span className="text-[#F97316]">
             {layout.photoCount} {layout.photoCount === 1 ? 'Photo' : 'Photos'}
           </span>
           <span className="text-gray-300">•</span>

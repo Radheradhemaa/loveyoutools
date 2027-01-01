@@ -632,7 +632,7 @@ export default function InternetSpeedTest() {
     const strokeOffset = arcLength * (1 - ratio);
     const strokeColor =
       progress.phase === 'upload'
-        ? '#a855f7'
+        ? '#F97316'
         : progress.phase === 'download'
           ? '#3b82f6'
           : 'var(--color-accent, #f97316)';
@@ -750,7 +750,7 @@ export default function InternetSpeedTest() {
           <div className="min-w-0">
             <p className="text-xs font-bold text-text-muted mb-1 tracking-wider uppercase">Jitter & Loss</p>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-purple-500 tabular-nums">
+              <span className="text-2xl font-bold text-orange-500 tabular-nums">
                 {metrics.jitter > 0 ? metrics.jitter.toFixed(1) : '—'}
               </span>
               {metrics.jitter > 0 && <span className="text-sm text-text-muted">ms</span>}
@@ -759,7 +759,7 @@ export default function InternetSpeedTest() {
               {metrics.ping > 0 ? `Packet loss: ${metrics.packetLoss.toFixed(0)}%` : 'Connection stability'}
             </p>
           </div>
-          <div className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-purple-500/10 text-purple-500">
+          <div className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-orange-500/10 text-orange-500">
             <Activity className="w-4 h-4" />
           </div>
         </div>
@@ -916,7 +916,7 @@ export default function InternetSpeedTest() {
         <div className="absolute top-0 left-0 w-full h-1.5 bg-border overflow-hidden">
           {isRunning && (
             <motion.div
-              className={`h-full ${progress.phase === 'upload' ? 'bg-purple-500' : progress.phase === 'download' ? 'bg-blue-500' : 'bg-accent'}`}
+              className={`h-full ${progress.phase === 'upload' ? 'bg-orange-500' : progress.phase === 'download' ? 'bg-blue-500' : 'bg-accent'}`}
               initial={{ width: 0 }}
               animate={{ width: `${Math.max(4, progress.progress)}%` }}
               transition={{ duration: 0.15 }}
@@ -986,7 +986,7 @@ export default function InternetSpeedTest() {
                 exit={{ opacity: 0, y: -6 }}
                 className={`font-bold text-xs tracking-widest uppercase ${
                   progress.phase === 'upload'
-                    ? 'text-purple-500'
+                    ? 'text-orange-500'
                     : progress.phase === 'download'
                       ? 'text-blue-500'
                       : 'text-accent'
@@ -1089,13 +1089,13 @@ export default function InternetSpeedTest() {
               {progress.phase === 'download' && <RefreshCw className="w-5 h-5 animate-spin text-blue-500 shrink-0" />}
             </div>
 
-            <div className="flex items-center gap-3 p-4 bg-purple-500/5 rounded-2xl border border-purple-500/15">
-              <div className="w-12 h-12 shrink-0 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-500">
+            <div className="flex items-center gap-3 p-4 bg-orange-500/5 rounded-2xl border border-orange-500/15">
+              <div className="w-12 h-12 shrink-0 rounded-xl bg-orange-500/10 flex items-center justify-center text-orange-500">
                 <ArrowUp className="w-6 h-6" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-purple-600/80 dark:text-purple-400/80 uppercase tracking-wider">
+                  <p className="text-xs font-bold text-orange-600/80 dark:text-orange-400/80 uppercase tracking-wider">
                     Upload Speed
                   </p>
                   {ulPeak > 0 && (
@@ -1119,7 +1119,7 @@ export default function InternetSpeedTest() {
                   {metrics.uploadLatency > 0 && <span>Loaded ping: {metrics.uploadLatency.toFixed(0)} ms</span>}
                 </div>
               </div>
-              {progress.phase === 'upload' && <RefreshCw className="w-5 h-5 animate-spin text-purple-500 shrink-0" />}
+              {progress.phase === 'upload' && <RefreshCw className="w-5 h-5 animate-spin text-orange-500 shrink-0" />}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -1178,7 +1178,7 @@ export default function InternetSpeedTest() {
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <SpeedTrendChart data={dlHistory} unit={unit} title="Download" color="#3b82f6" fillId="dlGrad" />
-            <SpeedTrendChart data={ulHistory} unit={unit} title="Upload" color="#a855f7" fillId="ulGrad" />
+            <SpeedTrendChart data={ulHistory} unit={unit} title="Upload" color="#F97316" fillId="ulGrad" />
           </div>
         </div>
       )}
@@ -1258,7 +1258,7 @@ export default function InternetSpeedTest() {
                     <td className="py-2.5 pr-4 font-bold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">
                       {formatSpeedValue(item.download, unit)} {unit}
                     </td>
-                    <td className="py-2.5 pr-4 font-bold text-purple-600 dark:text-purple-400 tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 pr-4 font-bold text-orange-600 dark:text-orange-400 tabular-nums whitespace-nowrap">
                       {item.upload > 0 ? `${formatSpeedValue(item.upload, unit)} ${unit}` : '—'}
                     </td>
                     <td className="py-2.5 pr-4 tabular-nums whitespace-nowrap">{item.ping.toFixed(0)} ms</td>

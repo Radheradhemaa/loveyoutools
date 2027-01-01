@@ -1380,7 +1380,7 @@ function BreakEvenCalculator() {
                 cx={toX(calc.bepExactUnits)}
                 cy={toY(calc.bepRevenue)}
                 r="5.5"
-                fill="#e8501a"
+                fill="#F97316"
                 stroke="#ffffff"
                 strokeWidth="2"
               />
@@ -1389,7 +1389,7 @@ function BreakEvenCalculator() {
                 y={Math.max(padT + 14, toY(calc.bepRevenue) - 8)}
                 fontSize="10"
                 fontWeight="700"
-                fill="#e8501a"
+                fill="#F97316"
               >
                 BEP: {calc.bepUnits} units
               </text>

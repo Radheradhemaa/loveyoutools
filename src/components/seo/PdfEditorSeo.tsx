@@ -81,7 +81,7 @@ export default function PdfEditorSeo({ tool, categoryName, relatedTools }: ToolS
           </div>
 
           <div className="flex gap-4 p-6 bg-bg-secondary rounded-[16px] border border-border">
-            <div className="shrink-0 text-purple-500"><Shield className="w-8 h-8" /></div>
+            <div className="shrink-0 text-orange-500"><Shield className="w-8 h-8" /></div>
             <div>
               <h3 className="font-bold text-lg text-text-primary mb-2">100% Client-Side Privacy</h3>
               <p className="text-sm text-text-secondary">Your sensitive documents never touch our servers. Using WebAssembly and PDF.js, we execute all processing directly in your browser. Security and privacy are guaranteed.</p>
@@ -99,7 +99,7 @@ export default function PdfEditorSeo({ tool, categoryName, relatedTools }: ToolS
       </section>
 
       {/* Benefits Section */}
-      <section className="bg-gradient-to-br from-blue-50/50 to-purple-50/50 dark:from-blue-900/10 dark:to-purple-900/10 border border-border rounded-[24px] p-8 lg:p-12">
+      <section className="bg-gradient-to-br from-blue-50/50 to-orange-50/60 dark:from-blue-900/10 dark:to-orange-900/15 border border-border rounded-[24px] p-8 lg:p-12">
         <div className="max-w-3xl">
           <h2 className="text-3xl font-bold text-text-primary mb-6">Why Choose LoveYouTools For PDF Editing?</h2>
           <p className="text-lg text-text-secondary mb-8">
@@ -121,7 +121,7 @@ export default function PdfEditorSeo({ tool, categoryName, relatedTools }: ToolS
               </div>
             </li>
             <li className="flex items-start gap-3">
-              <Laptop className="w-6 h-6 text-purple-500 shrink-0 mt-0.5" />
+              <Laptop className="w-6 h-6 text-orange-500 shrink-0 mt-0.5" />
               <div>
                 <strong className="text-text-primary block">Cross-Platform Compatibility</strong>
                 <span className="text-text-secondary">Works seamlessly on Windows, macOS, Linux, ChromeOS, and modern mobile browsers. If you have a web browser, you have a PDF editor.</span>

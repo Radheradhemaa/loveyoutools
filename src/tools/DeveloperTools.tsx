@@ -160,7 +160,7 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
   const [uuidBraces, setUuidBraces] = useState(false);
 
   // Color Converter State
-  const [hexColor, setHexColor] = useState('#e8501a');
+  const [hexColor, setHexColor] = useState('#F97316');
   const [colorValues, setColorValues] = useState<{
     hex: string;
     rgb: string;
@@ -168,7 +168,7 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
     hsv: string;
     cmyk: string;
   }>({
-    hex: '#e8501a',
+    hex: '#F97316',
     rgb: 'rgb(232, 80, 26)',
     hsl: 'hsl(16, 82%, 51%)',
     hsv: 'hsv(16, 89%, 91%)',
@@ -197,8 +197,8 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
   <style>
     body { font-family: system-ui, sans-serif; padding: 2rem; background: #f8fafc; color: #1e293b; }
     .card { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); max-width: 400px; margin: auto; }
-    h2 { color: #e8501a; margin-top: 0; }
-    button { background: #e8501a; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    h2 { color: #F97316; margin-top: 0; }
+    button { background: #F97316; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; }
     button:hover { opacity: 0.9; }
   </style>
 </head>
@@ -635,7 +635,7 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
               />
               <input
                 type="color"
-                value={hexColor.startsWith('#') && hexColor.length === 7 ? hexColor : '#e8501a'}
+                value={hexColor.startsWith('#') && hexColor.length === 7 ? hexColor : '#F97316'}
                 onChange={e => updateColorsFromHex(e.target.value)}
                 className="w-32 h-10 cursor-pointer rounded-lg border border-border bg-transparent"
               />
@@ -649,7 +649,7 @@ export default function DeveloperTools({ toolId }: { toolId: string }) {
                   className="fi font-mono text-base font-bold"
                   value={hexColor}
                   onChange={e => updateColorsFromHex(e.target.value)}
-                  placeholder="#E8501A"
+                  placeholder="#F97316"
                 />
               </div>
 

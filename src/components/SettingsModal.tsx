@@ -32,7 +32,7 @@ export default function SettingsModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#172033]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#11143A]/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Workspace settings"
@@ -144,7 +144,7 @@ export default function SettingsModal() {
               type="checkbox"
               checked={settings.sidebarCollapsed}
               onChange={(e) => updateSettings({ sidebarCollapsed: e.target.checked })}
-              className="w-4 h-4 accent-[#FF6B35] rounded"
+              className="w-4 h-4 accent-[#F97316] rounded"
             />
           </label>
 

@@ -267,7 +267,7 @@ export default function KeyboardShortcutGuide() {
               placeholder="Search shortcuts (e.g., Copy, Ctrl+C)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-[#f5f3ef] dark:bg-surface rounded-xl border-none focus:ring-2 focus:ring-[#e8501a] text-[#18120e] dark:text-text outline-none transition-all"
+              className="w-full pl-10 pr-4 py-2.5 bg-[#f5f3ef] dark:bg-surface rounded-xl border-none focus:ring-2 focus:ring-[#F97316] text-[#18120e] dark:text-text outline-none transition-all"
             />
           </div>
           
@@ -276,7 +276,7 @@ export default function KeyboardShortcutGuide() {
             className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold transition-all ${
               isPracticeMode 
                 ? 'bg-gray-200 text-gray-800 hover:bg-gray-300 dark:bg-surface dark:text-text dark:hover:bg-border' 
-                : 'bg-[#e8501a] text-white hover:bg-[#d04313] shadow-lg shadow-[#e8501a]/20'
+                : 'bg-[#F97316] text-white hover:bg-[#EA580C] shadow-lg shadow-[#F97316]/20'
             }`}
           >
             {isPracticeMode ? <RotateCcw className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -295,7 +295,7 @@ export default function KeyboardShortcutGuide() {
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all whitespace-nowrap ${
                     selectedCategory === cat.id 
-                      ? 'bg-[#e8501a]/10 text-[#e8501a]' 
+                      ? 'bg-[#F97316]/10 text-[#F97316]' 
                       : 'text-text-muted hover:bg-[#f5f3ef] dark:hover:bg-surface'
                   }`}
                 >
@@ -316,13 +316,13 @@ export default function KeyboardShortcutGuide() {
                   <div className="flex gap-2 bg-[#f5f3ef] dark:bg-surface p-1 rounded-lg">
                     <button 
                       onClick={() => setPracticeOs('windows')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${practiceOs === 'windows' ? 'bg-white dark:bg-surface-light shadow-sm text-[#e8501a]' : 'text-text-muted'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${practiceOs === 'windows' ? 'bg-white dark:bg-surface-light shadow-sm text-[#F97316]' : 'text-text-muted'}`}
                     >
                       Windows
                     </button>
                     <button 
                       onClick={() => setPracticeOs('mac')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${practiceOs === 'mac' ? 'bg-white dark:bg-surface-light shadow-sm text-[#e8501a]' : 'text-text-muted'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${practiceOs === 'mac' ? 'bg-white dark:bg-surface-light shadow-sm text-[#F97316]' : 'text-text-muted'}`}
                     >
                       Mac
                     </button>
@@ -330,7 +330,7 @@ export default function KeyboardShortcutGuide() {
                   
                   <div className="flex gap-4 text-sm font-bold">
                     <div className="flex items-center gap-1 text-text-muted">
-                      <Award className="w-4 h-4 text-[#e8501a]" /> Score: {score}
+                      <Award className="w-4 h-4 text-[#F97316]" /> Score: {score}
                     </div>
                     <div className="flex items-center gap-1 text-text-muted">
                       🔥 Streak: {streak}
@@ -408,7 +408,7 @@ export default function KeyboardShortcutGuide() {
                               {idx < arr.length - 1 && <span className="text-text-muted text-xs font-bold">+</span>}
                             </React.Fragment>
                           ))}
-                          <button onClick={() => copyToClipboard(shortcut.windows)} className="p-1 ml-1 text-text-muted hover:text-[#e8501a] opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button onClick={() => copyToClipboard(shortcut.windows)} className="p-1 ml-1 text-text-muted hover:text-[#F97316] opacity-0 group-hover:opacity-100 transition-opacity">
                             <Copy className="w-3 h-3" />
                           </button>
                         </div>
@@ -424,7 +424,7 @@ export default function KeyboardShortcutGuide() {
                               {idx < arr.length - 1 && <span className="text-text-muted text-xs font-bold">+</span>}
                             </React.Fragment>
                           ))}
-                          <button onClick={() => copyToClipboard(shortcut.mac)} className="p-1 ml-1 text-text-muted hover:text-[#e8501a] opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button onClick={() => copyToClipboard(shortcut.mac)} className="p-1 ml-1 text-text-muted hover:text-[#F97316] opacity-0 group-hover:opacity-100 transition-opacity">
                             <Copy className="w-3 h-3" />
                           </button>
                         </div>

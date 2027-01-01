@@ -590,7 +590,7 @@ export default function TouchupBeautyModal({
       {/* Top Bar */}
       <header className="h-14 px-3 sm:px-4 flex items-center justify-between gap-2 bg-[#1a1612] border-b border-stone-800 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-[#ff7a45] shrink-0" />
+          <Sparkles className="w-4 h-4 text-[#FB923C] shrink-0" />
           <h2 className="text-xs sm:text-sm font-semibold truncate">
             Full View Touchup &amp; Beauty
           </h2>
@@ -633,7 +633,7 @@ export default function TouchupBeautyModal({
             }}
             className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               splitMode
-                ? 'border-[#e8501a] bg-[#e8501a]/15 text-[#ff8e5e]'
+                ? 'border-[#F97316] bg-[#F97316]/15 text-[#FDBA74]'
                 : 'border-stone-700 text-stone-300 hover:bg-stone-800'
             }`}
           >
@@ -653,7 +653,7 @@ export default function TouchupBeautyModal({
           <button
             type="button"
             onClick={handleApplyAndClose}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
             Apply
@@ -682,7 +682,7 @@ export default function TouchupBeautyModal({
                 title={item.label}
                 className={`w-[64px] py-2 rounded-lg flex flex-col items-center gap-1 transition-colors shrink-0 ${
                   active
-                    ? 'bg-[#e8501a]/15 text-[#ff7a45]'
+                    ? 'bg-[#F97316]/15 text-[#FB923C]'
                     : 'text-stone-400 hover:bg-stone-800 hover:text-stone-100'
                 }`}
               >
@@ -710,7 +710,7 @@ export default function TouchupBeautyModal({
                   }}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#e8501a] text-white'
+                      ? 'bg-[#F97316] text-white'
                       : 'bg-stone-800/80 text-stone-300'
                   }`}
                 >
@@ -788,7 +788,7 @@ export default function TouchupBeautyModal({
               {tool !== 'pan' && !splitMode && !showOriginal && cursorPos && (
                 <div
                   className={`pointer-events-none absolute rounded-full border shadow-[0_0_0_1px_rgba(0,0,0,0.75)] ${
-                    tool === 'spot-heal' ? 'border-[#ff7a45]' : 'border-white'
+                    tool === 'spot-heal' ? 'border-[#FB923C]' : 'border-white'
                   }`}
                   style={{
                     width: brushSize,
@@ -836,7 +836,7 @@ export default function TouchupBeautyModal({
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
                 aria-label="Zoom level slider"
-                className="hidden sm:block w-24 accent-[#e8501a] cursor-pointer"
+                className="hidden sm:block w-24 accent-[#F97316] cursor-pointer"
               />
               <button
                 type="button"

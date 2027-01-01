@@ -147,12 +147,12 @@ export default function OvulationCalculator() {
 
                 <div className="bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center">
+                    <div className="w-10 h-10 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center">
                       <Activity className="w-5 h-5" />
                     </div>
                     <h4 className="font-bold text-slate-800">Pregnancy Test Date</h4>
                   </div>
-                  <p className="text-lg font-black text-purple-600">
+                  <p className="text-lg font-black text-orange-500">
                     {formatDate(results.testDate)}
                   </p>
                   <p className="text-sm text-slate-500 mt-2">Wait until this date (or your missed period) for the most accurate home pregnancy test results.</p>

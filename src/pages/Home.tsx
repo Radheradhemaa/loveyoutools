@@ -1,32 +1,28 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Search,
   ArrowRight,
-  ArrowUpRight,
-  FileText,
-  Image as ImageIcon,
-  Sparkles,
-  Calculator,
   Clock,
   Star,
   Trash2,
   X,
   ChevronDown,
   BookOpen,
+  Image as ImageIcon,
+  FileText,
+  Type,
+  Code2,
+  Wrench,
+  LayoutGrid,
 } from 'lucide-react';
 import { categories, tools } from '../data/tools';
 import {
   AI_TOOL_IDS,
-  CATEGORY_NAME_MAP,
   FINANCE_CALC_IDS,
   HEALTH_CALC_IDS,
   PRODUCTIVITY_TOOL_IDS,
-  QUICK_ACTION_IDS,
   RECENTLY_ADDED_IDS,
-  TOOL_MAP,
-  getCategoryCount,
-  getGroupCount,
   getRealGroupTools,
   matchTools,
   type ToolItem,
@@ -37,6 +33,8 @@ import { getCategorySeoCopy } from '../utils/seoCopy';
 import { prefetchToolChunk } from '../utils/toolPrefetch';
 import ToolCard from '../components/ToolCard';
 import SEO from '../components/SEO';
+import heroLaptopImg from '../assets/images/hero_laptop_orange_1798800963336.jpg';
+import promoTrophyImg from '../assets/images/promo_trophy_orange_1798800963912.jpg';
 
 interface ArticleSummary {
   id: string;
@@ -71,17 +69,59 @@ const HOME_FAQS = [
   },
 ];
 
+const POPULAR_TOOL_IDS = [
+  'image-compressor',
+  'pdf-to-jpg',
+  'jpg-to-pdf',
+  'qr-code-generator',
+  'word-counter',
+  'password-generator',
+  'json-formatter-validator',
+];
+
+const POPULAR_ICON_TINTS: Record<string, string> = {
+  'image-compressor': 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
+  'pdf-to-jpg': 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300',
+  'jpg-to-pdf': 'bg-orange-50 text-[#F97316] dark:bg-orange-950/60 dark:text-orange-300',
+  'qr-code-generator': 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300',
+  'word-counter': 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300',
+  'password-generator': 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300',
+  'json-formatter-validator': 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300',
+};
+
+const RECENT_ICON_TINTS = [
+  'bg-orange-50 text-orange-500 dark:bg-orange-950/60 dark:text-orange-300',
+  'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
+  'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300',
+  'bg-pink-50 text-pink-600 dark:bg-pink-950/60 dark:text-pink-300',
+  'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300',
+  'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300',
+  'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300',
+  'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300',
+];
+
+const HOME_CATEGORY_TABS = [
+  { id: 'all', label: 'All Tools', icon: LayoutGrid },
+  { id: 'image', label: 'Images', icon: ImageIcon },
+  { id: 'pdf', label: 'PDF', icon: FileText },
+  { id: 'text', label: 'Text', icon: Type },
+  { id: 'developer', label: 'Developer', icon: Code2 },
+  { id: 'utilities', label: 'Utilities', icon: Wrench },
+];
+
+const UTILITY_CATEGORIES = new Set(['calculator', 'generator', 'seo', 'social']);
+
 const DIRECTORY_FILTERS = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'All Tools' },
+  { id: 'image', label: 'Images' },
   { id: 'pdf', label: 'PDF' },
-  { id: 'image', label: 'Image' },
-  { id: 'group:ai', label: 'AI Tools' },
-  { id: 'calculator', label: 'Calculators' },
-  { id: 'developer', label: 'Developer' },
   { id: 'text', label: 'Text' },
+  { id: 'developer', label: 'Developer' },
+  { id: 'calculator', label: 'Calculators' },
+  { id: 'generator', label: 'Generators' },
   { id: 'seo', label: 'SEO' },
-  { id: 'generator', label: 'Generator' },
   { id: 'social', label: 'Social' },
+  { id: 'group:ai', label: 'AI Tools' },
 ];
 
 const RECENT_ADDED_ORDER = new Map(RECENTLY_ADDED_IDS.map((id, idx) => [id, idx]));
@@ -120,10 +160,14 @@ function SectionHeading({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+    <div className="flex flex-wrap items-end justify-between gap-2 mb-3.5 sm:mb-5">
       <div>
-        <h2 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary">{title}</h2>
-        {subtitle && <p className="text-xs sm:text-sm text-text-secondary mt-0.5">{subtitle}</p>}
+        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-text-primary leading-tight">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="text-xs sm:text-sm text-text-secondary mt-0.5 sm:mt-1">{subtitle}</p>
+        )}
       </div>
       {action}
     </div>
@@ -140,12 +184,18 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const groupParam = searchParams.get('group') || '';
   const viewParam = searchParams.get('view') || '';
 
+  const [heroQuery, setHeroQuery] = useState('');
+  const [heroFocused, setHeroFocused] = useState(false);
   const [dirSearch, setDirSearch] = useState(initialQuery);
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortOption>('popular');
-  const [visibleCount, setVisibleCount] = useState(16);
+  const [visibleCount, setVisibleCount] = useState(12);
   const [articles, setArticles] = useState<ArticleSummary[]>([]);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [trophyImgFailed, setTrophyImgFailed] = useState(false);
+  const exploreRef = useRef<HTMLElement | null>(null);
+  const heroSearchWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDirSearch(initialQuery);
@@ -160,6 +210,18 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
       });
     }
   }, [location.hash]);
+
+  // Close hero dropdown when clicking outside
+  useEffect(() => {
+    if (!heroFocused) return;
+    const onOutside = (e: MouseEvent) => {
+      if (heroSearchWrapRef.current && !heroSearchWrapRef.current.contains(e.target as Node)) {
+        setHeroFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [heroFocused]);
 
   // Lazy load latest blog guides for homepage
   useEffect(() => {
@@ -186,72 +248,32 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
   // Reset pagination when filter/sort/search changes
   useEffect(() => {
-    setVisibleCount(isDirectoryMode ? 36 : 16);
+    setVisibleCount(isDirectoryMode ? 36 : 12);
   }, [activeFilter, sortBy, dirSearch, categoryProp, groupParam, viewParam, isDirectoryMode]);
 
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
   const favoriteTools = useMemo(
-    () => favorites.map((id) => TOOL_MAP.get(id)).filter((t): t is ToolItem => Boolean(t)),
+    () =>
+      favorites
+        .map((id) => tools.find((t) => t.id === id))
+        .filter((t): t is ToolItem => Boolean(t)),
     [favorites]
   );
 
-  const quickActions = useMemo(() => getRealGroupTools(QUICK_ACTION_IDS), []);
+  const popularTools = useMemo(() => getRealGroupTools(POPULAR_TOOL_IDS), []);
+  const recentlyAddedTools = useMemo(() => getRealGroupTools(RECENTLY_ADDED_IDS), []);
 
-  const quickAccessCards = useMemo(
-    () => [
-      {
-        title: 'PDF Tools',
-        description: 'Convert, merge, split, sign & compress PDFs.',
-        count: getCategoryCount('pdf'),
-        to: '/pdf',
-        icon: FileText,
-        tint: 'bg-orange-50 text-[#FF6B35] dark:bg-[#2A1810] dark:text-[#FF7A47]',
-      },
-      {
-        title: 'Image Tools',
-        description: 'Resize, compress, crop & design print sheets.',
-        count: getCategoryCount('image'),
-        to: '/image',
-        icon: ImageIcon,
-        tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
-      },
-      {
-        title: 'AI Tools',
-        description: 'Cutouts, upscaling, OCR & text humanizer.',
-        count: getGroupCount('ai'),
-        to: '/all?group=ai',
-        icon: Sparkles,
-        tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
-      },
-      {
-        title: 'Calculators',
-        description: 'Finance, EMI, GST, salary & health metrics.',
-        count: getCategoryCount('calculator'),
-        to: '/calculator',
-        icon: Calculator,
-        tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-      },
-    ],
-    []
-  );
-
-  const formattedDate = useMemo(() => {
-    try {
-      return new Date().toLocaleDateString(undefined, {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-      });
-    } catch {
-      return '';
-    }
-  }, []);
+  const heroSuggestions = useMemo(() => {
+    const q = heroQuery.trim();
+    if (!q) return [];
+    return matchTools(q, tools).slice(0, 6);
+  }, [heroQuery]);
 
   // Compute filtered list for homepage explorer
   const homepageFilteredTools = useMemo(() => {
     let base: ToolItem[] = tools;
-    if (activeFilter === 'group:ai') {
-      base = getRealGroupTools(AI_TOOL_IDS);
+    if (activeFilter === 'utilities') {
+      base = tools.filter((t) => UTILITY_CATEGORIES.has(t.c));
     } else if (activeFilter !== 'all') {
       base = tools.filter((t) => t.c === activeFilter);
     }
@@ -277,7 +299,6 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     }
 
     const matched = dirSearch.trim() ? matchTools(dirSearch, base) : base;
-    // Preserve recency order on recent view when not searching
     if (viewParam === 'recent' && !dirSearch.trim() && sortBy === 'popular') {
       return matched;
     }
@@ -307,6 +328,21 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     }),
     []
   );
+
+  const handleHeroSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = heroQuery.trim();
+    if (!q) {
+      openSearch('');
+      return;
+    }
+    setHeroFocused(false);
+    setActiveFilter('all');
+    setDirSearch(q);
+    requestAnimationFrame(() => {
+      exploreRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   // ---------------- DIRECTORY MODE (/all, /pdf, /image, etc.) ----------------
   if (isDirectoryMode) {
@@ -383,7 +419,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     const shownTools = directoryTools.slice(0, visibleCount);
 
     return (
-      <div className="max-w-[1360px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-8 space-y-4 sm:space-y-6">
+      <div className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-6">
         <SEO
           title={`${pageTitle} – LoveYouTools`}
           description={pageDesc}
@@ -400,14 +436,14 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
             <p className="text-xs sm:text-sm text-text-secondary mt-1 max-w-2xl">{pageDesc}</p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-medium text-text-secondary tabular-nums">
+            <span className="text-xs font-semibold text-text-secondary tabular-nums">
               {directoryTools.length} {directoryTools.length === 1 ? 'tool' : 'tools'}
             </span>
             {viewParam === 'recent' && recentTools.length > 0 && (
               <button
                 type="button"
                 onClick={clearHistory}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface text-xs font-medium text-text-secondary hover:text-error hover:border-error/40 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs font-medium text-text-secondary hover:text-error hover:border-error/40 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Clear history
@@ -417,7 +453,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         </div>
 
         {/* Search + Sort Bar */}
-        <div className="flex flex-col md:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -426,13 +462,13 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
               onChange={(e) => handleSearchInput(e.target.value)}
               placeholder={`Search in ${pageTitle.toLowerCase()}...`}
               aria-label={`Search in ${pageTitle}`}
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-surface border border-border text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent transition-colors"
+              className="w-full h-10 sm:h-11 pl-10 pr-10 rounded-full bg-surface border border-border text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
             />
             {dirSearch && (
               <button
                 type="button"
                 onClick={() => handleSearchInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-text-secondary hover:text-text-primary"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-text-secondary hover:text-text-primary"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -441,14 +477,14 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="dir-sort" className="text-xs font-medium text-text-secondary whitespace-nowrap">
+            <label htmlFor="dir-sort" className="text-xs font-semibold text-text-secondary whitespace-nowrap">
               Sort by
             </label>
             <select
               id="dir-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="h-11 px-3 pr-8 rounded-xl bg-surface border border-border text-sm font-medium text-text-primary focus:outline-none focus:border-accent"
+              className="h-10 sm:h-11 px-3.5 pr-8 rounded-full bg-surface border border-border text-xs sm:text-sm font-semibold text-text-primary focus:outline-none focus:border-accent"
             >
               <option value="popular">Popular</option>
               <option value="recent">Recently Added</option>
@@ -458,9 +494,9 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
         </div>
 
-        {/* Category Links (only on main /all and category routes) */}
+        {/* Horizontal scrollable category links */}
         {!viewParam && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 -mx-2.5 px-2.5 sm:mx-0 sm:px-0">
             {DIRECTORY_FILTERS.map((f) => {
               const isGroup = f.id.startsWith('group:');
               const target = isGroup ? `/all?group=${f.id.slice(6)}` : `/${f.id}`;
@@ -471,10 +507,10 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 <Link
                   key={f.id}
                   to={target}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                  className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0 ${
                     isActive
-                      ? 'bg-accent text-white'
-                      : 'bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-accent/40'
+                      ? 'pb-gradient text-white shadow-[0_6px_16px_-6px_rgba(249,115,22,0.55)]'
+                      : 'bg-surface border border-border text-text-secondary hover:text-accent hover:border-accent/45'
                   }`}
                 >
                   {f.label}
@@ -486,8 +522,8 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
         {/* Tool Grid / Empty State */}
         {shownTools.length === 0 ? (
-          <div className="bg-surface border border-border rounded-2xl py-14 px-6 text-center">
-            <div className="w-12 h-12 rounded-xl bg-accent-soft text-accent flex items-center justify-center mx-auto mb-3">
+          <div className="bg-surface border border-border rounded-2xl py-12 sm:py-16 px-5 text-center pb-card">
+            <div className="w-12 h-12 rounded-2xl bg-accent-soft text-accent flex items-center justify-center mx-auto mb-3">
               {viewParam === 'favorites' ? (
                 <Star className="w-5 h-5" />
               ) : viewParam === 'recent' ? (
@@ -503,35 +539,35 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 ? 'No recently used tools yet'
                 : 'No matching tools found'}
             </h2>
-            <p className="text-sm text-text-secondary max-w-md mx-auto mb-5">
+            <p className="text-xs sm:text-sm text-text-secondary max-w-md mx-auto mb-5">
               {viewParam === 'favorites'
-                ? 'Click the star icon on any tool card or tool page to pin it here for quick access.'
+                ? 'Tap the star icon on any tool card or tool page to save it here.'
                 : viewParam === 'recent'
-                ? 'Open any tool and it will appear here automatically for quick return access.'
+                ? 'Open any tool and it will appear here automatically for quick access.'
                 : `We could not find any tool matching "${dirSearch}".`}
             </p>
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               {dirSearch && (
                 <button
                   type="button"
                   onClick={() => handleSearchInput('')}
-                  className="px-4 py-2.5 rounded-xl border border-border bg-bg text-sm font-semibold text-text-primary hover:border-accent/50 transition-colors"
+                  className="px-4 py-2 rounded-full border border-border bg-bg text-xs sm:text-sm font-semibold text-text-primary hover:border-accent/50 transition-colors"
                 >
                   Reset search
                 </button>
               )}
               <Link
                 to="/all"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full pb-gradient text-white text-xs sm:text-sm font-semibold shadow-sm hover:brightness-105 transition-all"
               >
-                Explore Tools
+                Explore All Tools
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-4">
               {shownTools.map((tool) => {
                 const accessedAt = recentMetaMap.get(tool.id);
                 const metaText =
@@ -547,7 +583,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + 36)}
-                  className="px-5 py-2.5 rounded-xl bg-surface border border-border hover:border-accent/50 text-sm font-semibold text-text-primary transition-colors tabular-nums"
+                  className="px-6 py-2.5 rounded-full bg-surface border border-border hover:border-accent text-xs sm:text-sm font-semibold text-text-primary hover:text-accent transition-all tabular-nums shadow-xs"
                 >
                   Show more tools ({directoryTools.length - visibleCount} remaining)
                 </button>
@@ -559,289 +595,282 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     );
   }
 
-  // ---------------- DASHBOARD OVERVIEW HOMEPAGE (/) ----------------
+  // ---------------- PURPLE-BLUE PRO HOMEPAGE (/) ----------------
   const visibleHomeTools = homepageFilteredTools.slice(0, visibleCount);
-  const recentTopSix = recentTools.slice(0, 6);
 
   return (
-    <div className="max-w-[1360px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3 sm:py-7 space-y-5 sm:space-y-10">
+    <div className="pb-10 sm:pb-16 space-y-8 sm:space-y-14">
       <SEO
-        title="LoveYouTools – Free Online PDF, Image, AI & Calculator Workspace"
-        description={`Everything you need to convert, edit, create and calculate in one clean workspace. Access ${tools.length} free browser-based tools with no signup.`}
+        title="LoveYouTools – Free Online Tools, Made Simple"
+        description={`Fast, easy and secure online tools for everyday tasks. Access ${tools.length} free browser-based PDF, image, text, developer, and utility tools with no sign-up.`}
         url="https://loveyoutools.in/"
         schema={[homeFaqSchema]}
       />
 
-      {/* 1. WELCOME SECTION */}
-      <section className="bg-surface border border-border rounded-xl sm:rounded-2xl p-3.5 sm:p-7">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-5">
-          <div className="max-w-2xl">
-            {formattedDate && (
-              <div className="text-[11px] sm:text-xs font-medium text-text-secondary mb-1 sm:mb-1.5 tabular-nums">
-                {formattedDate}
-              </div>
-            )}
-            <h1 className="text-xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-text-primary leading-tight">
-              Your Digital Workspace
-            </h1>
-            <p className="text-xs sm:text-[15px] text-text-secondary mt-1.5 sm:mt-2 leading-relaxed">
-              Everything you need to convert, edit, create and calculate – all in one place.
-            </p>
-          </div>
+      {/* 1. HERO SECTION */}
+      <section className="pb-hero-bg border-b border-border/60 overflow-x-clip">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-7 sm:pt-12 sm:pb-14 lg:pt-14 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-10">
+            {/* Left Copy & Search */}
+            <div className="lg:col-span-7 text-center lg:text-left min-w-0">
+              <h1 className="text-[28px] sm:text-5xl lg:text-[54px] font-extrabold tracking-[-0.03em] text-text-primary leading-[1.08]">
+                Free Online Tools,
+                <br />
+                <span className="pb-gradient-text">Made Simple</span>
+              </h1>
+              <p className="mt-2.5 sm:mt-4 text-[13px] sm:text-lg text-text-secondary max-w-xl mx-auto lg:mx-0 leading-relaxed">
+                Fast, easy and secure tools for everyday tasks.
+              </p>
 
-          <div className="w-full lg:max-w-md space-y-2 sm:space-y-2.5">
-            <button
-              type="button"
-              onClick={() => openSearch('')}
-              className="w-full h-10 sm:h-12 px-3 sm:px-4 rounded-xl bg-bg border border-border hover:border-accent/60 flex items-center gap-2.5 sm:gap-3 text-left text-xs sm:text-sm text-text-secondary transition-colors"
-              aria-label="Search tools, features and solutions"
-            >
-              <Search className="w-4 h-4 text-accent shrink-0" />
-              <span className="flex-1 truncate">Search tools, features and solutions...</span>
-              <kbd className="hidden sm:inline-flex px-1.5 py-0.5 rounded border border-border bg-surface text-[10px] font-semibold font-mono text-text-secondary">
-                Ctrl K
-              </kbd>
-            </button>
-            <div className="flex items-center justify-between text-[11px] sm:text-xs text-text-secondary px-0.5 sm:px-1">
-              <span className="tabular-nums">{tools.length} browser-based tools</span>
-              <span>Free &middot; No signup</span>
+              {/* Rounded Search Bar + Gradient Search Button */}
+              <div
+                ref={heroSearchWrapRef}
+                className="relative mt-5 sm:mt-7 max-w-xl mx-auto lg:mx-0"
+              >
+                <form
+                  onSubmit={handleHeroSearchSubmit}
+                  className="flex items-center p-1 sm:p-1.5 rounded-full bg-surface border border-border shadow-[0_10px_34px_-12px_rgba(249,115,22,0.28)] focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15 transition-all"
+                  role="search"
+                  aria-label="Search free online tools"
+                >
+                  <Search className="w-4 h-4 sm:w-5 sm:h-5 text-accent ml-2.5 sm:ml-4 shrink-0" />
+                  <input
+                    type="text"
+                    value={heroQuery}
+                    onFocus={() => setHeroFocused(true)}
+                    onChange={(e) => {
+                      setHeroQuery(e.target.value);
+                      setHeroFocused(true);
+                    }}
+                    placeholder="Search PDF, image, QR, JSON..."
+                    aria-label="Search tools"
+                    className="flex-1 min-w-0 h-9 sm:h-11 px-2 sm:px-3 bg-transparent text-[13px] sm:text-[15px] text-text-primary placeholder:text-text-secondary/80 focus:outline-none"
+                  />
+                  {heroQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setHeroQuery('')}
+                      aria-label="Clear search query"
+                      className="p-1.5 mr-1 rounded-full text-text-secondary hover:text-text-primary transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="pb-gradient h-9 sm:h-11 px-4 sm:px-7 rounded-full text-white text-xs sm:text-sm font-bold shrink-0 shadow-[0_6px_16px_-6px_rgba(249,115,22,0.6)] hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    Search
+                  </button>
+                </form>
+
+                {/* Instant Suggestion Dropdown */}
+                {heroFocused && heroQuery.trim().length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-surface border border-border rounded-2xl shadow-[0_18px_48px_-12px_rgba(17,20,58,0.22)] p-1.5 text-left max-h-[300px] overflow-y-auto">
+                    {heroSuggestions.length === 0 ? (
+                      <div className="py-5 px-3 text-center text-xs sm:text-sm text-text-secondary">
+                        No tools match &ldquo;{heroQuery}&rdquo;
+                      </div>
+                    ) : (
+                      heroSuggestions.map((t) => (
+                        <Link
+                          key={t.id}
+                          to={`/${t.id}`}
+                          onClick={() => setHeroFocused(false)}
+                          onPointerEnter={() => prefetchToolChunk(t.id, t.c)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent-soft/80 transition-colors"
+                        >
+                          <span
+                            className="w-8 h-8 rounded-lg bg-accent-soft flex items-center justify-center text-base shrink-0"
+                            aria-hidden="true"
+                          >
+                            {t.i}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs sm:text-sm font-semibold text-text-primary truncate">
+                              {t.n}
+                            </div>
+                            <div className="text-[11px] text-text-secondary truncate">{t.d}</div>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-accent shrink-0" />
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Feature Indicators (quiet unboxed inline strip) */}
+              <div className="mt-4 sm:mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 sm:gap-x-3.5 gap-y-1 text-[11px] sm:text-[13px] font-semibold text-text-secondary">
+                <span className="text-text-primary">100+ Tools</span>
+                <span className="text-border" aria-hidden="true">|</span>
+                <span>Free to Use</span>
+                <span className="text-border" aria-hidden="true">|</span>
+                <span>No Sign-Up</span>
+                <span className="text-border" aria-hidden="true">|</span>
+                <span>Works Everywhere</span>
+              </div>
+            </div>
+
+            {/* Right Illustration */}
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+              <div className="relative w-full max-w-[290px] sm:max-w-[400px] lg:max-w-[470px] aspect-[4/3] flex items-center justify-center">
+                {!heroImgFailed ? (
+                  <img
+                    src={heroLaptopImg}
+                    alt="Laptop illustration surrounded by floating PDF, image, QR code, and developer icons"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHeroImgFailed(true)}
+                    className="w-full h-full object-contain rounded-3xl mix-blend-multiply dark:mix-blend-normal pb-float"
+                    fetchPriority="high"
+                  />
+                ) : (
+                  <div className="w-full h-full rounded-3xl pb-gradient flex items-center justify-center text-white/90 font-bold text-lg shadow-lg">
+                    LoveYouTools Studio
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. QUICK ACCESS CARDS (4 Cards, 2-col on mobile) */}
-      <section aria-label="Quick access categories">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-          {quickAccessCards.map((card) => {
-            const Icon = card.icon;
+      {/* 2. POPULAR TOOLS */}
+      <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
+        <SectionHeading
+          title="Popular Tools"
+          subtitle="Most-used online converters, editors, and everyday generators."
+          action={
+            <Link
+              to="/all"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-accent hover:text-secondary transition-colors"
+            >
+              View all <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          }
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
+          {popularTools.map((tool) => {
+            const tint =
+              POPULAR_ICON_TINTS[tool.id] ||
+              'bg-accent-soft text-accent';
             return (
               <Link
-                key={card.title}
-                to={card.to}
-                className="group bg-surface border border-border rounded-xl sm:rounded-2xl p-3 sm:p-5 hover:border-accent/55 hover:shadow-[0_6px_20px_rgba(23,32,51,0.06)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-150 flex flex-col justify-between min-w-0"
+                key={tool.id}
+                to={`/${tool.id}`}
+                onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
+                onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
+                className="group pb-card bg-surface border border-border hover:border-accent/45 rounded-2xl p-3 sm:p-5 flex flex-col justify-between min-w-0"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-1.5 sm:gap-2 mb-2 sm:mb-3">
-                    <div
-                      className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${card.tint}`}
-                    >
-                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-                    </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-text-secondary/50 group-hover:text-accent transition-colors shrink-0 mt-0.5 sm:mt-1" />
+                  <div
+                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl mb-2.5 sm:mb-3.5 transition-transform duration-150 group-hover:scale-105 ${tint}`}
+                    aria-hidden="true"
+                  >
+                    {tool.i}
                   </div>
-                  <h2 className="text-[13.5px] sm:text-base font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
-                    {card.title}
-                  </h2>
-                  <p className="text-[11px] sm:text-[13px] text-text-secondary mt-0.5 sm:mt-1 leading-relaxed line-clamp-2">
-                    {card.description}
+                  <h3 className="text-[13px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug line-clamp-2">
+                    {tool.n}
+                  </h3>
+                  <p className="text-[11px] sm:text-[13px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+                    {tool.d}
                   </p>
                 </div>
-                <div className="mt-2 sm:mt-3 pt-2 sm:pt-2.5 border-t border-border/75 flex items-center justify-between text-[11px] sm:text-xs font-medium text-text-secondary">
-                  <span className="tabular-nums">{card.count} tools</span>
-                  <span className="text-accent font-semibold hidden sm:inline">Explore</span>
+                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-secondary transition-colors">
+                  Open tool
+                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>
               </Link>
             );
           })}
-        </div>
-      </section>
 
-      {/* 3. QUICK ACTIONS */}
-      <section>
-        <SectionHeading
-          title="What would you like to do?"
-          subtitle="Jump straight into your most common daily workflows."
-          action={
-            <Link
-              to="/all"
-              className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-accent hover:underline"
-            >
-              Browse all tools <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          }
-        />
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-          {quickActions.map((tool) => (
-            <Link
-              key={tool.id}
-              to={`/${tool.id}`}
-              onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
-              onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
-              className="group flex items-center gap-2 sm:gap-3 bg-surface border border-border rounded-xl px-2.5 py-2 sm:px-4 sm:py-3.5 min-h-[46px] sm:min-h-[56px] hover:border-accent/55 transition-colors min-w-0"
-            >
-              <span
-                className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-accent-soft flex items-center justify-center text-base sm:text-lg shrink-0"
-                aria-hidden="true"
-              >
-                {tool.i}
-              </span>
-              <span className="text-[12px] sm:text-[13.5px] font-semibold text-text-primary group-hover:text-accent transition-colors leading-tight line-clamp-2 min-w-0">
-                {tool.n}
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* 4. RECENTLY USED TOOLS & FAVORITES */}
-      <section className="grid grid-cols-1 xl:grid-cols-2 gap-5 sm:gap-6">
-        {/* Recently Used */}
-        <div className="bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-3.5">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-accent" />
-              <h2 className="text-[15px] sm:text-base font-bold text-text-primary">
-                Recently Used
-              </h2>
-            </div>
-            {recentTopSix.length > 0 ? (
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={clearHistory}
-                  className="text-xs font-medium text-text-secondary hover:text-error transition-colors"
-                >
-                  Clear
-                </button>
-                <Link
-                  to="/all?view=recent"
-                  className="text-xs font-semibold text-accent hover:underline"
-                >
-                  View all
-                </Link>
+          {/* 8th balanced Explore card */}
+          <Link
+            to="/all"
+            className="group pb-card bg-gradient-to-br from-[#FFF4EC] to-[#FFF9F2] dark:from-[#2B1C13] dark:to-[#192038] border border-accent/25 hover:border-accent/55 rounded-2xl p-3 sm:p-5 flex flex-col justify-between min-w-0"
+          >
+            <div>
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl pb-gradient text-white flex items-center justify-center mb-2.5 sm:mb-3.5 shadow-sm">
+                <LayoutGrid className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-            ) : null}
-          </div>
-
-          {recentTopSix.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 rounded-xl bg-bg/70">
-              <p className="text-sm font-semibold text-text-primary mb-1">No recent tools yet</p>
-              <p className="text-xs text-text-secondary max-w-xs">
-                Open any tool and your last 6 tools will appear here automatically.
+              <h3 className="text-[13px] sm:text-[15.5px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug">
+                Explore All {tools.length}+ Tools
+              </h3>
+              <p className="text-[11px] sm:text-[13px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+                Browse calculators, print studios, converters &amp; developer helpers.
               </p>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {recentTopSix.map(({ tool, lastAccessed }) => (
-                <Link
-                  key={tool.id}
-                  to={`/${tool.id}`}
-                  onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
-                  className="group flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-bg transition-colors min-w-0"
-                >
-                  <span
-                    className="w-9 h-9 rounded-lg bg-accent-soft flex items-center justify-center text-lg shrink-0"
-                    aria-hidden="true"
-                  >
-                    {tool.i}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-text-primary group-hover:text-accent truncate transition-colors">
-                      {tool.n}
-                    </div>
-                    <div className="text-[11px] text-text-secondary tabular-nums">
-                      {formatRelativeTime(lastAccessed)}
-                    </div>
-                  </div>
-                </Link>
-              ))}
+            <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent">
+              Browse directory
+              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
             </div>
-          )}
-        </div>
-
-        {/* Favorites */}
-        <div className="bg-surface border border-border rounded-2xl p-4 sm:p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-3.5">
-            <div className="flex items-center gap-2">
-              <Star className="w-4 h-4 text-accent fill-accent" />
-              <h2 className="text-[15px] sm:text-base font-bold text-text-primary">
-                Favorite Tools
-              </h2>
-            </div>
-            {favoriteTools.length > 0 && (
-              <Link
-                to="/all?view=favorites"
-                className="text-xs font-semibold text-accent hover:underline"
-              >
-                View all ({favoriteTools.length})
-              </Link>
-            )}
-          </div>
-
-          {favoriteTools.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 rounded-xl bg-bg/70">
-              <p className="text-sm font-semibold text-text-primary mb-1">Pin your go-to tools</p>
-              <p className="text-xs text-text-secondary max-w-xs mb-3.5">
-                Tap the star icon on any tool card to keep it right here on your dashboard.
-              </p>
-              <Link
-                to="/all"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors"
-              >
-                Explore Tools
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {favoriteTools.slice(0, 6).map((tool) => (
-                <Link
-                  key={tool.id}
-                  to={`/${tool.id}`}
-                  onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
-                  className="group flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-bg transition-colors min-w-0"
-                >
-                  <span
-                    className="w-9 h-9 rounded-lg bg-accent-soft flex items-center justify-center text-lg shrink-0"
-                    aria-hidden="true"
-                  >
-                    {tool.i}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-text-primary group-hover:text-accent truncate transition-colors">
-                      {tool.n}
-                    </div>
-                    <div className="text-[11px] text-text-secondary">
-                      {CATEGORY_NAME_MAP.get(tool.c) || tool.c}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+          </Link>
         </div>
       </section>
 
-      {/* 5. ALL TOOLS DIRECTORY */}
-      <section id="directory">
+      {/* 3. CATEGORY NAVIGATION & FILTERABLE DIRECTORY */}
+      <section
+        id="explore"
+        ref={exploreRef}
+        className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8 scroll-mt-20"
+      >
         <SectionHeading
-          title="All Tools Directory"
-          subtitle="Filter by category, search by name, or sort by popularity and favorites."
+          title="Browse by Category"
+          subtitle="Slide or tap a category to explore matching free tools."
           action={
-            <span className="text-xs font-medium text-text-secondary tabular-nums">
-              Showing {visibleHomeTools.length} of {homepageFilteredTools.length}
+            <span className="text-xs font-semibold text-text-secondary tabular-nums">
+              {homepageFilteredTools.length} tools
             </span>
           }
         />
 
-        {/* Controls */}
-        <div className="flex flex-col md:flex-row gap-3 mb-4">
+        {/* Horizontal Rounded Category Navigation (Left-Right Slide on Mobile) */}
+        <div
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 -mx-2.5 px-2.5 sm:mx-0 sm:px-0 mb-3.5 sm:mb-5"
+          role="tablist"
+          aria-label="Tool categories"
+        >
+          {HOME_CATEGORY_TABS.map((cat) => {
+            const Icon = cat.icon;
+            const active = activeFilter === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveFilter(cat.id)}
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                  active
+                    ? 'pb-gradient text-white shadow-[0_8px_20px_-8px_rgba(249,115,22,0.60)]'
+                    : 'bg-surface border border-border text-text-primary hover:border-accent/50 hover:text-accent'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Inline Filter & Sort */}
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mb-3.5 sm:mb-5">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={dirSearch}
               onChange={(e) => setDirSearch(e.target.value)}
-              placeholder="Filter tools by name, category, or task..."
+              placeholder="Filter tools by name or task..."
               aria-label="Filter tools directory"
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-surface border border-border text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent transition-colors"
+              className="w-full h-10 sm:h-11 pl-10 pr-10 rounded-full bg-surface border border-border text-xs sm:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
             />
             {dirSearch && (
               <button
                 type="button"
                 onClick={() => setDirSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-text-secondary hover:text-text-primary"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-text-secondary hover:text-text-primary"
                 aria-label="Clear filter"
               >
                 <X className="w-4 h-4" />
@@ -849,14 +878,14 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="home-sort" className="text-xs font-medium text-text-secondary">
+            <label htmlFor="home-sort" className="text-xs font-semibold text-text-secondary">
               Sort
             </label>
             <select
               id="home-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="h-11 px-3 pr-8 rounded-xl bg-surface border border-border text-sm font-medium text-text-primary focus:outline-none focus:border-accent"
+              className="h-10 sm:h-11 px-3.5 pr-8 rounded-full bg-surface border border-border text-xs sm:text-sm font-semibold text-text-primary focus:outline-none focus:border-accent"
             >
               <option value="popular">Popular</option>
               <option value="recent">Recently Added</option>
@@ -866,32 +895,12 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-3">
-          {DIRECTORY_FILTERS.map((f) => {
-            const active = activeFilter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setActiveFilter(f.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
-                  active
-                    ? 'bg-accent text-white'
-                    : 'bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-accent/40'
-                }`}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-
+        {/* Grid (2-col on mobile!) */}
         {visibleHomeTools.length === 0 ? (
-          <div className="bg-surface border border-border rounded-2xl py-12 px-6 text-center">
-            <p className="text-sm font-semibold text-text-primary mb-1">No tools match this filter</p>
+          <div className="bg-surface border border-border rounded-2xl py-10 px-5 text-center pb-card">
+            <p className="text-sm font-bold text-text-primary mb-1">No tools match this filter</p>
             <p className="text-xs text-text-secondary mb-4">
-              Try clearing your search or switching back to All categories.
+              Try clearing your search or switching back to All Tools.
             </p>
             <button
               type="button"
@@ -899,32 +908,32 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                 setDirSearch('');
                 setActiveFilter('all');
               }}
-              className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:bg-accent-hover transition-colors"
+              className="px-5 py-2 rounded-full pb-gradient text-white text-xs font-semibold hover:brightness-105 transition-all"
             >
               Reset filters
             </button>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-4">
               {visibleHomeTools.map((tool) => (
                 <ToolCard key={tool.id} tool={tool} />
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-5">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-5 sm:mt-6">
               {homepageFilteredTools.length > visibleCount && (
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + 24)}
-                  className="px-5 py-2.5 rounded-xl bg-surface border border-border hover:border-accent/55 text-sm font-semibold text-text-primary transition-colors tabular-nums"
+                  className="px-5 py-2.5 rounded-full bg-surface border border-border hover:border-accent text-xs sm:text-sm font-semibold text-text-primary hover:text-accent transition-all tabular-nums shadow-xs cursor-pointer"
                 >
-                  Load more ({homepageFilteredTools.length - visibleCount} remaining)
+                  Load more ({homepageFilteredTools.length - visibleCount} left)
                 </button>
               )}
               <Link
                 to="/all"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-semibold text-accent hover:bg-accent-soft transition-colors"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-accent hover:bg-accent-soft transition-colors"
               >
                 Open full directory
                 <ArrowRight className="w-4 h-4" />
@@ -934,43 +943,152 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
         )}
       </section>
 
+      {/* 4. PROMOTIONAL BANNER */}
+      <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl pb-gradient text-white p-5 sm:p-10 lg:p-12 shadow-[0_20px_50px_-20px_rgba(249,115,22,0.52)]">
+          {/* Decorative soft ambient glows */}
+          <div
+            className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-white/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 left-10 w-64 h-64 rounded-full bg-sky-300/20 blur-3xl"
+            aria-hidden="true"
+          />
+
+          <div className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-5 sm:gap-8">
+            <div className="md:col-span-8 text-center md:text-left">
+              <h2 className="text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
+                Your One-Stop Hub for Free Online Tools
+              </h2>
+              <p className="mt-2 sm:mt-3 text-xs sm:text-base lg:text-lg text-white/90 max-w-2xl mx-auto md:mx-0">
+                Boost your productivity with LoveYouTools!
+              </p>
+              <div className="mt-4 sm:mt-6 flex justify-center md:justify-start">
+                <Link
+                  to="/all"
+                  className="inline-flex items-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 rounded-full bg-white text-[#EA580C] text-xs sm:text-sm font-bold shadow-[0_10px_25px_-8px_rgba(17,20,58,0.35)] hover:bg-[#FFFBF7] hover:-translate-y-0.5 transition-all"
+                >
+                  Explore All Tools
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="md:col-span-4 flex justify-center md:justify-end">
+              <div className="w-28 h-28 sm:w-40 sm:h-40 lg:w-48 lg:h-48 rounded-2xl overflow-hidden bg-white/10 ring-1 ring-white/25 shadow-xl shrink-0">
+                {!trophyImgFailed ? (
+                  <img
+                    src={promoTrophyImg}
+                    alt="Glowing trophy representing LoveYouTools productivity hub"
+                    referrerPolicy="no-referrer"
+                    onError={() => setTrophyImgFailed(true)}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-4xl">
+                    🏆
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. RECENTLY ADDED TOOLS */}
+      <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
+        <SectionHeading
+          title="Recently Added Tools"
+          subtitle="Fresh utilities designed to save you time on documents, photos, and PDFs."
+          action={
+            <Link
+              to="/all"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-accent hover:text-secondary transition-colors"
+            >
+              See more <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          }
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+          {recentlyAddedTools.map((tool, idx) => {
+            const tint = RECENT_ICON_TINTS[idx % RECENT_ICON_TINTS.length];
+            return (
+              <Link
+                key={tool.id}
+                to={`/${tool.id}`}
+                onPointerEnter={() => prefetchToolChunk(tool.id, tool.c)}
+                onTouchStart={() => prefetchToolChunk(tool.id, tool.c)}
+                className="group relative pb-card bg-surface border border-border hover:border-accent/45 rounded-2xl p-3 sm:p-5 flex flex-col justify-between min-w-0"
+              >
+                <span className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 px-1.5 sm:px-2 py-0.5 rounded-md pb-gradient text-white text-[9px] sm:text-[10px] font-extrabold tracking-wide uppercase">
+                  NEW
+                </span>
+
+                <div>
+                  <div
+                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl mb-2.5 sm:mb-3 transition-transform duration-150 group-hover:scale-105 ${tint}`}
+                    aria-hidden="true"
+                  >
+                    {tool.i}
+                  </div>
+                  <h3 className="text-[13px] sm:text-[15px] font-bold text-text-primary group-hover:text-accent transition-colors leading-snug pr-8 sm:pr-10 line-clamp-2">
+                    {tool.n}
+                  </h3>
+                  <p className="text-[11px] sm:text-[12.5px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+                    {tool.d}
+                  </p>
+                </div>
+
+                <div className="mt-2.5 sm:mt-3.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-accent group-hover:text-secondary transition-colors">
+                  Try now
+                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 6. BLOG & GUIDES */}
       {articles.length > 0 && (
-        <section>
+        <section className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8">
           <SectionHeading
             title="Guides & Tutorials"
-            subtitle="Practical step-by-step walkthroughs for documents, images, and forms."
+            subtitle="Step-by-step walkthroughs for documents, images, and forms."
             action={
               <Link
                 to="/blog"
-                className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-accent hover:underline"
+                className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-accent hover:text-secondary transition-colors"
               >
                 All guides <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             }
           />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             {articles.map((post) => (
               <Link
                 key={post.id}
                 to={`/blog/${post.id}`}
-                className="group bg-surface border border-border rounded-2xl p-5 hover:border-accent/55 transition-colors flex flex-col justify-between"
+                className="group pb-card bg-surface border border-border hover:border-accent/45 rounded-2xl p-4 sm:p-5 flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-text-secondary mb-2 tabular-nums">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary mb-2 tabular-nums">
                     <BookOpen className="w-3.5 h-3.5 text-accent" />
                     <span>{post.category}</span>
                     <span>&middot;</span>
                     <span>{post.date}</span>
                   </div>
-                  <h3 className="font-bold text-[15px] text-text-primary group-hover:text-accent transition-colors leading-snug mb-2">
+                  <h3 className="font-bold text-[14px] sm:text-[15.5px] text-text-primary group-hover:text-accent transition-colors leading-snug mb-1.5">
                     {post.title}
                   </h3>
-                  <p className="text-[13px] text-text-secondary leading-relaxed line-clamp-2">
+                  <p className="text-xs sm:text-[13px] text-text-secondary leading-relaxed line-clamp-2">
                     {post.excerpt}
                   </p>
                 </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                <span className="mt-3.5 inline-flex items-center gap-1 text-xs font-bold text-accent">
                   Read guide <ArrowRight className="w-3.5 h-3.5" />
                 </span>
               </Link>
@@ -980,12 +1098,15 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
       )}
 
       {/* 7. HELP CENTER / FAQ */}
-      <section id="faq" className="scroll-mt-20">
+      <section
+        id="faq"
+        className="max-w-[1320px] mx-auto px-2.5 sm:px-6 lg:px-8 scroll-mt-20"
+      >
         <SectionHeading
           title="Help Center & FAQs"
-          subtitle="Clear answers about free access, browser processing, and supported formats."
+          subtitle="Quick answers about free access, privacy, and supported formats."
         />
-        <div className="bg-surface border border-border rounded-2xl divide-y divide-border overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl divide-y divide-border overflow-hidden pb-card">
           {HOME_FAQS.map((faq, idx) => {
             const isOpen = openFaq === idx;
             return (
@@ -994,9 +1115,11 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   type="button"
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
                   aria-expanded={isOpen}
-                  className="w-full flex items-center justify-between gap-3 sm:gap-4 px-3.5 sm:px-5 py-3 sm:py-4 text-left hover:bg-bg/70 transition-colors"
+                  className="w-full flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 text-left hover:bg-bg/70 transition-colors cursor-pointer"
                 >
-                  <span className="font-semibold text-[13px] sm:text-sm text-text-primary">{faq.q}</span>
+                  <span className="font-semibold text-[13px] sm:text-sm text-text-primary">
+                    {faq.q}
+                  </span>
                   <ChevronDown
                     className={`w-4 h-4 text-text-secondary shrink-0 transition-transform duration-150 ${
                       isOpen ? 'rotate-180 text-accent' : ''
@@ -1004,7 +1127,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-3.5 sm:px-5 pb-3.5 sm:pb-4 text-xs sm:text-sm text-text-secondary leading-relaxed">
+                  <div className="px-4 sm:px-6 pb-4 text-xs sm:text-sm text-text-secondary leading-relaxed">
                     {faq.a}
                   </div>
                 )}

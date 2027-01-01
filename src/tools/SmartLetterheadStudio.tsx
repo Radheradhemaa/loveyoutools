@@ -1420,7 +1420,7 @@ export default function SmartLetterheadStudio() {
                           name="lhMode"
                           checked={settings.letterheadMode === opt.id}
                           onChange={() => setSettings((prev) => ({ ...prev, letterheadMode: opt.id }))}
-                          className="accent-[#e8501a]"
+                          className="accent-[#F97316]"
                         />
                         {opt.label}
                       </label>
@@ -1829,7 +1829,7 @@ export default function SmartLetterheadStudio() {
                       onChange={(e) =>
                         setSettings((prev) => ({ ...prev, physicalPrintMode: e.target.checked }))
                       }
-                      className="mt-0.5 accent-[#e8501a]"
+                      className="mt-0.5 accent-[#F97316]"
                     />
                     <div>
                       <span className="text-xs font-bold text-text-primary block">
@@ -1848,7 +1848,7 @@ export default function SmartLetterheadStudio() {
                         onChange={(e) =>
                           setSettings((prev) => ({ ...prev, showPhysicalReference: e.target.checked }))
                         }
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Show faint alignment reference in preview only
                     </label>
@@ -1899,7 +1899,7 @@ export default function SmartLetterheadStudio() {
                         type="checkbox"
                         checked={settings.showSafeGuides}
                         onChange={(e) => setSettings((prev) => ({ ...prev, showSafeGuides: e.target.checked }))}
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Show safe guides
                     </label>
@@ -1908,7 +1908,7 @@ export default function SmartLetterheadStudio() {
                         type="checkbox"
                         checked={settings.allowOverlap}
                         onChange={(e) => setSettings((prev) => ({ ...prev, allowOverlap: e.target.checked }))}
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Allow header/footer overlap
                     </label>
@@ -2077,7 +2077,7 @@ export default function SmartLetterheadStudio() {
                         type="checkbox"
                         checked={settings.showPageNumbers}
                         onChange={(e) => setSettings((prev) => ({ ...prev, showPageNumbers: e.target.checked }))}
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Page Numbers
                     </label>
@@ -2086,7 +2086,7 @@ export default function SmartLetterheadStudio() {
                         type="checkbox"
                         checked={settings.showDateStamp}
                         onChange={(e) => setSettings((prev) => ({ ...prev, showDateStamp: e.target.checked }))}
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Date Stamp
                     </label>
@@ -2097,7 +2097,7 @@ export default function SmartLetterheadStudio() {
                         onChange={(e) =>
                           setSettings((prev) => ({ ...prev, confidentialStamp: e.target.checked }))
                         }
-                        className="accent-[#e8501a]"
+                        className="accent-[#F97316]"
                       />
                       Confidential Stamp
                     </label>

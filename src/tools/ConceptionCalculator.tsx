@@ -51,8 +51,8 @@ export default function ConceptionCalculator() {
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="text-center space-y-4 mb-8">
         <div className="flex justify-center">
-          <div className="w-16 h-16 bg-purple-100 rounded-2xl flex items-center justify-center">
-            <Target className="w-8 h-8 text-purple-600" />
+          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center">
+            <Target className="w-8 h-8 text-orange-500" />
           </div>
         </div>
         <h2 className="text-3xl font-black text-slate-800">Conception Reverse-Calculator</h2>
@@ -69,13 +69,13 @@ export default function ConceptionCalculator() {
               type="date"
               value={dueDateStr}
               onChange={(e) => setDueDateStr(e.target.value)}
-              className="w-full px-4 py-3 bg-purple-50/30 border border-purple-100 rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-purple-400 transition-colors"
+              className="w-full px-4 py-3 bg-orange-50/40 border border-orange-100 rounded-xl focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-colors"
             />
           </div>
           <button
             onClick={calculateConception}
             disabled={!dueDateStr}
-            className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-purple-600/20"
+            className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-200 text-white rounded-xl font-bold transition-all active:scale-95 shadow-md shadow-orange-500/20"
           >
             Calculate Conception Date
           </button>
@@ -84,11 +84,11 @@ export default function ConceptionCalculator() {
 
       {results && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-          <div className="bg-gradient-to-br from-purple-600 to-indigo-600 p-8 rounded-3xl text-white shadow-lg relative overflow-hidden">
+          <div className="bg-gradient-to-br from-[#FB923C] to-[#EA580C] p-8 rounded-3xl text-white shadow-lg relative overflow-hidden">
             <div className="relative z-10 text-center">
-              <h3 className="text-purple-100 font-bold mb-2 tracking-widest uppercase text-sm">Estimated Date of Conception</h3>
+              <h3 className="text-orange-100 font-bold mb-2 tracking-widest uppercase text-sm">Estimated Date of Conception</h3>
               <p className="text-3xl sm:text-5xl font-black mb-4">{formatDate(results.conceptionDate)}</p>
-              <p className="text-purple-100/90 text-sm max-w-md mx-auto">
+              <p className="text-orange-100/90 text-sm max-w-md mx-auto">
                 Conception usually occurs exactly 266 days (38 weeks) before the standard 40-week due date.
               </p>
             </div>
@@ -96,10 +96,10 @@ export default function ConceptionCalculator() {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
-            <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-sm relative overflow-hidden group">
-              <ArrowUpRight className="absolute top-4 right-4 text-slate-300 group-hover:text-purple-400 transition-colors" />
+            <div className="bg-white p-6 rounded-3xl border border-orange-100 shadow-sm relative overflow-hidden group">
+              <ArrowUpRight className="absolute top-4 right-4 text-slate-300 group-hover:text-orange-400 transition-colors" />
               <h4 className="font-bold text-slate-800 mb-2">Fertile Window</h4>
-              <p className="text-2xl font-black text-purple-600">
+              <p className="text-2xl font-black text-orange-500">
                 {formatDateShort(results.fertileWindowStart)} — {formatDateShort(results.fertileWindowEnd)}
               </p>
               <p className="text-sm text-slate-500 mt-3">
@@ -107,10 +107,10 @@ export default function ConceptionCalculator() {
               </p>
             </div>
 
-            <div className="bg-white p-6 rounded-3xl border border-purple-100 shadow-sm relative overflow-hidden group">
-               <ArrowUpRight className="absolute top-4 right-4 text-slate-300 group-hover:text-purple-400 transition-colors" />
+            <div className="bg-white p-6 rounded-3xl border border-orange-100 shadow-sm relative overflow-hidden group">
+               <ArrowUpRight className="absolute top-4 right-4 text-slate-300 group-hover:text-orange-400 transition-colors" />
               <h4 className="font-bold text-slate-800 mb-2">Intercourse Dates</h4>
-              <p className="text-2xl font-black text-indigo-600">
+              <p className="text-2xl font-black text-orange-600">
                 {formatDateShort(results.intercourseRangeStart)} — {formatDateShort(results.intercourseRangeEnd)}
               </p>
               <p className="text-sm text-slate-500 mt-3">

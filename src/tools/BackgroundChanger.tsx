@@ -1304,9 +1304,9 @@ export default function BackgroundChanger() {
                 onClick={() =>
                   mode === 'photo' ? photoInputRef.current?.click() : videoInputRef.current?.click()
                 }
-                className="w-full flex flex-col items-center justify-center gap-2 py-6 px-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/40 hover:border-[#e8501a] hover:bg-[#e8501a]/5 transition-colors"
+                className="w-full flex flex-col items-center justify-center gap-2 py-6 px-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/40 hover:border-[#F97316] hover:bg-[#F97316]/5 transition-colors"
               >
-                <Upload className="w-5 h-5 text-[#e8501a]" />
+                <Upload className="w-5 h-5 text-[#F97316]" />
                 <span className="text-xs font-semibold text-stone-800 dark:text-stone-200">
                   {mode === 'photo' ? 'Choose JPG, PNG or WebP' : 'Choose MP4 or WebM'}
                 </span>
@@ -1366,7 +1366,7 @@ export default function BackgroundChanger() {
                   <button
                     type="button"
                     onClick={() => void restoreSavedPhotoProject()}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015]"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C]"
                   >
                     Resume
                   </button>
@@ -1410,7 +1410,7 @@ export default function BackgroundChanger() {
                   className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                     videoState.ai.enabled
                       ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
-                      : 'bg-[#e8501a] text-white hover:bg-[#c94015]'
+                      : 'bg-[#F97316] text-white hover:bg-[#EA580C]'
                   } disabled:opacity-60`}
                 >
                   {videoAiStatus.stage === 'loading' ? (
@@ -1428,7 +1428,7 @@ export default function BackgroundChanger() {
                   <div className="space-y-1">
                     <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
                       <div
-                        className="h-full bg-[#e8501a] transition-all"
+                        className="h-full bg-[#F97316] transition-all"
                         style={{ width: `${videoAiStatus.progress}%` }}
                       />
                     </div>
@@ -1509,7 +1509,7 @@ export default function BackgroundChanger() {
                 type="button"
                 disabled={!hasPhoto || aiPhotoBusy}
                 onClick={() => void runPhotoAutoRemoveBg()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] disabled:opacity-45 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] disabled:opacity-45 transition-colors"
               >
                 {aiPhotoBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1523,7 +1523,7 @@ export default function BackgroundChanger() {
                 <div className="space-y-1.5">
                   <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
                     <div
-                      className="h-full bg-[#e8501a] transition-all duration-300"
+                      className="h-full bg-[#F97316] transition-all duration-300"
                       style={{ width: `${aiPhotoPercent}%` }}
                     />
                   </div>
@@ -1540,7 +1540,7 @@ export default function BackgroundChanger() {
                   <button
                     type="button"
                     onClick={() => handleSelectLeftTab('eraser')}
-                    className="text-[11px] font-semibold text-[#c94015] dark:text-[#ff7a45] underline"
+                    className="text-[11px] font-semibold text-[#EA580C] dark:text-[#FB923C] underline"
                   >
                     Switch to Manual Eraser
                   </button>
@@ -1587,7 +1587,7 @@ export default function BackgroundChanger() {
                   value={bgSearch}
                   onChange={(e) => setBgSearch(e.target.value)}
                   placeholder="Search backdrops..."
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#e8501a]/40"
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#F97316]/40"
                 />
               </div>
 
@@ -1599,7 +1599,7 @@ export default function BackgroundChanger() {
                     onClick={() => setBgCategory(cat.id)}
                     className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
                       bgCategory === cat.id
-                        ? 'bg-[#e8501a] text-white'
+                        ? 'bg-[#F97316] text-white'
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
                     }`}
                   >
@@ -1626,7 +1626,7 @@ export default function BackgroundChanger() {
                         onClick={() => applyLibraryBackground(item)}
                         className={`block w-full aspect-[4/3] overflow-hidden rounded-lg border-2 transition-colors ${
                           active
-                            ? 'border-[#e8501a]'
+                            ? 'border-[#F97316]'
                             : 'border-transparent hover:border-stone-400 dark:hover:border-stone-500'
                         }`}
                         title={item.name}
@@ -1665,7 +1665,7 @@ export default function BackgroundChanger() {
             <button
               type="button"
               onClick={() => bgImageInputRef.current?.click()}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] transition-colors"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors"
             >
               <Upload className="w-3.5 h-3.5" />
               Add Custom Background
@@ -1698,7 +1698,7 @@ export default function BackgroundChanger() {
                           }));
                         }
                       }}
-                      className="block w-full aspect-[4/3] overflow-hidden rounded-lg border border-stone-200 dark:border-stone-700 hover:border-[#e8501a]"
+                      className="block w-full aspect-[4/3] overflow-hidden rounded-lg border border-stone-200 dark:border-stone-700 hover:border-[#F97316]"
                     >
                       <img
                         src={bg.dataUrl}
@@ -1743,7 +1743,7 @@ export default function BackgroundChanger() {
                   onClick={() => commitPhotoState((p) => ({ ...p, bgKind: 'transparent' }))}
                   className={`w-full h-10 rounded-lg border text-xs font-medium text-stone-800 dark:text-stone-200 ${
                     photoState.bgKind === 'transparent'
-                      ? 'border-[#e8501a] ring-1 ring-[#e8501a]'
+                      ? 'border-[#F97316] ring-1 ring-[#F97316]'
                       : 'border-stone-300 dark:border-stone-700'
                   }`}
                   style={CHECKER_STYLE}
@@ -1783,7 +1783,7 @@ export default function BackgroundChanger() {
                     className={`aspect-square rounded-lg border transition-transform hover:scale-105 ${
                       currentColor.toLowerCase() === sw.color.toLowerCase() &&
                       (mode === 'photo' ? photoState.bgKind === 'color' : videoState.bgKind === 'color')
-                        ? 'border-[#e8501a] ring-2 ring-[#e8501a]/40'
+                        ? 'border-[#F97316] ring-2 ring-[#F97316]/40'
                         : 'border-stone-300 dark:border-stone-600'
                     }`}
                     style={{ backgroundColor: sw.color }}
@@ -1823,7 +1823,7 @@ export default function BackgroundChanger() {
                     onClick={() => updateGrad({ type: t })}
                     className={`px-3 py-2 rounded-lg text-xs font-medium capitalize border transition-colors ${
                       g.type === t
-                        ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                        ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                         : 'border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300'
                     }`}
                   >
@@ -1876,7 +1876,7 @@ export default function BackgroundChanger() {
                   type="checkbox"
                   checked={g.useThirdStop}
                   onChange={(e) => updateGrad({ useThirdStop: e.target.checked })}
-                  className="accent-[#e8501a]"
+                  className="accent-[#F97316]"
                 />
                 Use 3-color gradient
               </label>
@@ -1897,7 +1897,7 @@ export default function BackgroundChanger() {
                       className="text-left group"
                     >
                       <div
-                        className="w-full aspect-[16/9] rounded-lg border border-stone-200 dark:border-stone-700 group-hover:border-[#e8501a] transition-colors"
+                        className="w-full aspect-[16/9] rounded-lg border border-stone-200 dark:border-stone-700 group-hover:border-[#F97316] transition-colors"
                         style={{ background: css }}
                       />
                       <span className="block mt-1 text-[10px] font-medium text-stone-600 dark:text-stone-400">
@@ -1936,7 +1936,7 @@ export default function BackgroundChanger() {
                   }));
                 }
               }}
-              className="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015]"
+              className="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C]"
             >
               Blur Original Background
             </button>
@@ -1977,7 +1977,7 @@ export default function BackgroundChanger() {
                     onClick={() => setBrush((b) => ({ ...b, mode: m.id }))}
                     className={`px-2 py-2 rounded-lg text-xs font-medium border transition-colors ${
                       brush.mode === m.id
-                        ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                        ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                         : 'border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300'
                     }`}
                   >
@@ -2085,7 +2085,7 @@ export default function BackgroundChanger() {
                         shadow: { ...p.shadow, enabled: false },
                       }))
                     }
-                    className="flex flex-col items-center gap-1 p-2 rounded-lg border border-stone-200 dark:border-stone-700 hover:border-[#e8501a]"
+                    className="flex flex-col items-center gap-1 p-2 rounded-lg border border-stone-200 dark:border-stone-700 hover:border-[#F97316]"
                   >
                     <span
                       className="w-7 h-7 rounded-md border border-stone-300"
@@ -2104,7 +2104,7 @@ export default function BackgroundChanger() {
                   onChange={(e) =>
                     commitPhotoState((p) => ({ ...p, passportMode: e.target.checked }))
                   }
-                  className="accent-[#e8501a]"
+                  className="accent-[#F97316]"
                 />
                 Show Passport Framing Guides
               </label>
@@ -2208,7 +2208,7 @@ export default function BackgroundChanger() {
               <button
                 type="button"
                 onClick={() => updateBgT({ ...DEFAULT_BG_TRANSFORM })}
-                className="text-[11px] font-medium text-[#e8501a] hover:underline"
+                className="text-[11px] font-medium text-[#F97316] hover:underline"
               >
                 Reset
               </button>
@@ -2222,7 +2222,7 @@ export default function BackgroundChanger() {
                   onClick={() => updateBgT({ fit })}
                   className={`px-2 py-1.5 rounded-md text-[11px] font-medium capitalize border transition-colors ${
                     bgT.fit === fit
-                      ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                      ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                       : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
                   }`}
                 >
@@ -2256,7 +2256,7 @@ export default function BackgroundChanger() {
                 <button
                   type="button"
                   onClick={() => updateSubj({ ...DEFAULT_SUBJECT_TRANSFORM })}
-                  className="text-[11px] font-medium text-[#e8501a] hover:underline"
+                  className="text-[11px] font-medium text-[#F97316] hover:underline"
                 >
                   Center
                 </button>
@@ -2279,7 +2279,7 @@ export default function BackgroundChanger() {
                   onClick={() => updateSubj({ flipX: !subj.flipX })}
                   className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border ${
                     subj.flipX
-                      ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                      ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                       : 'border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300'
                   }`}
                 >
@@ -2291,7 +2291,7 @@ export default function BackgroundChanger() {
                   onClick={() => updateSubj({ flipY: !subj.flipY })}
                   className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border ${
                     subj.flipY
-                      ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                      ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                       : 'border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300'
                   }`}
                 >
@@ -2327,7 +2327,7 @@ export default function BackgroundChanger() {
                     type="checkbox"
                     checked={shd.enabled}
                     onChange={(e) => updateShadow({ enabled: e.target.checked })}
-                    className="accent-[#e8501a]"
+                    className="accent-[#F97316]"
                   />
                   On
                 </label>
@@ -2408,7 +2408,7 @@ export default function BackgroundChanger() {
                         chroma: { ...p.chroma, enabled: e.target.checked },
                       }))
                     }
-                    className="accent-[#e8501a]"
+                    className="accent-[#F97316]"
                   />
                   On
                 </label>
@@ -2490,7 +2490,7 @@ export default function BackgroundChanger() {
                 className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
                   videoState.ai.enabled
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
-                    : 'bg-[#e8501a] text-white hover:bg-[#c94015]'
+                    : 'bg-[#F97316] text-white hover:bg-[#EA580C]'
                 }`}
               >
                 {videoAiStatus.stage === 'loading' ? (
@@ -2510,7 +2510,7 @@ export default function BackgroundChanger() {
                     }
                     className={`px-2 py-1.5 rounded-md text-[11px] font-medium capitalize border ${
                       videoState.ai.quality === q
-                        ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                        ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                         : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
                     }`}
                   >
@@ -2547,7 +2547,7 @@ export default function BackgroundChanger() {
                     type="checkbox"
                     checked={shd.enabled}
                     onChange={(e) => updateShadow({ enabled: e.target.checked })}
-                    className="accent-[#e8501a]"
+                    className="accent-[#F97316]"
                   />
                   On
                 </label>
@@ -2658,9 +2658,9 @@ export default function BackgroundChanger() {
         {/* Brand */}
         <Link
           to="/"
-          className="flex items-center gap-2 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8501a] rounded-md"
+          className="flex items-center gap-2 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded-md"
         >
-          <span className="w-7 h-7 rounded-lg bg-[#e8501a] text-white flex items-center justify-center font-bold text-xs">
+          <span className="w-7 h-7 rounded-lg bg-[#F97316] text-white flex items-center justify-center font-bold text-xs">
             LY
           </span>
           <span className="hidden sm:inline text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100">
@@ -2753,7 +2753,7 @@ export default function BackgroundChanger() {
             }}
             className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap disabled:opacity-40 ${
               compareActive && mode === 'photo'
-                ? 'border-[#e8501a] bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                ? 'border-[#F97316] bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                 : 'border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
@@ -2775,7 +2775,7 @@ export default function BackgroundChanger() {
               setExportDoneMessage(null);
               setExportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Download</span>
@@ -2802,7 +2802,7 @@ export default function BackgroundChanger() {
                   onClick={() => handleSelectLeftTab(item.id)}
                   className={`w-[58px] py-2 rounded-lg flex flex-col items-center gap-1 transition-colors shrink-0 ${
                     active
-                      ? 'bg-[#e8501a]/10 text-[#c94015] dark:text-[#ff7a45]'
+                      ? 'bg-[#F97316]/10 text-[#EA580C] dark:text-[#FB923C]'
                       : 'text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
@@ -2838,7 +2838,7 @@ export default function BackgroundChanger() {
           onDragLeave={() => setIsDropHover(false)}
           onDrop={handleWorkspaceDrop}
           className={`flex-1 min-w-0 min-h-[60dvh] lg:min-h-0 lg:h-full lg:max-h-full flex flex-col bg-[#ebe8e1] dark:bg-[#0d0a08] relative overflow-hidden ${
-            isDropHover ? 'ring-2 ring-inset ring-[#e8501a]' : ''
+            isDropHover ? 'ring-2 ring-inset ring-[#F97316]' : ''
           }`}
         >
           {/* Floating Preview Actions (Top-right over preview area — stays fixed while zooming/scrolling!) */}
@@ -2850,7 +2850,7 @@ export default function BackgroundChanger() {
                   disabled={aiPhotoBusy}
                   onClick={() => void runPhotoAutoRemoveBg()}
                   title="Remove background using local AI when you need it"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#e8501a] hover:bg-[#c94015] text-white border border-white/15 shadow-lg transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F97316] hover:bg-[#EA580C] text-white border border-white/15 shadow-lg transition-colors disabled:opacity-50"
                 >
                   {aiPhotoBusy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2864,7 +2864,7 @@ export default function BackgroundChanger() {
                 type="button"
                 onClick={openFullViewTouchup}
                 title="Open Full View Touchup & Beauty Studio (Acne Remove, Face Clean, Beauty Glow)"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#18120e]/85 hover:bg-[#e8501a] text-white border border-white/15 shadow-lg backdrop-blur-sm transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#18120e]/85 hover:bg-[#F97316] text-white border border-white/15 shadow-lg backdrop-blur-sm transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Full View Touchup</span>
@@ -2902,7 +2902,7 @@ export default function BackgroundChanger() {
             {mode === 'photo' ? (
               !hasPhoto ? (
                 <div className="m-auto w-full max-w-lg rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 bg-white/90 dark:bg-[#1a1612]/90 p-8 sm:p-10 text-center space-y-4">
-                  <div className="w-12 h-12 rounded-xl bg-[#e8501a]/10 text-[#e8501a] flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-xl bg-[#F97316]/10 text-[#F97316] flex items-center justify-center mx-auto">
                     <ImageIcon className="w-6 h-6" />
                   </div>
                   <div className="space-y-1.5">
@@ -2918,7 +2918,7 @@ export default function BackgroundChanger() {
                     <button
                       type="button"
                       onClick={() => photoInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       Upload Photo
@@ -3009,7 +3009,7 @@ export default function BackgroundChanger() {
                   {/* Optional Passport Framing Guide */}
                   {photoState.passportMode && !compareActive && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-[46%] h-[58%] rounded-[999px] border border-dashed border-[#e8501a]/75 -mt-[8%]" />
+                      <div className="w-[46%] h-[58%] rounded-[999px] border border-dashed border-[#F97316]/75 -mt-[8%]" />
                     </div>
                   )}
 
@@ -3029,12 +3029,12 @@ export default function BackgroundChanger() {
                   {/* Real AI loading progress overlay */}
                   {aiPhotoBusy && (
                     <div className="absolute inset-0 bg-stone-950/60 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center gap-3">
-                      <Loader2 className="w-7 h-7 text-[#ff7a45] animate-spin" />
+                      <Loader2 className="w-7 h-7 text-[#FB923C] animate-spin" />
                       <div className="w-48 max-w-full space-y-1.5">
                         <p className="text-xs font-semibold text-white">{aiPhotoProgress || 'Processing...'}</p>
                         <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
                           <div
-                            className="h-full bg-[#e8501a] transition-all duration-300"
+                            className="h-full bg-[#F97316] transition-all duration-300"
                             style={{ width: `${aiPhotoPercent}%` }}
                           />
                         </div>
@@ -3045,7 +3045,7 @@ export default function BackgroundChanger() {
               )
             ) : !videoUrl ? (
               <div className="m-auto w-full max-w-lg rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 bg-white/90 dark:bg-[#1a1612]/90 p-8 sm:p-10 text-center space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-[#e8501a]/10 text-[#e8501a] flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-xl bg-[#F97316]/10 text-[#F97316] flex items-center justify-center mx-auto">
                   <Film className="w-6 h-6" />
                 </div>
                 <div className="space-y-1.5">
@@ -3060,7 +3060,7 @@ export default function BackgroundChanger() {
                 <button
                   type="button"
                   onClick={() => videoInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#e8501a] text-white hover:bg-[#c94015] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Upload MP4 / WebM Video
@@ -3103,7 +3103,7 @@ export default function BackgroundChanger() {
                       setVideoPlaying(false);
                     }
                   }}
-                  className="p-2 rounded-lg bg-[#e8501a] text-white hover:bg-[#c94015] shrink-0"
+                  className="p-2 rounded-lg bg-[#F97316] text-white hover:bg-[#EA580C] shrink-0"
                   aria-label={videoPlaying ? 'Pause video' : 'Play video'}
                 >
                   {videoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -3125,7 +3125,7 @@ export default function BackgroundChanger() {
                     if (videoElRef.current) videoElRef.current.currentTime = t;
                   }}
                   aria-label="Video timeline seek"
-                  className="flex-1 min-w-[100px] h-1.5 rounded-full accent-[#e8501a] cursor-pointer"
+                  className="flex-1 min-w-[100px] h-1.5 rounded-full accent-[#F97316] cursor-pointer"
                 />
 
                 <select
@@ -3173,7 +3173,7 @@ export default function BackgroundChanger() {
                     }
                   }}
                   aria-label="Volume"
-                  className="w-16 hidden sm:block accent-[#e8501a] cursor-pointer"
+                  className="w-16 hidden sm:block accent-[#F97316] cursor-pointer"
                 />
               </div>
             )}
@@ -3207,7 +3207,7 @@ export default function BackgroundChanger() {
                   value={Math.round(zoom * 100)}
                   onChange={(e) => setZoom(Number(e.target.value) / 100)}
                   aria-label="Zoom percentage"
-                  className="hidden sm:block w-20 h-1.5 rounded-full accent-[#e8501a] cursor-pointer"
+                  className="hidden sm:block w-20 h-1.5 rounded-full accent-[#F97316] cursor-pointer"
                 />
                 <button
                   type="button"
@@ -3273,7 +3273,7 @@ export default function BackgroundChanger() {
                 setMobileSheet(active ? 'none' : 'left');
               }}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium ${
-                active ? 'text-[#e8501a]' : 'text-stone-600 dark:text-stone-400'
+                active ? 'text-[#F97316]' : 'text-stone-600 dark:text-stone-400'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -3285,7 +3285,7 @@ export default function BackgroundChanger() {
           type="button"
           onClick={() => setMobileSheet(mobileSheet === 'right' ? 'none' : 'right')}
           className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium ${
-            mobileSheet === 'right' ? 'text-[#e8501a]' : 'text-stone-600 dark:text-stone-400'
+            mobileSheet === 'right' ? 'text-[#F97316]' : 'text-stone-600 dark:text-stone-400'
           }`}
         >
           <SlidersHorizontal className="w-4 h-4" />
@@ -3306,7 +3306,7 @@ export default function BackgroundChanger() {
                     onClick={() => handleSelectLeftTab(item.id)}
                     className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap ${
                       leftTab === item.id
-                        ? 'bg-[#e8501a] text-white'
+                        ? 'bg-[#F97316] text-white'
                         : 'text-stone-600 dark:text-stone-300'
                     }`}
                   >

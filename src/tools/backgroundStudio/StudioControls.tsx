@@ -40,7 +40,7 @@ export function SliderRow({
         onMouseUp={() => onCommit?.()}
         onTouchEnd={() => onCommit?.()}
         onKeyUp={() => onCommit?.()}
-        className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-stone-200 dark:bg-stone-700 accent-[#e8501a]"
+        className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-stone-200 dark:bg-stone-700 accent-[#F97316]"
       />
     </div>
   );

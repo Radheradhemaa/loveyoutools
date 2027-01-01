@@ -114,7 +114,7 @@ export default function DynamicPreviewer() {
   const renderIcon = (type: FileType) => {
     switch (type) {
       case 'image': return <FileImage className="w-5 h-5 text-blue-500" />;
-      case 'svg': return <FileCode className="w-5 h-5 text-purple-500" />;
+      case 'svg': return <FileCode className="w-5 h-5 text-orange-500" />;
       case 'pdf': return <FileText className="w-5 h-5 text-red-500" />;
       case 'text': return <FileText className="w-5 h-5 text-emerald-500" />;
       default: return <FileIcon className="w-5 h-5 text-gray-500" />;

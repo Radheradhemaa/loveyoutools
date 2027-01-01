@@ -399,7 +399,7 @@ function JwtDecoderTool() {
               <div className="p-2.5 rounded-xl bg-bg-secondary/70 border border-border font-mono text-[11px] break-all leading-relaxed">
                 <span className="text-rose-500">{decoded.parts[0]}</span>
                 <span className="text-text-muted">.</span>
-                <span className="text-violet-500">{decoded.parts[1]}</span>
+                <span className="text-orange-500">{decoded.parts[1]}</span>
                 <span className="text-text-muted">.</span>
                 <span className="text-sky-500">{decoded.parts[2]}</span>
               </div>
@@ -463,7 +463,7 @@ function JwtDecoderTool() {
 
               <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-violet-500 uppercase tracking-wider">Payload (Claims &amp; Data)</span>
+                  <span className="text-xs font-bold text-orange-500 uppercase tracking-wider">Payload (Claims &amp; Data)</span>
                   <button
                     type="button"
                     disabled={!decoded.payload}
@@ -787,7 +787,7 @@ const REGEX_PRESETS = [
   { label: 'URL', pattern: 'https?://[\\w.-]+(?:/[\\w./?%&=-]*)?', sample: 'Visit https://loveyoutools.in/tools or http://example.com/docs?v=2.' },
   { label: 'IPv4', pattern: '\\b(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)(?:\\.(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)){3}\\b', sample: 'Server IPs: 192.168.1.1, 10.0.0.42, invalid 999.1.1.1' },
   { label: 'Date (YYYY-MM-DD)', pattern: '\\b(\\d{4})-(\\d{2})-(\\d{2})\\b', sample: 'Launch dates: 2026-04-15 and 2026-12-31.' },
-  { label: 'Hex Color', pattern: '#(?:[0-9a-fA-F]{3}){1,2}\\b', sample: 'Palette: #e8501a, #2563eb, #fff, invalid #12345z' },
+  { label: 'Hex Color', pattern: '#(?:[0-9a-fA-F]{3}){1,2}\\b', sample: 'Palette: #F97316, #2563eb, #fff, invalid #12345z' },
 ];
 
 function UpgradedRegexTester() {
