@@ -16,6 +16,7 @@ import {
   type LetterheadAsset,
   MM_TO_PT,
   MM_TO_PX_96,
+  type PdfCropBoxNorm,
   type QualityIssue,
   type RenderedOverlayPage,
   type StudioSettings,
@@ -145,6 +146,112 @@ function grayscaleCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
+export interface AutoTextFitResult {
+  fontPt: number;
+  lineHeight: number;
+  paraSpacingPx: number;
+  estimatedPages: number;
+  reason: string;
+}
+
+/**
+ * Measures the user's rich HTML inside the exact letterhead safe printable box
+ * and picks the sharpest readable font size & line-height automatically:
+ * - Short letters get comfortable executive sizing (11–11.2 pt).
+ * - Letters slightly taller than 1 page scale smoothly down (down to 8.5 pt)
+ *   to land neatly on 1 crisp page with zero header/footer overlap.
+ * - Long multi-page documents stay comfortably readable (10 pt / 1.38).
+ */
+export async function measureOptimalTextFit(
+  html: string,
+  settings: StudioSettings
+): Promise<AutoTextFitResult> {
+  const target = getTargetPageDimsMm(settings);
+  const usableWmm = Math.max(40, target.w - settings.marginsMm.left - settings.marginsMm.right);
+  const usableHmm = Math.max(50, target.h - settings.marginsMm.top - settings.marginsMm.bottom);
+  const usableWpx = Math.max(120, Math.round(usableWmm * MM_TO_PX_96));
+  const sigReservePx = settings.signatureDataUrl || settings.signatureName ? 68 : 0;
+  const effectiveHpx = Math.max(80, Math.round(usableHmm * MM_TO_PX_96) - sigReservePx - 10);
+  const fontFamily = settings.textFontFamily || 'Calibri, "Segoe UI", Arial, sans-serif';
+
+  const candidates: Array<{ fontPt: number; lineHeight: number; paraSpacingPx: number; cellPad: string }> = [
+    { fontPt: 11.2, lineHeight: 1.5, paraSpacingPx: 9, cellPad: '6px 8px' },
+    { fontPt: 10.5, lineHeight: 1.44, paraSpacingPx: 8, cellPad: '5px 8px' },
+    { fontPt: 10.0, lineHeight: 1.38, paraSpacingPx: 7, cellPad: '5px 7px' },
+    { fontPt: 9.4, lineHeight: 1.32, paraSpacingPx: 5, cellPad: '4px 6px' },
+    { fontPt: 8.9, lineHeight: 1.27, paraSpacingPx: 4, cellPad: '3px 6px' },
+    { fontPt: 8.5, lineHeight: 1.23, paraSpacingPx: 4, cellPad: '3px 5px' },
+  ];
+
+  const host = document.createElement('div');
+  host.style.cssText = `position:fixed;left:-16000px;top:0;width:${usableWpx}px;background:transparent;color:#18181b;font-family:${fontFamily};pointer-events:none;z-index:-9999;`;
+  const style = document.createElement('style');
+  const box = document.createElement('div');
+  box.className = 'slh-rich';
+  box.innerHTML = html || '<p></p>';
+  host.appendChild(style);
+  host.appendChild(box);
+  document.body.appendChild(host);
+
+  try {
+    await waitForImages(box);
+    const measureAt = (c: (typeof candidates)[number]) => {
+      host.style.fontSize = `${c.fontPt.toFixed(2)}pt`;
+      host.style.lineHeight = String(c.lineHeight);
+      style.textContent = `
+        .slh-rich * { box-sizing: border-box; }
+        .slh-rich p { margin: 0 0 ${c.paraSpacingPx}px 0; }
+        .slh-rich h1 { font-size: 1.55em; font-weight: 700; margin: 0 0 8px 0; line-height: 1.2; }
+        .slh-rich h2 { font-size: 1.25em; font-weight: 700; margin: 10px 0 6px 0; line-height: 1.25; }
+        .slh-rich h3 { font-size: 1.1em; font-weight: 700; margin: 8px 0 4px 0; }
+        .slh-rich ul, .slh-rich ol { margin: 0 0 8px 0; padding-left: 22px; }
+        .slh-rich li { margin: 0 0 3px 0; }
+        .slh-rich table { width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 0.94em; }
+        .slh-rich th, .slh-rich td { border: 1px solid #9ca3af; padding: ${c.cellPad}; text-align: left; }
+        .slh-rich th { background: rgba(0,0,0,0.05); font-weight: 600; }
+        .slh-rich img { max-width: 100%; height: auto; }
+      `;
+      return box.getBoundingClientRect().height;
+    };
+
+    const hDefault = measureAt(candidates[0]);
+    if (hDefault <= effectiveHpx) {
+      return {
+        fontPt: candidates[0].fontPt,
+        lineHeight: candidates[0].lineHeight,
+        paraSpacingPx: candidates[0].paraSpacingPx,
+        estimatedPages: 1,
+        reason: `Fits cleanly on 1 page (${candidates[0].fontPt} pt).`,
+      };
+    }
+
+    for (let i = 1; i < candidates.length; i++) {
+      const h = measureAt(candidates[i]);
+      if (h <= effectiveHpx) {
+        return {
+          fontPt: candidates[i].fontPt,
+          lineHeight: candidates[i].lineHeight,
+          paraSpacingPx: candidates[i].paraSpacingPx,
+          estimatedPages: 1,
+          reason: `Auto-adjusted to ${candidates[i].fontPt} pt so the full letter fits on 1 page.`,
+        };
+      }
+    }
+
+    const multi = candidates[2];
+    const hMulti = measureAt(multi);
+    return {
+      fontPt: multi.fontPt,
+      lineHeight: multi.lineHeight,
+      paraSpacingPx: multi.paraSpacingPx,
+      estimatedPages: Math.max(2, Math.ceil(hMulti / Math.max(1, effectiveHpx))),
+      reason: `Multi-page content balanced at ${multi.fontPt} pt for clean readability.`,
+    };
+  } finally {
+    host.remove();
+  }
+}
+
 /**
  * Renders rich HTML text into multi-page transparent PNG overlays sized precisely
  * to the letterhead's safe printable box, avoiding splitting headings/paragraphs/rows awkwardly.
@@ -155,10 +262,13 @@ async function renderRichTextOverlays(
   usableHpx: number,
   settings: StudioSettings
 ): Promise<RenderedOverlayPage[]> {
-  const fitLineH =
-    settings.fitMode === 'compact' ? '1.28' : settings.fitMode === 'smart' ? '1.42' : '1.55';
-  const fitFontScale =
-    settings.fitMode === 'compact' ? 0.9 : settings.fitMode === 'smart' ? 0.96 : 1;
+  const fontPt = Math.max(7.5, Math.min(20, settings.textFontSizePt || settings.autoTextFontPt || 10.5));
+  const lineH = String(settings.textLineHeight || settings.autoTextLineHeight || 1.45);
+  const paraMb = `${Math.max(2, Math.min(20, settings.textParaSpacingPx ?? 8))}px`;
+  const fontFamily = settings.textFontFamily || 'Calibri, "Segoe UI", Arial, sans-serif';
+  const textColor = settings.colorMode === 'grayscale' ? '#18181b' : settings.textColor || '#18181b';
+  const textAlign = settings.textAlign || 'left';
+  const isCompact = fontPt <= 9.4 || settings.textParaSpacingPx <= 5;
   const scale = settings.printQuality === 'high' ? 2 : 1.4;
 
   const host = document.createElement('div');
@@ -168,10 +278,11 @@ async function renderRichTextOverlays(
     'top: 0',
     `width: ${Math.max(120, Math.round(usableWpx))}px`,
     'background: transparent',
-    'color: #18181b',
-    'font-family: Calibri, "Segoe UI", Arial, sans-serif',
-    `font-size: ${(11 * fitFontScale).toFixed(2)}pt`,
-    `line-height: ${fitLineH}`,
+    `color: ${textColor}`,
+    `font-family: ${fontFamily}`,
+    `font-size: ${fontPt.toFixed(2)}pt`,
+    `line-height: ${lineH}`,
+    `text-align: ${textAlign}`,
     'pointer-events: none',
     'z-index: -9999',
   ].join('; ');
@@ -179,14 +290,14 @@ async function renderRichTextOverlays(
   const style = document.createElement('style');
   style.textContent = `
     .slh-rich * { box-sizing: border-box; }
-    .slh-rich p { margin: 0 0 ${settings.fitMode === 'compact' ? '5px' : '9px'} 0; }
+    .slh-rich p { margin: 0 0 ${paraMb} 0; }
     .slh-rich h1 { font-size: 1.55em; font-weight: 700; margin: 0 0 8px 0; line-height: 1.2; }
     .slh-rich h2 { font-size: 1.25em; font-weight: 700; margin: 10px 0 6px 0; line-height: 1.25; }
     .slh-rich h3 { font-size: 1.1em; font-weight: 700; margin: 8px 0 4px 0; }
     .slh-rich ul, .slh-rich ol { margin: 0 0 8px 0; padding-left: 22px; }
     .slh-rich li { margin: 0 0 3px 0; }
     .slh-rich table { width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 0.94em; }
-    .slh-rich th, .slh-rich td { border: 1px solid #9ca3af; padding: ${settings.fitMode === 'compact' ? '4px 6px' : '6px 8px'}; text-align: left; }
+    .slh-rich th, .slh-rich td { border: 1px solid #9ca3af; padding: ${isCompact ? '4px 6px' : '6px 8px'}; text-align: left; }
     .slh-rich th { background: rgba(0,0,0,0.05); font-weight: 600; }
     .slh-rich img { max-width: 100%; height: auto; }
   `;
@@ -431,32 +542,125 @@ async function renderDocxOverlays(
   }
 }
 
-async function renderPdfContentThumbnails(buffer: ArrayBuffer, maxPages = 16): Promise<{
+function detectCanvasInkBox(canvas: HTMLCanvasElement): PdfCropBoxNorm | null {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w < 20 || h < 20) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      const idx = rowOff + x * 4;
+      const a = data[idx + 3];
+      if (a < 18) continue;
+      // Ignore near-pure white pixels if an opaque white box was drawn inside the PDF
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      if (r > 246 && g > 246 && b > 246) continue;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+
+  if (maxX <= minX + 10 || maxY <= minY + 10) return null;
+
+  // Add subtle 1.8% breathing buffer around actual ink
+  const padX = w * 0.018;
+  const padY = h * 0.018;
+  const x0 = Math.max(0, (minX - padX) / w);
+  const y0 = Math.max(0, (minY - padY) / h);
+  const x1 = Math.min(1, (maxX + padX) / w);
+  const y1 = Math.min(1, (maxY + padY) / h);
+
+  // Skip negligible trims (< 5% area saved)
+  if ((x1 - x0) * (y1 - y0) > 0.94 || x1 - x0 < 0.25 || y1 - y0 < 0.25) {
+    return null;
+  }
+  return { x0, y0, x1, y1 };
+}
+
+async function renderPdfContentThumbnails(
+  buffer: ArrayBuffer,
+  autoTrimMargins: boolean,
+  maxPages = 16
+): Promise<{
   thumbs: string[];
   pageCount: number;
+  cropBox: PdfCropBoxNorm | null;
 }> {
   const task = pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)) });
   const doc = await task.promise;
   try {
-    const thumbs: string[] = [];
+    const rawCanvases: HTMLCanvasElement[] = [];
     const count = Math.min(doc.numPages, maxPages);
     for (let p = 1; p <= count; p++) {
       const page = await doc.getPage(p);
       const baseVp = page.getViewport({ scale: 1 });
-      const scale = Math.max(0.6, Math.min(1.6, 720 / Math.max(1, baseVp.width)));
+      const scale = Math.max(0.6, Math.min(1.6, 760 / Math.max(1, baseVp.width)));
       const vp = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(vp.width));
       canvas.height = Math.max(1, Math.round(vp.height));
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        // Transparent background render when possible (pdfjs fills transparent canvas!)
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport: vp, canvas, background: 'rgba(0,0,0,0)' }).promise;
-        thumbs.push(canvas.toDataURL('image/png'));
+        rawCanvases.push(canvas);
       }
     }
-    return { thumbs, pageCount: doc.numPages };
+
+    // Union ink bounding box across up to first 3 pages so trimming never clips content
+    let unionCrop: PdfCropBoxNorm | null = null;
+    if (autoTrimMargins && rawCanvases.length > 0) {
+      for (let i = 0; i < Math.min(3, rawCanvases.length); i++) {
+        const box = detectCanvasInkBox(rawCanvases[i]);
+        if (!box) {
+          unionCrop = null;
+          break;
+        }
+        unionCrop = unionCrop
+          ? {
+              x0: Math.min(unionCrop.x0, box.x0),
+              y0: Math.min(unionCrop.y0, box.y0),
+              x1: Math.max(unionCrop.x1, box.x1),
+              y1: Math.max(unionCrop.y1, box.y1),
+            }
+          : box;
+      }
+      if (unionCrop && (unionCrop.x1 - unionCrop.x0) * (unionCrop.y1 - unionCrop.y0) > 0.94) {
+        unionCrop = null;
+      }
+    }
+
+    const thumbs = rawCanvases.map((src) => {
+      if (!unionCrop) return src.toDataURL('image/png');
+      const sx = Math.floor(unionCrop.x0 * src.width);
+      const sy = Math.floor(unionCrop.y0 * src.height);
+      const sw = Math.max(20, Math.round((unionCrop.x1 - unionCrop.x0) * src.width));
+      const sh = Math.max(20, Math.round((unionCrop.y1 - unionCrop.y0) * src.height));
+      const cropped = document.createElement('canvas');
+      cropped.width = sw;
+      cropped.height = sh;
+      const cCtx = cropped.getContext('2d');
+      if (cCtx) {
+        cCtx.clearRect(0, 0, sw, sh);
+        cCtx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+      }
+      return cropped.toDataURL('image/png');
+    });
+
+    return { thumbs, pageCount: doc.numPages, cropBox: unionCrop };
   } finally {
     await doc.destroy();
   }
@@ -567,14 +771,19 @@ export async function buildPreviewData(input: BuildInput): Promise<ComposedPrevi
   const usableHpx = usableHmm * MM_TO_PX_96;
 
   if (input.contentKind === 'pdf' && input.pdfBuffer) {
-    input.onProgress?.('Rendering PDF content pages...');
-    const { thumbs, pageCount } = await renderPdfContentThumbnails(input.pdfBuffer);
-    // Estimate scale of first PDF page inside printable box
+    input.onProgress?.('Analyzing & fitting PDF content inside letterhead...');
+    const { thumbs, pageCount, cropBox } = await renderPdfContentThumbnails(
+      input.pdfBuffer,
+      Boolean(input.settings.autoTrimPdfMargins)
+    );
+    // Estimate scale of first PDF page (cropped to ink box if trimmed) inside printable box
     const srcDoc = await PDFDocument.load(input.pdfBuffer.slice(0), { ignoreEncryption: false });
     const first = srcDoc.getPage(0).getSize();
+    const effWpt = cropBox ? Math.max(40, first.width * (cropBox.x1 - cropBox.x0)) : first.width;
+    const effHpt = cropBox ? Math.max(40, first.height * (cropBox.y1 - cropBox.y0)) : first.height;
     const fitScale = Math.min(
-      (usableWmm * MM_TO_PT) / Math.max(1, first.width),
-      (usableHmm * MM_TO_PT) / Math.max(1, first.height)
+      (usableWmm * MM_TO_PT) / Math.max(1, effWpt),
+      (usableHmm * MM_TO_PT) / Math.max(1, effHpt)
     );
     const effScale = Math.round(fitScale * (input.settings.scalePct / 100) * 100);
     return {
@@ -584,6 +793,7 @@ export async function buildPreviewData(input: BuildInput): Promise<ComposedPrevi
       targetHeightMm: target.h,
       overlayPages: [],
       pdfSourceThumbnails: thumbs,
+      pdfCropBoxNorm: cropBox,
       optimizedDocxBuffer: null,
       effectiveScalePct: effScale,
       estimatedFontPt: null,
@@ -625,8 +835,7 @@ export async function buildPreviewData(input: BuildInput): Promise<ComposedPrevi
   // Normal rich text
   input.onProgress?.('Paginating text inside letterhead safe area...');
   const overlays = await renderRichTextOverlays(input.textHtml, usableWpx, usableHpx, input.settings);
-  const estPt =
-    input.settings.fitMode === 'compact' ? 9.9 : input.settings.fitMode === 'smart' ? 10.6 : 11;
+  const estPt = Math.round((input.settings.textFontSizePt || input.settings.autoTextFontPt || 10.5) * 10) / 10;
   return {
     pageCount: overlays.length,
     sourcePageCount: overlays.length,
@@ -634,6 +843,7 @@ export async function buildPreviewData(input: BuildInput): Promise<ComposedPrevi
     targetHeightMm: target.h,
     overlayPages: overlays,
     pdfSourceThumbnails: [],
+    pdfCropBoxNorm: null,
     optimizedDocxBuffer: null,
     effectiveScalePct: input.settings.scalePct,
     estimatedFontPt: estPt,
@@ -760,11 +970,25 @@ export async function exportFinalLetterheadPdf(
     }
   }
 
-  // Prepare vector PDF source pages if contentKind === 'pdf'
+  // Prepare vector PDF source pages if contentKind === 'pdf' (with vector crop boundingBox when trimmed)
   let embeddedContentPdfPages: Awaited<ReturnType<typeof outDoc.embedPages>> = [];
   if (input.contentKind === 'pdf' && input.pdfBuffer) {
     const srcDoc = await PDFDocument.load(input.pdfBuffer.slice(0), { ignoreEncryption: false });
-    embeddedContentPdfPages = await outDoc.embedPages(srcDoc.getPages());
+    const srcPages = srcDoc.getPages();
+    const crop = settings.autoTrimPdfMargins ? previewData.pdfCropBoxNorm : null;
+    if (crop) {
+      const boxes = srcPages.map((p) => {
+        const { width, height } = p.getSize();
+        const left = Math.max(0, Math.min(width - 20, crop.x0 * width));
+        const right = Math.max(left + 20, Math.min(width, crop.x1 * width));
+        const top = Math.max(20, Math.min(height, (1 - crop.y0) * height));
+        const bottom = Math.max(0, Math.min(top - 20, (1 - crop.y1) * height));
+        return { left, bottom, right, top };
+      });
+      embeddedContentPdfPages = await outDoc.embedPages(srcPages, boxes);
+    } else {
+      embeddedContentPdfPages = await outDoc.embedPages(srcPages);
+    }
   }
 
   const totalPages = Math.max(

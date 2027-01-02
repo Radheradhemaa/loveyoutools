@@ -89,6 +89,23 @@ export interface StudioSettings {
   confidentialStamp: boolean;
   watermarkText: string;
   imagePosition: 'contain' | 'cover';
+  autoAdjustOnUpload: boolean;
+  autoTextFontPt: number | null;
+  autoTextLineHeight: number | null;
+  autoTrimPdfMargins: boolean;
+  textFontFamily: string;
+  textFontSizePt: number;
+  textLineHeight: number;
+  textColor: string;
+  textAlign: 'left' | 'center' | 'right' | 'justify';
+  textParaSpacingPx: number;
+}
+
+export interface PdfCropBoxNorm {
+  x0: number; // 0..1 from left
+  y0: number; // 0..1 from top
+  x1: number; // 0..1 from left
+  y1: number; // 0..1 from top
 }
 
 export const PAGE_SIZES_MM: Record<Exclude<PageSizeKey, 'custom'>, { w: number; h: number; label: string }> = {
@@ -132,7 +149,7 @@ export function createDefaultStudioSettings(): StudioSettings {
     letterheadMode: 'all-pages',
     physicalPrintMode: false,
     showPhysicalReference: true,
-    marginsMm: { top: 42, right: 16, bottom: 26, left: 16 },
+    marginsMm: { top: 42.5, right: 15, bottom: 26.5, left: 15 },
     offsetXmm: 0,
     offsetYmm: 0,
     scalePct: 100,
@@ -151,6 +168,16 @@ export function createDefaultStudioSettings(): StudioSettings {
     confidentialStamp: false,
     watermarkText: '',
     imagePosition: 'contain',
+    autoAdjustOnUpload: true,
+    autoTextFontPt: null,
+    autoTextLineHeight: null,
+    autoTrimPdfMargins: true,
+    textFontFamily: 'Calibri, "Segoe UI", Arial, sans-serif',
+    textFontSizePt: 10.5,
+    textLineHeight: 1.45,
+    textColor: '#18181b',
+    textAlign: 'left',
+    textParaSpacingPx: 8,
   };
 }
 
@@ -187,6 +214,7 @@ export interface ComposedPreviewData {
   targetHeightMm: number;
   overlayPages: RenderedOverlayPage[]; // For text & docx preview overlays
   pdfSourceThumbnails: string[]; // For PDF content preview overlays
+  pdfCropBoxNorm?: PdfCropBoxNorm | null; // Optional trimmed ink box for uploaded PDF
   optimizedDocxBuffer: ArrayBuffer | null;
   effectiveScalePct: number;
   estimatedFontPt: number | null;
