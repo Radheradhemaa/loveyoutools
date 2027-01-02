@@ -57,3 +57,28 @@ for (const w of workers) {
 }
 
 console.log(`Built ${workers.length} background-removal workers into public/workers/`);
+
+// Ensure ONNX Runtime Web WASM + MJS runtime files exist in public/ort/ so Vite copies them
+// into dist/ort/ for static hosts like Vercel (server.ts only serves node_modules in AI Studio).
+const ortSrcDir = path.resolve(process.cwd(), 'node_modules/onnxruntime-web/dist');
+const ortDstDir = path.resolve(process.cwd(), 'public/ort');
+const ortFiles = [
+  'ort-wasm-simd-threaded.asyncify.wasm',
+  'ort-wasm-simd-threaded.asyncify.mjs',
+];
+
+fs.mkdirSync(ortDstDir, { recursive: true });
+for (const fileName of ortFiles) {
+  const src = path.join(ortSrcDir, fileName);
+  const dst = path.join(ortDstDir, fileName);
+  if (!fs.existsSync(src)) {
+    console.warn(`Warning: missing ${src}`);
+    continue;
+  }
+  const srcSize = fs.statSync(src).size;
+  const dstSize = fs.existsSync(dst) ? fs.statSync(dst).size : -1;
+  if (dstSize !== srcSize) {
+    fs.copyFileSync(src, dst);
+    console.log(`Copied ${fileName} (${(srcSize / (1024 * 1024)).toFixed(1)} MB) -> public/ort/`);
+  }
+}

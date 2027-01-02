@@ -87,18 +87,43 @@ function isValidWasmBinary(buf: ArrayBuffer): boolean {
   return header[0] === 0x00 && header[1] === 0x61 && header[2] === 0x73 && header[3] === 0x6d;
 }
 
+const ORT_VERSION = '1.24.3';
+const ORT_WASM_CDN_URLS = [
+  `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/ort-wasm-simd-threaded.asyncify.wasm`,
+  `https://unpkg.com/onnxruntime-web@${ORT_VERSION}/dist/ort-wasm-simd-threaded.asyncify.wasm`,
+];
+const ORT_MJS_CDN_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/ort-wasm-simd-threaded.asyncify.mjs`;
+
+async function probeStaticBinary(url: string, expectJs: boolean): Promise<boolean> {
+  try {
+    const head = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+    if (!head.ok) return false;
+    const ct = (head.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html')) return false;
+    if (expectJs) {
+      return ct.includes('javascript') || ct.includes('ecmascript');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveOrtWasmUrl(localWasmUrl: string): Promise<string> {
+  if (import.meta.env.PROD) {
+    const ok = await probeStaticBinary(localWasmUrl, false);
+    if (ok) return localWasmUrl;
+    return ORT_WASM_CDN_URLS[0];
+  }
+  return localWasmUrl;
+}
+
 async function resolveOrtMjsUrl(mjsFallbackUrl: string): Promise<string> {
   // In production builds (Vercel), prefer the real static /ort/*.mjs file when served
   // with a JavaScript MIME type so no blob: URL is needed under strict browser/CSP policies.
   if (import.meta.env.PROD) {
-    try {
-      const head = await fetch(mjsFallbackUrl, { method: 'HEAD', credentials: 'same-origin' });
-      const contentType = (head.headers.get('content-type') || '').toLowerCase();
-      if (head.ok && (contentType.includes('javascript') || contentType.includes('ecmascript'))) {
-        return mjsFallbackUrl;
-      }
-    } catch {
-      // Fall through to raw / fetch Blob wrapper
+    if (await probeStaticBinary(mjsFallbackUrl, true)) {
+      return mjsFallbackUrl;
     }
   }
 
@@ -118,15 +143,21 @@ async function resolveOrtMjsUrl(mjsFallbackUrl: string): Promise<string> {
       return ortMjsBlobUrl;
     }
   } catch {
-    // Fallback: fetch raw text from /public/ort and wrap as Blob URL
+    // Fall through to same-origin / CDN fetch
+  }
+
+  for (const candidate of [mjsFallbackUrl, ORT_MJS_CDN_URL]) {
     try {
-      const res = await fetch(mjsFallbackUrl, { credentials: 'same-origin', cache: 'reload' });
+      const res = await fetch(candidate, {
+        credentials: candidate.startsWith(window.location.origin) ? 'same-origin' : 'omit',
+        cache: 'default',
+      });
       if (res.ok) {
         const text = await res.text();
         if (text.length > 100 && !text.trimStart().startsWith('<')) {
           const patchedSource = text.replaceAll(
             'import.meta.url',
-            JSON.stringify(mjsFallbackUrl)
+            JSON.stringify(candidate)
           );
           ortMjsBlobUrl = URL.createObjectURL(
             new Blob([patchedSource], { type: 'text/javascript' })
@@ -135,25 +166,27 @@ async function resolveOrtMjsUrl(mjsFallbackUrl: string): Promise<string> {
         }
       }
     } catch {
-      // Leave fallback URL as last resort
+      // Try next candidate
     }
   }
 
-  return mjsFallbackUrl;
+  return ORT_MJS_CDN_URL;
 }
 
 export function configureOrtRuntime(): Promise<void> {
   if (ortInitPromise) return ortInitPromise;
 
   ortInitPromise = (async () => {
-    const ORT_VERSION = '1.24.3';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const wasmAbsoluteUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=${ORT_VERSION}`;
-    const mjsFallbackUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.mjs?v=${ORT_VERSION}`;
-    const mjsUrl = await resolveOrtMjsUrl(mjsFallbackUrl);
+    const localWasmUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=${ORT_VERSION}`;
+    const localMjsUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.mjs?v=${ORT_VERSION}`;
+    const [wasmUrl, mjsUrl] = await Promise.all([
+      resolveOrtWasmUrl(localWasmUrl),
+      resolveOrtMjsUrl(localMjsUrl),
+    ]);
 
     ort.env.wasm.wasmPaths = {
-      wasm: wasmAbsoluteUrl,
+      wasm: wasmUrl,
       mjs: mjsUrl,
     };
     const canThread = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
@@ -166,7 +199,10 @@ export function configureOrtRuntime(): Promise<void> {
     // The pipeline already uses small tiled inference + yieldToMain() to keep the UI responsive.
     ort.env.wasm.proxy = false;
     ort.env.logLevel = 'error';
-  })();
+  })().catch((err) => {
+    ortInitPromise = null;
+    throw err;
+  });
 
   return ortInitPromise;
 }
@@ -552,28 +588,39 @@ export async function loadOnnxSession(
           }
         }
 
-        // Recover automatically if a browser had a stale/corrupt cached .wasm binary or URL resolution failed
+        // Recover automatically if a browser had a stale/corrupt cached .wasm binary or missing local /ort/*.wasm
         if (
-          /null function|signature mismatch|magic word|instantiate|wasm|fetch|backend|network|mime/i.test(
+          /null function|signature mismatch|magic word|instantiate|wasm|fetch|backend|network|mime|404/i.test(
             firstMsg
           )
         ) {
-          try {
-            const origin = typeof window !== 'undefined' ? window.location.origin : '';
-            const res = await fetch(
-              `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=1.24.3`,
-              { credentials: 'same-origin', cache: 'reload', signal: options.signal }
-            );
-            if (res.ok) {
+          const origin = typeof window !== 'undefined' ? window.location.origin : '';
+          const localWasmUrl = `${origin}/ort/ort-wasm-simd-threaded.asyncify.wasm?v=${ORT_VERSION}`;
+          const candidates = [localWasmUrl, ...ORT_WASM_CDN_URLS];
+          for (const wasmUrl of candidates) {
+            try {
+              const isSameOrigin = wasmUrl.startsWith(origin);
+              const res = await fetch(wasmUrl, {
+                credentials: isSameOrigin ? 'same-origin' : 'omit',
+                cache: isSameOrigin ? 'reload' : 'default',
+                signal: options.signal,
+              });
+              if (!res.ok) continue;
               const binary = await res.arrayBuffer();
-              if (isValidWasmBinary(binary)) {
-                ort.env.wasm.wasmBinary = binary;
-                return await createWasmSession(await getRetryBytes());
-              }
+              if (!isValidWasmBinary(binary)) continue;
+              ort.env.wasm.wasmBinary = binary;
+              ort.env.wasm.wasmPaths = {
+                wasm: wasmUrl,
+                mjs:
+                  typeof ort.env.wasm.wasmPaths === 'object' && ort.env.wasm.wasmPaths?.mjs
+                    ? ort.env.wasm.wasmPaths.mjs
+                    : ORT_MJS_CDN_URL,
+              };
+              return await createWasmSession(await getRetryBytes());
+            } catch (retryErr) {
+              if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
+              // Try next fallback URL
             }
-          } catch (retryErr) {
-            if (retryErr instanceof DOMException && retryErr.name === 'AbortError') throw retryErr;
-            // Fall through to report error clearly
           }
         }
 
