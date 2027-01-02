@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Globe, Search, Check, ChevronDown, X } from 'lucide-react';
+import { Globe, Search, Check, ChevronDown, X, Loader2, RotateCcw } from 'lucide-react';
 
 export interface WorldLanguage {
   code: string;
@@ -146,42 +146,97 @@ export const WORLD_LANGUAGES: WorldLanguage[] = [
 ];
 
 const STORAGE_KEY = 'lyt-lang';
+const GT_CONTAINER_ID = 'google_translate_element';
+const GT_SCRIPT_ID = 'lyt-google-translate-script';
+
+// Google Translate occasionally uses legacy ISO codes in its <select> options
+const CODE_ALIASES: Record<string, string[]> = {
+  iw: ['iw', 'he'],
+  he: ['he', 'iw'],
+  jw: ['jw', 'jv'],
+  jv: ['jv', 'jw'],
+  tl: ['tl', 'fil'],
+  fil: ['fil', 'tl'],
+  'zh-CN': ['zh-CN', 'zh'],
+};
 
 declare global {
   interface Window {
     google?: {
       translate?: {
-        TranslateElement?: new (
-          options: { pageLanguage: string; autoDisplay?: boolean; layout?: number },
-          elementId: string
-        ) => unknown;
+        TranslateElement?: {
+          new (
+            options: {
+              pageLanguage: string;
+              autoDisplay?: boolean;
+              layout?: number;
+            },
+            elementId: string
+          ): unknown;
+          InlineLayout?: {
+            VERTICAL?: number;
+            HORIZONTAL?: number;
+            SIMPLE?: number;
+          };
+        };
       };
     };
     __lytGoogleTranslateInit?: () => void;
   }
 }
 
-function setGoogTransCookie(langCode: string) {
-  const value = langCode === 'en' ? '' : `/en/${langCode}`;
-  const expires = langCode === 'en' ? 'Thu, 01 Jan 1970 00:00:00 GMT' : '';
-  const hostname = window.location.hostname;
+function getCookieDomainVariants(hostname: string): string[] {
+  if (!hostname || hostname === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
+    return [];
+  }
+  const variants = new Set<string>([hostname, `.${hostname}`]);
+  const parts = hostname.split('.');
+  if (parts.length > 2) {
+    const parent = parts.slice(-2).join('.');
+    if (parent && parent.length > 3) {
+      variants.add(parent);
+      variants.add(`.${parent}`);
+    }
+  }
+  return Array.from(variants);
+}
 
-  if (langCode === 'en') {
-    document.cookie = `googtrans=; expires=${expires}; path=/`;
-    if (hostname && hostname !== 'localhost') {
-      document.cookie = `googtrans=; expires=${expires}; path=/; domain=${hostname}`;
-      document.cookie = `googtrans=; expires=${expires}; path=/; domain=.${hostname}`;
+function clearGoogTransCookies() {
+  try {
+    const expires = 'Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = `googtrans=; expires=${expires}; path=/; SameSite=Lax`;
+    const variants = getCookieDomainVariants(window.location.hostname);
+    for (const domain of variants) {
+      document.cookie = `googtrans=; expires=${expires}; path=/; domain=${domain}; SameSite=Lax`;
     }
-  } else {
-    document.cookie = `googtrans=${value}; path=/`;
+  } catch {
+    // ignore cookie errors in restricted contexts
+  }
+}
+
+function setGoogTransCookie(langCode: string) {
+  // Always wipe previous variants first so stale .domain cookies cannot override the new selection
+  clearGoogTransCookies();
+  if (langCode === 'en') return;
+
+  try {
+    const value = `/en/${langCode}`;
+    document.cookie = `googtrans=${value}; path=/; SameSite=Lax`;
+    const hostname = window.location.hostname;
     if (hostname && hostname !== 'localhost' && !/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
-      document.cookie = `googtrans=${value}; path=/; domain=${hostname}`;
+      document.cookie = `googtrans=${value}; path=/; domain=${hostname}; SameSite=Lax`;
+      document.cookie = `googtrans=${value}; path=/; domain=.${hostname}; SameSite=Lax`;
     }
+  } catch {
+    // ignore cookie errors inside cross-origin iframes (we still trigger combo directly)
   }
 }
 
 function readSavedLanguage(): string {
+  if (typeof window === 'undefined') return 'en';
   try {
+    // If localStorage explicitly records 'en', respect it when cookie is absent
+    const stored = window.localStorage.getItem(STORAGE_KEY);
     const match = document.cookie.match(/(?:^|;\s*)googtrans=([^;]+)/);
     if (match?.[1]) {
       const parts = decodeURIComponent(match[1]).split('/');
@@ -190,7 +245,6 @@ function readSavedLanguage(): string {
         return code;
       }
     }
-    const stored = localStorage.getItem(STORAGE_KEY);
     if (stored && WORLD_LANGUAGES.some((l) => l.code === stored)) {
       return stored;
     }
@@ -200,119 +254,317 @@ function readSavedLanguage(): string {
   return 'en';
 }
 
-function ensureHiddenContainer() {
-  let el = document.getElementById('google_translate_element');
+/**
+ * Mounts Google Translate's widget container visually off-screen instead of `display: none`.
+ * Google Translate frequently skips populating `<select class="goog-te-combo">` inside
+ * `display: none` nodes, especially on mobile Safari and Android Chrome.
+ */
+function ensureOffscreenContainer(): HTMLElement {
+  let el = document.getElementById(GT_CONTAINER_ID);
   if (!el) {
     el = document.createElement('div');
-    el.id = 'google_translate_element';
-    el.className = 'hidden notranslate';
+    el.id = GT_CONTAINER_ID;
+    el.className = 'notranslate';
     el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('translate', 'no');
     document.body.appendChild(el);
   }
+  el.style.position = 'fixed';
+  el.style.left = '-9999px';
+  el.style.top = '0';
+  el.style.width = '1px';
+  el.style.height = '1px';
+  el.style.overflow = 'hidden';
+  el.style.opacity = '0';
+  el.style.pointerEvents = 'none';
   return el;
 }
 
 let scriptLoadPromise: Promise<boolean> | null = null;
+let widgetInitialized = false;
+let latestRequestId = 0;
+let initialRestoreDone = false;
+
+function initTranslateWidget(): boolean {
+  try {
+    const TranslateElement = window.google?.translate?.TranslateElement;
+    if (!TranslateElement) return false;
+    const container = ensureOffscreenContainer();
+    const existingCombo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
+    if (existingCombo) {
+      widgetInitialized = true;
+      return true;
+    }
+    if (widgetInitialized && container.childElementCount > 0) {
+      return true;
+    }
+    container.innerHTML = '';
+    new TranslateElement(
+      {
+        pageLanguage: 'en',
+        autoDisplay: false,
+      },
+      GT_CONTAINER_ID
+    );
+    widgetInitialized = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const GT_SCRIPT_URLS = [
+  'https://translate.google.com/translate_a/element.js?cb=__lytGoogleTranslateInit',
+  'https://translate.googleapis.com/translate_a/element.js?cb=__lytGoogleTranslateInit',
+];
 
 function ensureGoogleTranslateLoaded(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
-  ensureHiddenContainer();
+  ensureOffscreenContainer();
 
   if (window.google?.translate?.TranslateElement) {
-    const existingCombo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
-    if (!existingCombo && typeof window.__lytGoogleTranslateInit === 'function') {
-      window.__lytGoogleTranslateInit();
-    }
+    initTranslateWidget();
     return Promise.resolve(true);
   }
 
   if (scriptLoadPromise) return scriptLoadPromise;
 
   scriptLoadPromise = new Promise<boolean>((resolve) => {
-    window.__lytGoogleTranslateInit = () => {
-      try {
-        ensureHiddenContainer();
-        if (window.google?.translate?.TranslateElement) {
-          new window.google.translate.TranslateElement(
-            {
-              pageLanguage: 'en',
-              autoDisplay: false,
-            },
-            'google_translate_element'
-          );
-          resolve(true);
-          return;
-        }
-      } catch {
-        // ignore init failure
+    let settled = false;
+    let urlIdx = 0;
+    let pollTimer: number | undefined;
+    let timeoutTimer: number | undefined;
+
+    const cleanupTimers = () => {
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+        pollTimer = undefined;
       }
-      resolve(false);
+      if (timeoutTimer !== undefined) {
+        window.clearTimeout(timeoutTimer);
+        timeoutTimer = undefined;
+      }
     };
 
-    const existingScript = document.getElementById('lyt-google-translate-script');
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      if (!ok) {
+        // Allow future clicks to retry loading (e.g., transient slow mobile network)
+        scriptLoadPromise = null;
+      }
+      resolve(ok);
+    };
+
+    window.__lytGoogleTranslateInit = () => {
+      const ok = initTranslateWidget();
+      finish(ok);
+    };
+
+    const startPolling = () => {
+      if (pollTimer !== undefined) window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(() => {
+        if (window.google?.translate?.TranslateElement) {
+          finish(initTranslateWidget());
+        }
+      }, 150);
+    };
+
+    const injectScript = (src: string) => {
+      const prev = document.getElementById(GT_SCRIPT_ID);
+      if (prev) prev.remove();
+
+      const script = document.createElement('script');
+      script.id = GT_SCRIPT_ID;
+      script.src = src;
+      script.async = true;
+      // Do NOT set crossOrigin='anonymous': translate.google.com does not send CORS headers
+      script.onload = () => {
+        if (window.google?.translate?.TranslateElement) {
+          finish(initTranslateWidget());
+        } else {
+          startPolling();
+        }
+      };
+      script.onerror = () => {
+        script.remove();
+        urlIdx += 1;
+        if (urlIdx < GT_SCRIPT_URLS.length) {
+          injectScript(GT_SCRIPT_URLS[urlIdx]);
+        } else {
+          finish(false);
+        }
+      };
+      document.head.appendChild(script);
+    };
+
+    const existingScript = document.getElementById(GT_SCRIPT_ID) as HTMLScriptElement | null;
     if (existingScript) {
-      resolve(Boolean(window.google?.translate?.TranslateElement));
+      startPolling();
+      existingScript.addEventListener(
+        'error',
+        () => {
+          existingScript.remove();
+          urlIdx = 1;
+          if (urlIdx < GT_SCRIPT_URLS.length) {
+            injectScript(GT_SCRIPT_URLS[urlIdx]);
+          } else {
+            finish(false);
+          }
+        },
+        { once: true }
+      );
+      timeoutTimer = window.setTimeout(() => {
+        finish(Boolean(window.google?.translate?.TranslateElement && initTranslateWidget()));
+      }, 12000);
       return;
     }
 
-    const script = document.createElement('script');
-    script.id = 'lyt-google-translate-script';
-    script.src = 'https://translate.google.com/translate_a/element.js?cb=__lytGoogleTranslateInit';
-    script.async = true;
-    script.onerror = () => {
-      scriptLoadPromise = null;
-      resolve(false);
-    };
-    document.head.appendChild(script);
+    startPolling();
+    injectScript(GT_SCRIPT_URLS[0]);
 
-    window.setTimeout(() => {
-      resolve(Boolean(window.google?.translate?.TranslateElement));
-    }, 5000);
+    timeoutTimer = window.setTimeout(() => {
+      if (window.google?.translate?.TranslateElement) {
+        finish(initTranslateWidget());
+      } else {
+        finish(false);
+      }
+    }, 12000);
   });
 
   return scriptLoadPromise;
 }
 
-async function applyGoogleTranslation(langCode: string) {
+function findMatchingOptionValue(combo: HTMLSelectElement, langCode: string): string | null {
+  const candidates = CODE_ALIASES[langCode] || [langCode];
+  const options = Array.from(combo.options);
+  for (const cand of candidates) {
+    const exact = options.find((opt) => opt.value === cand);
+    if (exact) return exact.value;
+    const ci = options.find((opt) => opt.value.toLowerCase() === cand.toLowerCase());
+    if (ci) return ci.value;
+  }
+  return null;
+}
+
+function isPageCurrentlyTranslated(): boolean {
+  const html = document.documentElement;
+  if (
+    html.classList.contains('translated-ltr') ||
+    html.classList.contains('translated-rtl')
+  ) {
+    return true;
+  }
+  const combo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
+  return Boolean(combo && combo.value && combo.value !== 'en');
+}
+
+function dispatchTranslateChange(combo: HTMLSelectElement, value: string) {
+  combo.value = value;
+  const idx = Array.from(combo.options).findIndex((opt) => opt.value === value);
+  if (idx >= 0) combo.selectedIndex = idx;
+  combo.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+  combo.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+}
+
+function emitStatus(status: 'idle' | 'loading' | 'error', langCode: string) {
+  window.dispatchEvent(
+    new CustomEvent('lyt-language-status', { detail: { status, langCode } })
+  );
+}
+
+async function applyGoogleTranslation(langCode: string, forceReloadOnEnglish = true): Promise<boolean> {
+  const reqId = ++latestRequestId;
   setGoogTransCookie(langCode);
 
   const langObj = WORLD_LANGUAGES.find((l) => l.code === langCode);
-  document.documentElement.lang = langCode;
-  document.documentElement.dir = langObj?.rtl ? 'rtl' : 'ltr';
 
   if (langCode === 'en') {
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    const wasTranslated = isPageCurrentlyTranslated();
     const combo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
     if (combo) {
-      // Reload cleanly when reverting from an active translation so all React DOM text nodes stay 100% synced
-      window.location.reload();
+      const resetValue =
+        Array.from(combo.options).find((o) => o.value === '' || o.value === 'en')?.value ?? '';
+      dispatchTranslateChange(combo, resetValue);
     }
-    return;
+    emitStatus('idle', 'en');
+    if (wasTranslated && forceReloadOnEnglish) {
+      // Short delay ensures cookie removal settles before reload restores pristine English DOM
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 60);
+    }
+    return true;
   }
 
-  await ensureGoogleTranslateLoaded();
+  emitStatus('loading', langCode);
+  const loaded = await ensureGoogleTranslateLoaded();
+  if (reqId !== latestRequestId) return true;
 
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const combo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
-    if (combo) {
-      if (combo.value !== langCode) {
-        combo.value = langCode;
-        combo.dispatchEvent(new Event('change', { bubbles: true }));
+  if (!loaded) {
+    clearGoogTransCookies();
+    emitStatus('error', langCode);
+    return false;
+  }
+
+  // Wait for Google Translate to populate <select class="goog-te-combo"> options asynchronously
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (reqId !== latestRequestId) return true;
+    const combos = Array.from(document.querySelectorAll<HTMLSelectElement>('select.goog-te-combo'));
+    const combo = combos.find((c) => findMatchingOptionValue(c, langCode) !== null) || combos[0];
+
+    if (combo && combo.options.length > 1) {
+      const matched = findMatchingOptionValue(combo, langCode);
+      if (matched) {
+        document.documentElement.lang = langCode;
+        document.documentElement.dir = langObj?.rtl ? 'rtl' : 'ltr';
+        dispatchTranslateChange(combo, matched);
+        // On some mobile browsers, Google Translate ignores the first programmatic change if it
+        // fires in the exact tick after option insertion. Re-check once after 350ms.
+        window.setTimeout(() => {
+          if (reqId !== latestRequestId) return;
+          const activeCombo = document.querySelector<HTMLSelectElement>('select.goog-te-combo');
+          if (activeCombo && (!isPageCurrentlyTranslated() || activeCombo.value !== matched)) {
+            dispatchTranslateChange(activeCombo, matched);
+          }
+        }, 350);
+        emitStatus('idle', langCode);
+        return true;
       }
-      return;
     }
-    await new Promise((r) => window.setTimeout(r, 100));
+
+    await new Promise((r) => window.setTimeout(r, 125));
   }
+
+  clearGoogTransCookies();
+  emitStatus('error', langCode);
+  return false;
 }
 
 interface LanguageSelectorProps {
   compact?: boolean;
   align?: 'left' | 'right';
+  direction?: 'auto' | 'up' | 'down';
+  fullWidth?: boolean;
+  onSelectComplete?: () => void;
 }
 
-export default function LanguageSelector({ compact = false, align = 'right' }: LanguageSelectorProps) {
+export default function LanguageSelector({
+  compact = false,
+  align = 'right',
+  direction = 'auto',
+  fullWidth = false,
+  onSelectComplete,
+}: LanguageSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeLang, setActiveLang] = useState<string>(() => readSavedLanguage());
+  const [isApplying, setIsApplying] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [openUpward, setOpenUpward] = useState(direction === 'up');
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
   );
@@ -324,37 +576,71 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
     [activeLang]
   );
 
-  // Track mobile breakpoint so mobile always renders a full-width sheet instead of clipped dropdown
+  // Track mobile breakpoint (with legacy Safari fallback)
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 639px)');
     const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
     setIsMobile(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
   }, []);
 
-  // Restore saved non-English language on initial mount
+  // Restore saved non-English language once on initial app mount (even with multiple selector instances)
   useEffect(() => {
+    if (initialRestoreDone) return;
+    initialRestoreDone = true;
     const saved = readSavedLanguage();
     if (saved && saved !== 'en') {
-      void applyGoogleTranslation(saved);
+      void applyGoogleTranslation(saved, false);
     }
   }, []);
 
-  // Listen for language changes from any other LanguageSelector instance (desktop <-> mobile)
+  // Keep every LanguageSelector instance (header, mobile drawer, footer) synchronized
   useEffect(() => {
     const onSync = (e: Event) => {
       const code = (e as CustomEvent<string>).detail;
       if (code) setActiveLang(code);
     };
+    const onStatus = (e: Event) => {
+      const detail = (e as CustomEvent<{ status: 'idle' | 'loading' | 'error'; langCode: string }>).detail;
+      if (!detail) return;
+      setIsApplying(detail.status === 'loading');
+      setLoadError(detail.status === 'error');
+    };
     window.addEventListener('lyt-language-change', onSync);
-    return () => window.removeEventListener('lyt-language-change', onSync);
+    window.addEventListener('lyt-language-status', onStatus);
+    return () => {
+      window.removeEventListener('lyt-language-change', onSync);
+      window.removeEventListener('lyt-language-status', onStatus);
+    };
   }, []);
+
+  // Compute dropdown direction when opening on desktop so footer pickers open UPWARD
+  useEffect(() => {
+    if (!isOpen || isMobile) return;
+    if (direction === 'up') {
+      setOpenUpward(true);
+      return;
+    }
+    if (direction === 'down') {
+      setOpenUpward(false);
+      return;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUpward(spaceBelow < 360 && spaceAbove > spaceBelow);
+    }
+  }, [isOpen, isMobile, direction]);
 
   useEffect(() => {
     if (!isOpen) return;
 
-    // Only auto-focus search on desktop so mobile keyboard doesn't cover the language list
     let t: number | undefined;
     if (!isMobile) {
       t = window.setTimeout(() => {
@@ -381,7 +667,18 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
     document.addEventListener('keydown', onEsc);
     return () => {
       if (t !== undefined) window.clearTimeout(t);
-      if (isMobile) document.body.style.overflow = prevOverflow;
+      if (isMobile) {
+        if (prevOverflow && prevOverflow !== 'hidden') {
+          document.body.style.overflow = prevOverflow;
+        } else {
+          // Defer unlock one frame so sibling drawer unmount cleanup settles without leaving body locked
+          window.requestAnimationFrame(() => {
+            if (!document.querySelector('[role="dialog"][aria-modal="true"]')) {
+              document.body.style.overflow = '';
+            }
+          });
+        }
+      }
       document.removeEventListener('mousedown', onOutside);
       document.removeEventListener('keydown', onEsc);
     };
@@ -400,34 +697,61 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
 
   const handleSelectLanguage = (code: string) => {
     setActiveLang(code);
+    setLoadError(false);
     setIsOpen(false);
     setQuery('');
     try {
-      localStorage.setItem(STORAGE_KEY, code);
+      window.localStorage.setItem(STORAGE_KEY, code);
     } catch {
       // ignore
     }
     window.dispatchEvent(new CustomEvent('lyt-language-change', { detail: code }));
+    onSelectComplete?.();
     void applyGoogleTranslation(code);
   };
 
+  const handleRetry = () => {
+    setLoadError(false);
+    void applyGoogleTranslation(activeLang);
+  };
+
+  const shortCode = currentLanguage.code.split('-')[0].toUpperCase();
+
   return (
-    <div ref={containerRef} className="relative shrink-0 notranslate" translate="no">
+    <div
+      ref={containerRef}
+      className={`relative shrink-0 notranslate ${fullWidth ? 'w-full' : ''}`}
+      translate="no"
+    >
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label={`Select language (${currentLanguage.name})`}
-        title={`Language: ${currentLanguage.name} (${currentLanguage.nativeName})`}
+        title={
+          loadError
+            ? `Translation service unavailable for ${currentLanguage.name}. Click to retry.`
+            : `Language: ${currentLanguage.name} (${currentLanguage.nativeName})`
+        }
         className={
-          compact
-            ? `inline-flex items-center gap-1 px-2 py-1.5 rounded-full border text-[11px] font-semibold transition-all ${
+          fullWidth
+            ? `w-full h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 transition-all ${
                 isOpen
                   ? 'border-accent bg-accent text-white'
-                  : 'border-border bg-bg-secondary/70 hover:bg-bg-secondary text-text-primary'
+                  : activeLang !== 'en'
+                  ? 'border-accent/50 bg-accent/10 text-accent'
+                  : 'border-border bg-bg text-text-primary hover:bg-bg-secondary'
               }`
-            : `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-all whitespace-nowrap ${
+            : compact
+            ? `inline-flex items-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl border text-[10.5px] sm:text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                isOpen
+                  ? 'border-accent bg-accent text-white shadow-sm'
+                  : activeLang !== 'en'
+                  ? 'border-accent/50 bg-accent/10 text-accent hover:bg-accent/15'
+                  : 'border-border/80 bg-bg-secondary/60 hover:bg-bg-secondary hover:border-accent/50 text-text-primary'
+              }`
+            : `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 isOpen
                   ? 'border-accent bg-accent text-white shadow-sm'
                   : activeLang !== 'en'
@@ -436,93 +760,132 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
               }`
         }
       >
-        <Globe className={`w-3.5 h-3.5 shrink-0 ${isOpen ? 'text-white' : 'text-accent'}`} />
-        {!compact && <span className="max-w-[92px] truncate">{currentLanguage.nativeName}</span>}
-        {compact && <span className="uppercase">{currentLanguage.code.split('-')[0]}</span>}
-        <ChevronDown className={`w-3 h-3 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          {isApplying ? (
+            <Loader2
+              className={`w-3.5 h-3.5 shrink-0 animate-spin ${isOpen ? 'text-white' : 'text-accent'}`}
+            />
+          ) : (
+            <Globe className={`w-3.5 h-3.5 shrink-0 ${isOpen ? 'text-white' : 'text-accent'}`} />
+          )}
+          {fullWidth ? (
+            <span className="truncate">
+              {currentLanguage.nativeName}
+              {currentLanguage.code !== 'en' ? ` (${currentLanguage.name})` : ''}
+            </span>
+          ) : compact ? (
+            <span>{shortCode}</span>
+          ) : (
+            <span className="max-w-[96px] truncate">{currentLanguage.nativeName}</span>
+          )}
+        </span>
+        <ChevronDown
+          className={`w-3 h-3 shrink-0 transition-transform ${
+            compact ? 'hidden sm:block' : ''
+          } ${isOpen ? 'rotate-180' : ''}`}
+        />
       </button>
 
-      {isOpen &&
-        !isMobile && (
-          <div
-            className={`absolute top-full mt-2 ${
-              align === 'left' ? 'left-0' : 'right-0'
-            } w-80 bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden z-[95]`}
-          >
-            <div className="p-2.5 border-b border-border bg-bg-secondary/40 space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-accent" />
-                  All World Languages ({WORLD_LANGUAGES.length})
-                </span>
-                {activeLang !== 'en' && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectLanguage('en')}
-                    className="text-[11px] font-semibold text-accent hover:underline"
-                  >
-                    Reset to English
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search any language..."
-                  className="w-full bg-surface border border-border rounded-xl py-1.5 pl-8 pr-7 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    aria-label="Clear language search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-text-primary"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+      {/* Desktop Dropdown (auto-flips upward when near bottom of screen, e.g. Footer) */}
+      {isOpen && !isMobile && (
+        <div
+          className={`absolute ${openUpward ? 'bottom-full mb-2' : 'top-full mt-2'} ${
+            align === 'left' ? 'left-0' : 'right-0'
+          } w-80 bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden z-[120]`}
+        >
+          <div className="p-2.5 border-b border-border bg-bg-secondary/40 space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-accent" />
+                World Languages ({WORLD_LANGUAGES.length})
+              </span>
+              {activeLang !== 'en' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectLanguage('en')}
+                  className="text-[11px] font-semibold text-accent hover:underline"
+                >
+                  Reset to English
+                </button>
+              )}
             </div>
-
-            <div role="listbox" aria-label="World languages" className="max-h-72 overflow-y-auto divide-y divide-border/50">
-              {filteredLanguages.length > 0 ? (
-                filteredLanguages.map((lang) => {
-                  const isSelected = lang.code === activeLang;
-                  return (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => handleSelectLanguage(lang.code)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${
-                        isSelected ? 'bg-accent/10 text-accent' : 'hover:bg-bg-secondary/70 text-text-primary'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">{lang.nativeName}</div>
-                        <div className="text-[11px] text-text-muted truncate">{lang.name}</div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-bg-secondary text-text-secondary border border-border/60">
-                          {lang.code}
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-accent" />}
-                      </div>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="p-4 text-center text-xs text-text-muted">No matching language found.</div>
+            {loadError && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-300">
+                <span>Translator could not load.</span>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="inline-flex items-center gap-1 font-bold underline shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" /> Retry
+                </button>
+              </div>
+            )}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search any language..."
+                className="w-full bg-surface border border-border rounded-xl py-1.5 pl-8 pr-7 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear language search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
           </div>
-        )}
 
+          <div
+            role="listbox"
+            aria-label="World languages"
+            className="max-h-72 overflow-y-auto divide-y divide-border/50"
+          >
+            {filteredLanguages.length > 0 ? (
+              filteredLanguages.map((lang) => {
+                const isSelected = lang.code === activeLang;
+                return (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => handleSelectLanguage(lang.code)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-accent/10 text-accent'
+                        : 'hover:bg-bg-secondary/70 text-text-primary'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{lang.nativeName}</div>
+                      <div className="text-[11px] text-text-muted truncate">{lang.name}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-bg-secondary text-text-secondary border border-border/60">
+                        {lang.code}
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-accent" />}
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="p-4 text-center text-xs text-text-muted">No matching language found.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Full-Width Bottom Sheet (portaled outside zoomed shell) */}
       {isOpen &&
         isMobile &&
         typeof document !== 'undefined' &&
@@ -539,7 +902,7 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
               className="w-full max-w-lg max-h-[82dvh] flex flex-col bg-surface border-t border-x border-border rounded-t-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Drag indicator bar */}
+              {/* Handle */}
               <div className="flex justify-center pt-2.5 pb-1 shrink-0">
                 <span className="w-10 h-1 rounded-full bg-border" aria-hidden="true" />
               </div>
@@ -571,6 +934,18 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
                     </button>
                   </div>
                 </div>
+                {loadError && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                    <span>Translator could not load. Check connection.</span>
+                    <button
+                      type="button"
+                      onClick={handleRetry}
+                      className="inline-flex items-center gap-1 font-bold underline shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Retry
+                    </button>
+                  </div>
+                )}
                 <div className="relative">
                   <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -597,7 +972,7 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
               <div
                 role="listbox"
                 aria-label="World languages"
-                className="flex-1 overflow-y-auto overscroll-contain divide-y divide-border/50"
+                className="flex-1 overflow-y-auto overscroll-contain touch-pan-y divide-y divide-border/50"
               >
                 {filteredLanguages.length > 0 ? (
                   filteredLanguages.map((lang) => {
@@ -609,8 +984,10 @@ export default function LanguageSelector({ compact = false, align = 'right' }: L
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => handleSelectLanguage(lang.code)}
-                        className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-accent/15 ${
-                          isSelected ? 'bg-accent/10 text-accent' : 'hover:bg-bg-secondary/70 text-text-primary'
+                        className={`w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-accent/15 ${
+                          isSelected
+                            ? 'bg-accent/10 text-accent'
+                            : 'hover:bg-bg-secondary/70 text-text-primary'
                         }`}
                       >
                         <div className="min-w-0">

@@ -588,6 +588,8 @@ export default function Layout() {
                 )}
               </Link>
 
+              <LanguageSelector compact />
+
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -809,26 +811,34 @@ export default function Layout() {
               </div>
             </nav>
 
-            <div className="shrink-0 p-2.5 border-t border-border/80 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="flex-1 h-9 rounded-xl bg-bg border border-border text-xs font-semibold text-text-primary inline-flex items-center justify-center gap-1.5"
-              >
-                {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                {isDark ? 'Light' : 'Dark'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileSidebarOpen(false);
-                  openSettings();
-                }}
-                className="flex-1 h-9 rounded-xl bg-bg border border-border text-xs font-semibold text-text-primary inline-flex items-center justify-center gap-1.5"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                Settings
-              </button>
+            <div className="shrink-0 p-2.5 border-t border-border/80 space-y-2">
+              <LanguageSelector
+                fullWidth
+                align="left"
+                direction="up"
+                onSelectComplete={() => setMobileSidebarOpen(false)}
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="flex-1 h-9 rounded-xl bg-bg border border-border text-xs font-semibold text-text-primary inline-flex items-center justify-center gap-1.5"
+                >
+                  {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  {isDark ? 'Light' : 'Dark'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSidebarOpen(false);
+                    openSettings();
+                  }}
+                  className="flex-1 h-9 rounded-xl bg-bg border border-border text-xs font-semibold text-text-primary inline-flex items-center justify-center gap-1.5"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  Settings
+                </button>
+              </div>
             </div>
           </aside>
         </div>
@@ -961,7 +971,7 @@ export default function Layout() {
                 &copy; {new Date().getFullYear()} LoveYouTools.in &middot; All rights reserved.
               </span>
               <div className="flex items-center gap-3 shrink-0">
-                <LanguageSelector />
+                <LanguageSelector direction="up" />
                 {currentTool && (
                   <span className="hidden md:inline text-text-secondary/80">
                     {CATEGORY_NAME_MAP.get(currentTool.c) || currentTool.c}
