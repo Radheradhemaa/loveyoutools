@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   ArrowRight,
@@ -191,6 +191,7 @@ function SectionHeading({
 export default function Home({ categoryProp }: { categoryProp?: string }) {
   const isDirectoryMode = Boolean(categoryProp);
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { favorites, recentTools, clearHistory, openSearch } = useWorkspace();
 
@@ -200,6 +201,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
   const [heroQuery, setHeroQuery] = useState('');
   const [heroFocused, setHeroFocused] = useState(false);
+  const [heroActiveIdx, setHeroActiveIdx] = useState(-1);
   const [dirSearch, setDirSearch] = useState(initialQuery);
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortOption>('popular');
@@ -210,6 +212,7 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
   const [trophyImgFailed, setTrophyImgFailed] = useState(false);
   const exploreRef = useRef<HTMLElement | null>(null);
   const heroSearchWrapRef = useRef<HTMLDivElement | null>(null);
+  const heroListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDirSearch(initialQuery);
@@ -283,6 +286,24 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     return matchTools(q, tools).slice(0, 6);
   }, [heroQuery]);
 
+  // Reset keyboard selection whenever search text changes
+  useEffect(() => {
+    setHeroActiveIdx(-1);
+  }, [heroQuery]);
+
+  // Keep keyboard-selected suggestion scrolled into view & prefetched
+  useEffect(() => {
+    if (heroActiveIdx < 0) return;
+    const item = heroListRef.current?.querySelector(`[data-hero-idx="${heroActiveIdx}"]`);
+    if (item instanceof HTMLElement) {
+      item.scrollIntoView({ block: 'nearest' });
+    }
+    const tool = heroSuggestions[heroActiveIdx];
+    if (tool) {
+      prefetchToolChunk(tool.id, tool.c);
+    }
+  }, [heroActiveIdx, heroSuggestions]);
+
   // Compute filtered list for homepage explorer
   const homepageFilteredTools = useMemo(() => {
     let base: ToolItem[] = tools;
@@ -351,6 +372,12 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
   const handleHeroSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (heroFocused && heroActiveIdx >= 0 && heroSuggestions[heroActiveIdx]) {
+      const selected = heroSuggestions[heroActiveIdx];
+      setHeroFocused(false);
+      navigate(`/${selected.id}`);
+      return;
+    }
     const q = heroQuery.trim();
     if (!q) {
       openSearch('');
@@ -362,6 +389,39 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
     requestAnimationFrame(() => {
       exploreRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  };
+
+  const handleHeroKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      if (heroFocused) {
+        e.preventDefault();
+        setHeroFocused(false);
+        setHeroActiveIdx(-1);
+      }
+      return;
+    }
+    if (!heroQuery.trim() || heroSuggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHeroFocused(true);
+      setHeroActiveIdx((prev) => (prev + 1) % heroSuggestions.length);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHeroFocused(true);
+      setHeroActiveIdx((prev) =>
+        prev <= 0 ? heroSuggestions.length - 1 : prev - 1
+      );
+      return;
+    }
+    if (e.key === 'Enter' && heroFocused && heroActiveIdx >= 0 && heroSuggestions[heroActiveIdx]) {
+      e.preventDefault();
+      const selected = heroSuggestions[heroActiveIdx];
+      setHeroFocused(false);
+      navigate(`/${selected.id}`);
+    }
   };
 
   // ---------------- DIRECTORY MODE (/all, /pdf, /image, etc.) ----------------
@@ -656,12 +716,22 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   <Search className="w-4 h-4 sm:w-5 sm:h-5 text-accent ml-2.5 sm:ml-4 shrink-0" />
                   <input
                     type="text"
+                    role="combobox"
+                    aria-expanded={heroFocused && heroQuery.trim().length > 0}
+                    aria-controls="hero-search-listbox"
+                    aria-autocomplete="list"
+                    aria-activedescendant={
+                      heroFocused && heroActiveIdx >= 0 && heroSuggestions[heroActiveIdx]
+                        ? `hero-opt-${heroSuggestions[heroActiveIdx].id}`
+                        : undefined
+                    }
                     value={heroQuery}
                     onFocus={() => setHeroFocused(true)}
                     onChange={(e) => {
                       setHeroQuery(e.target.value);
                       setHeroFocused(true);
                     }}
+                    onKeyDown={handleHeroKeyDown}
                     placeholder="Search PDF, image, QR, JSON..."
                     aria-label="Search tools"
                     className="flex-1 min-w-0 h-9 sm:h-11 px-2 sm:px-3 bg-transparent text-[13px] sm:text-[15px] text-text-primary placeholder:text-text-secondary/80 focus:outline-none"
@@ -669,7 +739,10 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
                   {heroQuery && (
                     <button
                       type="button"
-                      onClick={() => setHeroQuery('')}
+                      onClick={() => {
+                        setHeroQuery('');
+                        setHeroActiveIdx(-1);
+                      }}
                       aria-label="Clear search query"
                       className="p-1.5 mr-1 rounded-full text-text-secondary hover:text-text-primary transition-colors shrink-0"
                     >
@@ -686,35 +759,65 @@ export default function Home({ categoryProp }: { categoryProp?: string }) {
 
                 {/* Instant Suggestion Dropdown */}
                 {heroFocused && heroQuery.trim().length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-surface border border-border rounded-2xl shadow-[0_18px_48px_-12px_rgba(17,20,58,0.22)] p-1.5 text-left max-h-[300px] overflow-y-auto">
+                  <div
+                    ref={heroListRef}
+                    id="hero-search-listbox"
+                    role="listbox"
+                    className="absolute left-0 right-0 top-full mt-2 z-30 bg-surface border border-border rounded-2xl shadow-[0_18px_48px_-12px_rgba(17,20,58,0.22)] p-1.5 text-left max-h-[340px] overflow-y-auto"
+                  >
                     {heroSuggestions.length === 0 ? (
                       <div className="py-5 px-3 text-center text-xs sm:text-sm text-text-secondary">
                         No tools match &ldquo;{heroQuery}&rdquo;
                       </div>
                     ) : (
-                      heroSuggestions.map((t) => (
-                        <Link
-                          key={t.id}
-                          to={`/${t.id}`}
-                          onClick={() => setHeroFocused(false)}
-                          onPointerEnter={() => prefetchToolChunk(t.id, t.c)}
-                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent-soft/80 transition-colors"
-                        >
-                          <span
-                            className="w-8 h-8 rounded-lg bg-accent-soft flex items-center justify-center text-base shrink-0"
-                            aria-hidden="true"
-                          >
-                            {t.i}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs sm:text-sm font-semibold text-text-primary truncate">
-                              {t.n}
-                            </div>
-                            <div className="text-[11px] text-text-secondary truncate">{t.d}</div>
-                          </div>
-                          <ArrowRight className="w-3.5 h-3.5 text-accent shrink-0" />
-                        </Link>
-                      ))
+                      <>
+                        {heroSuggestions.map((t, idx) => {
+                          const isActive = idx === heroActiveIdx;
+                          return (
+                            <Link
+                              key={t.id}
+                              id={`hero-opt-${t.id}`}
+                              data-hero-idx={idx}
+                              role="option"
+                              aria-selected={isActive}
+                              to={`/${t.id}`}
+                              onClick={() => setHeroFocused(false)}
+                              onMouseEnter={() => setHeroActiveIdx(idx)}
+                              onPointerEnter={() => prefetchToolChunk(t.id, t.c)}
+                              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-colors ${
+                                isActive
+                                  ? 'bg-accent-soft ring-1 ring-accent/40'
+                                  : 'hover:bg-accent-soft/80'
+                              }`}
+                            >
+                              <span
+                                className="w-8 h-8 rounded-lg bg-accent-soft flex items-center justify-center text-base shrink-0"
+                                aria-hidden="true"
+                              >
+                                {t.i}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className={`text-xs sm:text-sm font-semibold truncate ${
+                                    isActive ? 'text-accent' : 'text-text-primary'
+                                  }`}
+                                >
+                                  {t.n}
+                                </div>
+                                <div className="text-[11px] text-text-secondary truncate">{t.d}</div>
+                              </div>
+                              <ArrowRight
+                                className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                  isActive ? 'text-accent translate-x-0.5' : 'text-accent/75'
+                                }`}
+                              />
+                            </Link>
+                          );
+                        })}
+                        <div className="hidden sm:flex items-center justify-between px-3 pt-1.5 pb-1 mt-1 border-t border-border/60 text-[10.5px] text-text-secondary">
+                          <span>↑↓ Select tool · Enter Open · Esc Close</span>
+                        </div>
+                      </>
                     )}
                   </div>
                 )}

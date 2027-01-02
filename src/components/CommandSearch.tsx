@@ -259,7 +259,9 @@ export default function CommandSearch() {
                       data-idx={idx}
                       onMouseEnter={() => setActiveIndex(idx)}
                       className={`flex items-center gap-3 px-2.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
-                        selected ? 'bg-accent-soft/80 dark:bg-accent-soft' : 'hover:bg-bg-secondary/80'
+                        selected
+                          ? 'bg-accent-soft/85 dark:bg-accent-soft ring-1 ring-accent/40'
+                          : 'hover:bg-bg-secondary/80'
                       }`}
                       onClick={() => handleSelectTool(tool)}
                     >
