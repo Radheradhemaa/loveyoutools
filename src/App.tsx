@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import Layout from './components/Layout';
 import Home from './pages/Home';
-import ToolPage from './pages/ToolPage';
 import ScrollToTop from './components/ScrollToTop';
 import { FocusModeProvider } from './contexts/FocusModeContext';
 import { WorkspaceProvider } from './contexts/WorkspaceContext';
@@ -22,6 +21,7 @@ function lazyRoute<T extends ComponentType<any>>(factory: () => Promise<{ defaul
   });
 }
 
+const ToolPage = lazyRoute(() => import('./pages/ToolPage'));
 const About = lazyRoute(() => import('./pages/About'));
 const Contact = lazyRoute(() => import('./pages/Contact'));
 const Privacy = lazyRoute(() => import('./pages/Privacy'));

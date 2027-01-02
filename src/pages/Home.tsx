@@ -38,12 +38,12 @@ import {
 } from '../data/toolGroups';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { formatRelativeTime } from '../utils/recentTools';
-import { getCategorySeoCopy } from '../utils/seoCopy';
+import { getCategorySeoCopy } from '../utils/categorySeoCopy';
 import { prefetchToolChunk } from '../utils/toolPrefetch';
 import ToolCard from '../components/ToolCard';
 import SEO from '../components/SEO';
-import heroLaptopImg from '../assets/images/hero_laptop_orange_1798800963336.jpg';
-import promoTrophyImg from '../assets/images/promo_trophy_orange_1798800963912.jpg';
+import heroLaptopImg from '../assets/images/hero_laptop_orange.webp';
+import promoTrophyImg from '../assets/images/promo_trophy_orange.webp';
 
 interface ArticleSummary {
   id: string;

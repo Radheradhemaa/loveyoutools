@@ -16,6 +16,15 @@ if (!fs.existsSync(distIndexPath)) {
 const templateHtml = fs.readFileSync(distIndexPath, 'utf8');
 const { categories, tools, blogPosts } = loadSiteData();
 
+const distAssetsDir = path.join(DIST_DIR, 'assets');
+let builtHeroAsset = '';
+if (fs.existsSync(distAssetsDir)) {
+  const heroFile = fs
+    .readdirSync(distAssetsDir)
+    .find((f) => /^hero_laptop_orange.*\.webp$/i.test(f));
+  if (heroFile) builtHeroAsset = `/assets/${heroFile}`;
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -29,62 +38,80 @@ function safeJsonLd(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
+const BRAND_LOGO_SVG = `<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lyt-ssr-g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FB923C"/><stop offset="100%" stop-color="#EA580C"/></linearGradient></defs><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="url(#lyt-ssr-g)" stroke="url(#lyt-ssr-g)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><g transform="scale(0.55) translate(9.5, 9.5)"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+
 function renderToolCardsGrid(toolItems) {
   return `<div class="lyt-ssr-grid">${toolItems
     .map(
-      (t, idx) =>
-        `<a class="lyt-ssr-card" href="/${t.id}"><div class="lyt-ssr-card-top"><span class="lyt-ssr-ico" style="background:${escapeHtml(t.b || '#FFF7ED')}">${escapeHtml(t.i || '🛠️')}</span></div><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></a>`
+      (t) =>
+        `<a class="lyt-ssr-card" href="/${t.id}"><div><span class="lyt-ssr-ico" aria-hidden="true">${escapeHtml(t.i || '🛠️')}</span><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></div><span class="lyt-ssr-open">Open tool &rarr;</span></a>`
     )
     .join('')}</div>`;
 }
 
-function renderShell({ heading, intro, breadcrumbs, bodyHtml, categoriesList, activeCategoryId = 'all', showCategoryBar = true, isHeroCenter = false }) {
-  const navLinks = categoriesList
-    .map(
-      (c) =>
-        `<a class="lyt-ssr-pill${c.id === activeCategoryId ? ' active' : ''}" href="${c.id === 'all' ? '/all' : `/${c.id}`}">${escapeHtml(c.name)}</a>`
-    )
-    .join('');
-
+function renderShell({
+  heading,
+  intro,
+  breadcrumbs,
+  bodyHtml,
+  activeCategoryId = 'all',
+  isHomeHero = false,
+}) {
   const crumbHtml = breadcrumbs?.length
     ? `<nav aria-label="Breadcrumb" style="font-size:12px;color:var(--lyt-tm);margin-bottom:8px">${breadcrumbs
-        .map((b) => (b.href ? `<a style="color:var(--lyt-t2);text-decoration:none" href="${b.href}">${escapeHtml(b.label)}</a>` : `<span style="color:var(--lyt-t1);font-weight:600">${escapeHtml(b.label)}</span>`))
+        .map((b) =>
+          b.href
+            ? `<a style="color:var(--lyt-t2);text-decoration:none" href="${b.href}">${escapeHtml(b.label)}</a>`
+            : `<span style="color:var(--lyt-t1);font-weight:600">${escapeHtml(b.label)}</span>`
+        )
         .join(' &rsaquo; ')}</nav>`
     : '';
 
-  const catBarHtml = showCategoryBar
-    ? `<nav style="background:var(--lyt-bg2);border-bottom:1px solid var(--lyt-bd);overflow-x:auto" aria-label="Categories"><div style="max-width:1280px;margin:0 auto;padding:8px 16px;display:flex;gap:10px;white-space:nowrap;font-size:13px">${navLinks}</div></nav>`
-    : '';
+  const navLinkClass = (id) => (activeCategoryId === id ? ' class="active"' : '');
 
-  const heroHtml = isHeroCenter
-    ? `<section class="lyt-ssr-hero"><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(intro)}</p></section>`
-    : `<section style="margin-bottom:10px">${crumbHtml}<h1 style="margin:0 0 4px;font-size:clamp(20px,2.8vw,28px);font-weight:800;color:var(--lyt-t1)">${escapeHtml(heading)}</h1><p style="margin:0;font-size:14px;color:var(--lyt-t2);line-height:1.5">${escapeHtml(intro)}</p></section>`;
+  const heroArtHtml = builtHeroAsset
+    ? `<div class="lyt-ssr-art-box" style="background:none"><img class="lyt-ssr-art-img" src="${builtHeroAsset}" alt="Laptop illustration surrounded by floating PDF, image, QR code, and developer icons" fetchpriority="high" decoding="async" /></div>`
+    : `<div class="lyt-ssr-art-box"></div>`;
+
+  const mainHtml = isHomeHero
+    ? `<section class="lyt-ssr-hero-band"><div class="lyt-ssr-hero-in"><div class="lyt-ssr-hero-copy"><h1>Free Online Tools,<br /><span>Made Simple</span></h1><p>Fast, easy and secure tools for everyday tasks.</p><div class="lyt-ssr-search" aria-hidden="true"><span class="lyt-ssr-search-txt">Search PDF, image, QR, JSON...</span><span class="lyt-ssr-search-btn">Search</span></div><div class="lyt-ssr-meta"><b>100+ Tools</b><span class="lyt-ssr-sep">|</span><span>Free to Use</span><span class="lyt-ssr-sep">|</span><span>No Sign-Up</span><span class="lyt-ssr-sep">|</span><span>Works Everywhere</span></div></div><div class="lyt-ssr-art" aria-hidden="true">${heroArtHtml}</div></div></section>${bodyHtml}`
+    : `<main class="lyt-ssr-main"><section style="margin-bottom:14px">${crumbHtml}<h1 style="margin:0 0 6px;font-size:clamp(22px,2.8vw,30px);font-weight:800;letter-spacing:-0.02em;color:var(--lyt-t1)">${escapeHtml(heading)}</h1><p style="margin:0;font-size:14px;color:var(--lyt-t2);line-height:1.55;max-width:48rem">${escapeHtml(intro)}</p></section>${bodyHtml}</main>`;
 
   return `<div class="lyt-ssr-wrap">
+    <div class="lyt-ssr-bar"><div class="lyt-ssr-bar-in">100+ Free Online Tools &middot; Fast, Private &amp; No Sign-Up Required</div></div>
     <header class="lyt-ssr-hd"><div class="lyt-ssr-hd-in">
-      <a class="lyt-ssr-brand" href="/"><svg width="24" height="24" viewBox="0 0 24 24" fill="#F97316" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>LoveYou<b>Tools</b></span></a>
-      <nav class="lyt-ssr-links" aria-label="Primary">
-        <a href="/all">All Tools</a>
-        <a href="/blog">Blog</a>
-        <a class="lyt-hide-sm" href="/about">About</a>
-        <a class="lyt-hide-sm" href="/contact">Contact</a>
+      <div class="lyt-ssr-left">
+        <span class="lyt-ssr-burger" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
+        <a class="lyt-ssr-brand" href="/">${BRAND_LOGO_SVG}<span>LoveYou<b>Tools</b></span></a>
+      </div>
+      <nav class="lyt-ssr-nav" aria-label="Primary">
+        <a href="/"${isHomeHero ? ' class="active"' : ''}>Home</a>
+        <a href="/image"${navLinkClass('image')}>Image Tools</a>
+        <a href="/pdf"${navLinkClass('pdf')}>PDF Tools</a>
+        <a href="/text"${navLinkClass('text')}>Text Tools</a>
+        <a href="/developer"${navLinkClass('developer')}>Developer Tools</a>
+        <a href="/all">More</a>
       </nav>
+      <div class="lyt-ssr-right" aria-hidden="true">
+        <span class="lyt-ssr-icbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+        <span class="lyt-ssr-icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
+        <span class="lyt-ssr-icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
+      </div>
     </div></header>
-    ${catBarHtml}
-    <main class="lyt-ssr-main">
-      ${heroHtml}
-      ${bodyHtml}
-    </main>
+    ${mainHtml}
     <footer class="lyt-ssr-ft">
-      <p style="margin:0 0 8px">&copy; ${new Date().getFullYear()} LoveYouTools. All rights reserved.</p>
-      <nav aria-label="Footer">
-        <a href="/about">About Us</a>
-        <a href="/contact">Contact</a>
-        <a href="/blog">Blog</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-        <a href="/disclaimer">Disclaimer</a>
-      </nav>
+      <div class="lyt-ssr-ft-in">
+        <div>
+          <a class="lyt-ssr-brand" href="/">${BRAND_LOGO_SVG}<span>LoveYou<b>Tools</b></span></a>
+          <p style="margin:10px 0 0;max-width:24rem;line-height:1.6">Fast, easy and secure online tools for images, PDFs, text, developer workflows, and everyday calculations — directly in your browser.</p>
+        </div>
+        <div class="lyt-ssr-ft-cols">
+          <div><h4>Categories</h4><ul><li><a href="/image">Image Tools</a></li><li><a href="/pdf">PDF Tools</a></li><li><a href="/text">Text Tools</a></li><li><a href="/developer">Developer Tools</a></li></ul></div>
+          <div><h4>Company</h4><ul><li><a href="/about">About Us</a></li><li><a href="/contact">Contact Us</a></li><li><a href="/blog">Blog &amp; Guides</a></li><li><a href="/all">All Tools</a></li></ul></div>
+          <div><h4>Legal</h4><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><a href="/disclaimer">Disclaimer</a></li></ul></div>
+        </div>
+      </div>
+      <div class="lyt-ssr-ft-btm">&copy; ${new Date().getFullYear()} LoveYouTools.in &middot; All rights reserved.</div>
     </footer>
   </div>`;
 }
@@ -129,6 +156,13 @@ function buildHtmlPage({
     html = html.replace(
       /<script\s+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/i,
       () => `<script type="application/ld+json" data-rh="true">${safeJsonLd(schema)}</script>`
+    );
+  }
+
+  if (builtHeroAsset && canonicalUrl === `${BASE_URL}/`) {
+    html = html.replace(
+      /<\/head>/i,
+      () => `  <link rel="preload" as="image" href="${builtHeroAsset}" fetchpriority="high" />\n  </head>`
     );
   }
 
@@ -178,6 +212,24 @@ let count = 0;
 
 // 1. Homepage (dist/index.html)
 {
+  const popularIds = [
+    'image-compressor',
+    'pdf-to-jpg',
+    'jpg-to-pdf',
+    'qr-code-generator',
+    'word-counter',
+    'password-generator',
+    'json-formatter-validator',
+  ];
+  const popularItems = popularIds
+    .map((id) => tools.find((t) => t.id === id))
+    .filter(Boolean);
+  const popularGridHtml = `<div class="lyt-ssr-grid">${popularItems
+    .map(
+      (t) =>
+        `<a class="lyt-ssr-card" href="/${t.id}"><div><span class="lyt-ssr-ico" aria-hidden="true">${escapeHtml(t.i || '🛠️')}</span><h3>${escapeHtml(t.n)}</h3><p>${escapeHtml(t.d)}</p></div><span class="lyt-ssr-open">Open tool &rarr;</span></a>`
+    )
+    .join('')}<a class="lyt-ssr-card" href="/all" style="background:var(--lyt-ac-soft);border-color:rgba(249,115,22,0.28)"><div><span class="lyt-ssr-ico" style="background:var(--lyt-grad);color:#fff" aria-hidden="true">&#x25A6;</span><h3>Explore All ${tools.length}+ Tools</h3><p>Browse calculators, print studios, converters &amp; developer helpers.</p></div><span class="lyt-ssr-open">Browse directory &rarr;</span></a></div>`;
   const toolsGridHtml = renderToolCardsGrid(tools);
   const blogListHtml = blogPosts
     .slice(0, 12)
@@ -228,12 +280,11 @@ let count = 0;
       ],
     },
     rootHtml: renderShell({
-      heading: 'Free Online PDF, Image, AI & Calculator Tools',
-      intro: 'Make everyday tasks easier with free online tools to edit images, convert PDFs, create documents, and calculate finance and health metrics.',
-      categoriesList: categories,
+      heading: 'Free Online Tools, Made Simple',
+      intro: 'Fast, easy and secure tools for everyday tasks.',
       activeCategoryId: 'all',
-      isHeroCenter: true,
-      bodyHtml: `<section>${toolsGridHtml}</section><section class="lyt-ssr-seo"><h2>Latest Helpful Articles</h2><ul>${blogListHtml}</ul></section>`,
+      isHomeHero: true,
+      bodyHtml: `<section class="lyt-ssr-sec"><div class="lyt-ssr-sec-hd"><div><h2>Popular Tools</h2><p>Most-used online converters, editors, and everyday generators.</p></div></div>${popularGridHtml}</section><section class="lyt-ssr-sec" style="padding-bottom:36px"><div class="lyt-ssr-sec-hd"><div><h2>All Free Online Tools</h2><p>Browse all ${tools.length} browser-based utilities.</p></div></div>${toolsGridHtml}<section class="lyt-ssr-seo"><h2>Latest Helpful Articles</h2><ul>${blogListHtml}</ul></section></section>`,
     }),
   });
   writeRouteHtml('index.html', homeHtml);
@@ -413,11 +464,7 @@ for (const tool of tools) {
     .join('\n');
 
   const bodyHtml = `
-    <div class="lyt-ssr-ws" aria-hidden="true">
-      <div class="lyt-ssr-skel" style="width:36%;height:20px"></div>
-      <div class="lyt-ssr-skel" style="width:68%"></div>
-      <div class="lyt-ssr-skel" style="width:100%;height:170px;margin-top:18px"></div>
-    </div>
+    <div style="background:var(--lyt-surface);border:1px solid var(--lyt-bd);border-radius:14px;padding:24px;min-height:220px;margin:12px 0 20px;box-shadow:0 4px 20px -6px rgba(17,20,58,0.06)" aria-hidden="true"></div>
     <section class="lyt-ssr-seo">
       <h2>About ${escapeHtml(tool.n)}</h2>
       ${seoProfile.aboutParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}
